@@ -159,3 +159,11 @@ describe("playerEvent shot position round trip", () => {
     });
   });
 });
+test("legacy blocked goals remain readable without changing the score", () => {
+  expect(
+    dbRowToPlayerEvent(
+      dbShotRow({ shotGoal: true, shotDirection: "Blocked", shotAim: null }),
+      testClientId(10),
+    ),
+  ).toMatchObject({ event: { goal: true, direction: "OnTarget" } });
+});
