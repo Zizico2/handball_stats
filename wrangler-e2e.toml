@@ -17,3 +17,11 @@ binding = "DB"
 database_name = "arcazzi-e2e"
 database_id = "00000000-0000-0000-0000-000000000002"
 migrations_dir = "drizzle_flat"
+
+[[ratelimits]]
+name = "VOICE_LIMIT"
+namespace_id = "8801"
+simple = { limit = 60, period = 60 }
+
+[vars]
+OPENAI_ENABLED = "false"
