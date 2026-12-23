@@ -52,7 +52,11 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
         eventGroup: row.eventGroup,
         event: {
           goal: row.shotGoal ?? false,
-          direction: row.shotDirection,
+          // Older writes allowed blocked goals. Preserve the recorded score on read.
+          direction:
+            row.shotGoal && row.shotDirection === "Blocked"
+              ? "OnTarget"
+              : row.shotDirection,
           position: row.shotPosition,
           ...(row.shotAim !== null ? { aim: row.shotAim } : {}),
         },

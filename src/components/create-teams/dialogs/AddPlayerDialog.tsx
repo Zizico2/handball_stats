@@ -4,6 +4,8 @@ import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
 import { useState } from "react";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 
+import { playerSchema } from "@/datamodel";
+
 interface AddPlayerDialogProps {
   existingPlayerNumbers: Set<number>;
   isOpen: boolean;
@@ -21,11 +23,13 @@ export function AddPlayerDialog({
   const [number, setNumber] = useState("");
 
   const trimmedName = name.trim();
-  const parsedNumber = Number.parseInt(number, 10);
+  const parsedNumber = Number(number);
+  const validNumber =
+    /^\d+$/.test(number) && playerSchema.safeParse(parsedNumber).success;
   const hasDuplicateNumber = existingPlayerNumbers.has(parsedNumber);
 
   const handleSubmit = () => {
-    if (!trimmedName || Number.isNaN(parsedNumber) || hasDuplicateNumber) {
+    if (!trimmedName || !validNumber || hasDuplicateNumber) {
       return;
     }
 
@@ -40,8 +44,7 @@ export function AddPlayerDialog({
     onCancel();
   };
 
-  const isValid =
-    trimmedName !== "" && !Number.isNaN(parsedNumber) && !hasDuplicateNumber;
+  const isValid = trimmedName !== "" && validNumber && !hasDuplicateNumber;
 
   return (
     <FullscreenModal isOpen={isOpen} onClose={handleCancel} title="Add Player">
@@ -58,6 +61,8 @@ export function AddPlayerDialog({
         <Label>Player Number</Label>
         <Input
           type="number"
+          min={0}
+          step={1}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               handleSubmit();
