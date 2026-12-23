@@ -86,6 +86,29 @@ Useful focused commands:
 
 `bun run test:d1` regenerates `drizzle_flat/` and applies migrations to isolated test storage. It never connects to the remote D1 database.
 
+## Voice input
+
+Open Voice settings on an active game to choose speech recognition and event matching independently. Hold to record or tap to start and stop. Cancel before finishing to discard the clip. Review each draft before saving. The event uses the match clock at the initial press. The five-second audio window starts when the microphone is ready. Permission requests time out after 30 seconds. Manual and voice events keep the original occurrence time through review and retries. The server rejects a different half, invalid elapsed seconds and times over one tick ahead of the match clock. It clamps a one-second lead to the server time. Ending a suspension to continue uses the same event time and is saved first. The player serving a suspension must be on court.
+
+| Stage | Option | Data sent |
+|---|---|---|
+| Speech | Browser | The browser may send audio to its own speech service. |
+| Speech | OpenAI | Audio and roster keywords go to OpenAI. |
+| Matching | Rules | The transcript is processed locally. |
+| Matching | Luna (default when available) | OpenAI receives the transcript, roster, lineup and active suspension participants. Response storage is disabled. |
+
+For local development, set the optional `OPENAI_API_KEY` in `.env`. For deployments, configure that secret separately in the preview and beta GitHub environments. Each workflow sets `OPENAI_ENABLED` on the uploaded Worker version according to whether the secret is present and nonblank. The Worker requires both the flag and the key. Removing the GitHub secret disables paid features on the next deployment even if Cloudflare retains a binding. Revoke compromised credentials at the provider. The paid endpoints share a limit of 60 requests per minute per user per location. Using both paid stages consumes two requests.
+
+CI uses mocked providers for browser interactions, checks the real local Worker API with paid features disabled, and verifies the preview catalog without paid requests. With the setup below, run `bunx playwright test --project=voice-input` for the browser suite. The `voice-api` project also needs the isolated local Worker setup used in CI.
+
+The following optional commands make paid requests with the local key. Each exits unsuccessfully on an unexpected outcome or provider error.
+
+| Command | Coverage |
+|---|---|
+| `bun scripts/compare-voice.ts --runs 3` | Runs deterministic Rules once and Luna three times (93 commands per trial, 279 Luna calls). Reports accuracy by language, latency, request failures and inconsistent outcomes. Omit the flag for one trial. |
+| `bun scripts/test-voice-audio.ts` | Checks automatic language detection and both matchers on [English, Portuguese and silent clips](e2e/fixtures/README.md). Expect 13 transcriptions and 12 Luna calls for nonempty transcripts. |
+| `bun scripts/test-voice-audio.ts --challenge` | Measures the end-to-end outcome on nine difficult clips (nine transcriptions and up to nine Luna calls). Recognition errors can cause failures even when both matchers correctly reject an unclear transcript. |
+
 ## Authenticated end-to-end tests
 
 Install Chromium once:

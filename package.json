@@ -18,7 +18,7 @@
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --config=playwright.smoke.config.ts",
     "test:shot": "playwright test --project=shot-event",
-    "test:unit": "bun test src",
+    "test:unit": "bun test src scripts",
     "test:d1": "rimraf drizzle_flat && bun run db:flatten && vitest run --config vitest.config.mts",
     "test": "bun run test:unit && bun run test:d1",
     "db:generate": "drizzle-kit generate",
