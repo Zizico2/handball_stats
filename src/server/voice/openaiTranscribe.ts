@@ -6,6 +6,7 @@ import {
   voiceSignal,
 } from "@/voice/transport";
 import { sanitizeVoiceKeywords } from "@/voice/voiceKeywords";
+import { readOpenAiResponse } from "./openAiResponse";
 
 const transcriptionResultSchema = transcriptSchema.extend({
   languages: z.array(z.object({ code: z.string().min(1) })).optional(),
@@ -51,18 +52,7 @@ export async function transcribeWithOpenAi({
     body: form,
   });
 
-  const payload: unknown = await response.json().catch((error) => {
-    if (error instanceof Error && error.name === "TimeoutError") throw error;
-    return null;
-  });
-  if (!response.ok) {
-    const failure = z
-      .object({ error: z.object({ message: z.string() }) })
-      .safeParse(payload);
-    throw new Error(
-      failure.data?.error.message ?? `OpenAI returned ${response.status}`,
-    );
-  }
+  const payload = await readOpenAiResponse(response);
   const parsed = transcriptionResultSchema.safeParse(payload);
   if (!parsed.success)
     throw new Error("OpenAI returned an unreadable transcript");
