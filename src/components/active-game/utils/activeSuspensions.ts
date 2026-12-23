@@ -1,4 +1,9 @@
-import type { ClientId, MatchHalf, PlayerEvent } from "@/datamodel";
+import type {
+  ClientId,
+  MatchHalf,
+  PlayerEvent,
+  PlayerEventDraft,
+} from "@/datamodel";
 import { comparePlayerEventOrder } from "./playerEventOrder";
 
 export interface ActiveSuspension {
@@ -49,7 +54,21 @@ export function getActiveSuspensionsForPlayer(
   events: PlayerEvent[],
   player: number,
 ): ActiveSuspension[] {
-  return getActiveSuspensions(events).filter(
+  return suspensionsForPlayer(getActiveSuspensions(events), player);
+}
+
+export function warningParticipant(draft: PlayerEventDraft) {
+  if (draft.eventType === "twoMinuteSuspensionEnded") return null;
+  return draft.eventType === "substitution"
+    ? draft.event.playerIn
+    : draft.player;
+}
+
+export function suspensionsForPlayer(
+  suspensions: ActiveSuspension[],
+  player: number,
+) {
+  return suspensions.filter(
     (suspension) =>
       suspension.offender === player || suspension.servedBy === player,
   );

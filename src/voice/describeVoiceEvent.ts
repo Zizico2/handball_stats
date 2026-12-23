@@ -4,27 +4,8 @@ import type {
   ShotDirection,
   ShotPosition,
 } from "@/datamodel";
+import { eventLabels } from "@/lib/display/eventLabels";
 import type { VoiceMatchContext } from "./buildVoiceDraft";
-
-const EVENT_LABELS: Record<PlayerEventDraft["eventType"], string> = {
-  shot: "Shot",
-  provoked7meter: "Provoked 7m",
-  provoked2min: "Provoked 2 min",
-  travelling: "Travelling",
-  dribbleFault: "Dribble fault",
-  forcing: "Forcing",
-  lostBall: "Lost ball",
-  interception: "Interception",
-  sevenMeterConceded: "7m conceded",
-  oneOnOneLost: "1-on-1 lost",
-  blockedShot: "Blocked shot",
-  offensiveFoul: "Offensive foul",
-  redCard: "Red card",
-  yellowCard: "Yellow card",
-  twoMinuteSuspension: "2 min suspension",
-  twoMinuteSuspensionEnded: "End 2 min",
-  substitution: "Substitution",
-};
 
 const POSITION_LABELS: Record<ShotPosition, string> = {
   "9m+": "9m+",
@@ -81,5 +62,5 @@ export function describeVoiceEvent(
         : `, served by ${playerLabel(draft.event.servedBy, context)}`;
     return `${playerLabel(draft.player, context)} 2 min suspension${server}`;
   }
-  return `${playerLabel(draft.player, context)} ${EVENT_LABELS[draft.eventType]}`;
+  return `${playerLabel(draft.player, context)} ${eventLabels[draft.eventType]}`;
 }

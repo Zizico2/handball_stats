@@ -310,3 +310,32 @@ describe("event form state machine", () => {
     actor.stop();
   });
 });
+
+test("reviewed event retries keep the original ID and ignore duplicate commits", async () => {
+  const attempts: DeepPartial<PlayerEvent>[] = [];
+  const actor = createTestActor(async (input) => {
+    attempts.push(input);
+    if (attempts.length === 1) throw new Error("offline");
+  });
+  actor.start();
+  const event: PlayerEvent = {
+    id: START.id,
+    game_id: START.game_id,
+    sequence: null,
+    player: 7,
+    half: START.half,
+    ellapsed_seconds: 42,
+    eventType: "yellowCard",
+    eventGroup: "sanction",
+  };
+  actor.send({ type: "COMMIT", playerEvent: event });
+  actor.send({
+    type: "COMMIT",
+    playerEvent: { ...event, id: testClientId(20) },
+  });
+  await waitFor(actor, (s) => s.matches("persistFailed"));
+  actor.send({ type: "RETRY" });
+  await waitForPersistedIdle(actor, attempts, 2);
+  expect(attempts).toEqual([event, event]);
+  actor.stop();
+});

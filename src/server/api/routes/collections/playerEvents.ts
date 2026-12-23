@@ -240,8 +240,23 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           message: "Cannot create player event: match half is not active",
         });
       }
+      // Input and review can span many seconds. Preserve the occurrence time
+      // while allowing one display tick of clock skew, never a future event.
+      if (item.half !== half)
+        throw new HTTPException(409, {
+          message: "The recorded half is no longer active",
+        });
+      const seconds = item.ellapsed_seconds;
+      if (
+        !Number.isSafeInteger(seconds) ||
+        seconds < 0 ||
+        seconds > elapsed + 1
+      )
+        throw new HTTPException(400, {
+          message: "Invalid event occurrence time",
+        });
       return playerEventToDbRow(
-        { ...item, ellapsed_seconds: elapsed, half },
+        { ...item, ellapsed_seconds: Math.min(seconds, elapsed) },
         userId,
         game.id,
       );

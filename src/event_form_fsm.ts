@@ -19,6 +19,7 @@ interface Context {
 }
 
 export type Event =
+  | { type: "COMMIT"; playerEvent: PlayerEvent }
   | {
       type: "START";
       // eventType: EventType;
@@ -81,6 +82,10 @@ export const eventMachine = setup({
     idle: {
       entry: "resetContext",
       on: {
+        COMMIT: {
+          target: "finished",
+          actions: assign(({ event }) => ({ playerEvent: event.playerEvent })),
+        },
         START: {
           target: "startingRouting",
           actions: assign(({ context, event }) => {
