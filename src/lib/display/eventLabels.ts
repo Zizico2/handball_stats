@@ -1,0 +1,20 @@
+import type { PlayerEventDraft } from "@/datamodel";
+export const eventLabels: Record<PlayerEventDraft["eventType"], string> = {
+  shot: "Shot",
+  provoked7meter: "Provoked 7meter",
+  provoked2min: "Provoked 2min",
+  travelling: "Travelling",
+  dribbleFault: "Dribble Fault",
+  forcing: "Forcing",
+  lostBall: "Lost Ball",
+  interception: "Interception",
+  sevenMeterConceded: "7 Meter Conceded",
+  oneOnOneLost: "1-on-1 Lost",
+  blockedShot: "Blocked Shot",
+  offensiveFoul: "Offensive Foul",
+  redCard: "Red Card",
+  yellowCard: "Yellow Card",
+  twoMinuteSuspension: "2 Minute Suspension",
+  twoMinuteSuspensionEnded: "End 2 Minute Suspension",
+  substitution: "Substitution",
+};

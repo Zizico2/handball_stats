@@ -55,6 +55,57 @@ function remove(
 
 describe("client UUID concurrency (D1)", () => {
   beforeEach(resetAppTables);
+  test("delayed events keep their original match time and never change halves", async () => {
+    const db = getTestDb();
+    const [team] = await db
+      .insert(schema.teams)
+      .values({ userId: USER_ID, clientId: testClientId(1), name: "Home" })
+      .returning();
+    const game_id = testClientId(2);
+    const now = Date.now();
+    await db.insert(schema.games).values({
+      userId: USER_ID,
+      clientId: game_id,
+      homeTeamId: team.id,
+      createdAt: new Date(now).toISOString(),
+      firstHalfStartedAtMs: now - 60000,
+    });
+    const event = {
+      id: testClientId(3),
+      game_id,
+      player: 7,
+      eventType: "yellowCard",
+      eventGroup: "sanction",
+      ellapsed_seconds: 12,
+      half: "firstHalf",
+    };
+    for (const seconds of [-1, 1.5, 120]) {
+      expect(
+        (
+          await post(playerEventsRoutes, [
+            { ...event, ellapsed_seconds: seconds },
+          ])
+        ).status,
+      ).toBe(400);
+    }
+    const saved = await post(playerEventsRoutes, [event]);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject([event]);
+    await db
+      .update(schema.games)
+      .set({
+        halftimeStartedAtMs: now - 30000,
+        secondHalfStartedAtMs: now - 20000,
+      })
+      .where(eq(schema.games.clientId, game_id));
+    expect(
+      (await post(playerEventsRoutes, [{ ...event, id: testClientId(4) }]))
+        .status,
+    ).toBe(409);
+    expect(await db.select().from(schema.playerEvents)).toMatchObject([
+      { ellapsedSeconds: 12, half: "firstHalf" },
+    ]);
+  });
 
   test("concurrent roster writes keep unique UUIDs and resolve internal team keys", async () => {
     const teamIds = [testClientId(1), testClientId(2)];
@@ -188,11 +239,16 @@ describe("client UUID concurrency (D1)", () => {
     );
     const sequences = parsedResponseEvents.map((event) => event.sequence);
     expect(sequences.every((sequence) => sequence !== null)).toBe(true);
-    expect(sequences.toSorted((a, b) => (a ?? 0) - (b ?? 0))).toEqual([1, 2]);
+    const [first, second] = sequences.toSorted((a, b) => (a ?? 0) - (b ?? 0));
+    if (first == null || second == null)
+      throw new Error("Missing persisted sequence");
+    expect(second).toBe(first + 1);
 
     await db
       .delete(schema.playerEvents)
-      .where(eq(schema.playerEvents.clientId, firstIds[1]));
+      .where(
+        eq(schema.playerEvents.clientId, firstIds[sequences.indexOf(second)]),
+      );
     const thirdId = testClientId(403);
     const thirdResponse = await post(
       playerEventsRoutes,
@@ -200,7 +256,7 @@ describe("client UUID concurrency (D1)", () => {
     );
     expect(thirdResponse.status).toBe(200);
     expect(await thirdResponse.json()).toEqual([
-      expect.objectContaining({ id: thirdId, sequence: 3 }),
+      expect.objectContaining({ id: thirdId, sequence: second + 1 }),
     ]);
 
     const rows = await db
@@ -208,7 +264,7 @@ describe("client UUID concurrency (D1)", () => {
       .from(schema.playerEvents)
       .where(eq(schema.playerEvents.gameId, game.id))
       .orderBy(asc(schema.playerEvents.id));
-    expect(rows.map((row) => row.id)).toEqual([1, 3]);
+    expect(rows.map((row) => row.id)).toEqual([first, second + 1]);
   });
 
   test("suspension end events reference one suspension and preserve both players", async () => {

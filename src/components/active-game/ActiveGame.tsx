@@ -9,7 +9,10 @@ import { ActiveGameView } from "@/components/active-game/ActiveGameView";
 import { SuspensionWarningDialog } from "@/components/active-game/dialogs/SuspensionWarningDialog";
 import { useActiveGameControls } from "@/components/active-game/hooks/useActiveGameControls";
 import { useActiveGameData } from "@/components/active-game/hooks/useActiveGameData";
-import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
+import {
+  type ActiveSuspension,
+  suspensionsForPlayer,
+} from "@/components/active-game/utils/activeSuspensions";
 import {
   awaitPlayerEventDeletionPersistence,
   awaitPlayerEventPersistence,
@@ -19,7 +22,13 @@ import {
   formatUndoEventLabel,
   getLastUndoableEvent,
 } from "@/components/active-game/utils/lastUndoableEvent";
-import type { ClientId, EventGroup, PlayerEvent } from "@/datamodel";
+import type {
+  ClientId,
+  EventGroup,
+  EventStamp,
+  PlayerEvent,
+  PlayerEventDraft,
+} from "@/datamodel";
 import { eventMachine } from "@/event_form_fsm";
 import { usePlayerLabelMap } from "@/hooks/usePlayerLabelMap";
 import type { MatchStatus } from "@/inGameControlsAtoms";
@@ -36,6 +45,7 @@ import type { DeepPartial } from "@/utils";
 
 interface PendingExternalSuspensionAction {
   allowEnd: boolean;
+  stamp?: EventStamp;
   label: string;
   onCancel: () => void;
   onContinue: () => void;
@@ -49,6 +59,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   const [isSavingStarting7, setIsSavingStarting7] = useState(false);
   const [isSavingQuickSub, setIsSavingQuickSub] = useState(false);
   const [isUndoingLastEvent, setIsUndoingLastEvent] = useState(false);
+
   const [pendingExternalSuspensionAction, setPendingExternalSuspensionAction] =
     useState<PendingExternalSuspensionAction | null>(null);
   const [endingExternalSuspensionId, setEndingExternalSuspensionId] = useState<
@@ -99,7 +110,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       ? null
       : formatUndoEventLabel(lastUndoableEvent, getPlayerLabel);
 
-  const [state, send] = useMachine(
+  const [state, send, eventActor] = useMachine(
     eventMachine.provide({
       actors: {
         persistEvent: fromPromise(
@@ -133,18 +144,28 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     state.matches("finished") || state.matches("persistFailed");
 
   const endSuspensionAndContinue = useCallback(
-    async (suspension: ActiveSuspension) => {
-      if (!activeGameData || !activeHalf) {
+    async (
+      suspension: ActiveSuspension,
+      stamp?: EventStamp,
+      eventId = createClientId(),
+    ) => {
+      if (
+        !activeGameData ||
+        !activeHalf ||
+        (stamp &&
+          (stamp.game_id !== activeGameData.gameId ||
+            stamp.half !== activeHalf))
+      ) {
         return false;
       }
 
       beginMatchSaving();
       try {
         const tx = insertPlayerEvent(collections, {
-          id: createClientId(),
+          id: eventId,
           player: suspension.offender,
           game_id: activeGameData.gameId,
-          ellapsed_seconds: eventElapsedSeconds,
+          ellapsed_seconds: stamp?.ellapsed_seconds ?? eventElapsedSeconds,
           half: activeHalf,
           eventType: "twoMinuteSuspensionEnded",
           eventGroup: "sanction",
@@ -158,7 +179,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         markMatchFailed(
           "Could not end the suspension. Retry, or reload the match.",
           () => {
-            void endSuspensionAndContinue(suspension);
+            void endSuspensionAndContinue(suspension, stamp, eventId);
           },
         );
         return false;
@@ -317,13 +338,18 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
   const handleQuickSubAttempt = useCallback(
     (playerOut: number, playerIn: number) => {
-      const suspensions = activeSuspensions.filter(
-        (suspension) =>
-          suspension.offender === playerIn || suspension.servedBy === playerIn,
-      );
+      const suspensions = suspensionsForPlayer(activeSuspensions, playerIn);
       if (suspensions.length > 0) {
         setPendingExternalSuspensionAction({
           allowEnd: activeHalf !== null,
+          stamp:
+            activeHalf && activeGameData
+              ? {
+                  game_id: activeGameData.gameId,
+                  half: activeHalf,
+                  ellapsed_seconds: eventElapsedSeconds,
+                }
+              : undefined,
           label: getPlayerLabel(playerIn),
           onCancel: () => setQuickSubDialogOpen(false),
           onContinue: () => {
@@ -335,7 +361,14 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       }
       void handleQuickSub(playerOut, playerIn);
     },
-    [activeHalf, activeSuspensions, getPlayerLabel, handleQuickSub],
+    [
+      activeGameData,
+      eventElapsedSeconds,
+      activeHalf,
+      activeSuspensions,
+      getPlayerLabel,
+      handleQuickSub,
+    ],
   );
 
   const handlePickManually = () => {
@@ -387,7 +420,10 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         return;
       }
       setEndingExternalSuspensionId(suspension.id);
-      const ended = await endSuspensionAndContinue(suspension);
+      const ended = await endSuspensionAndContinue(
+        suspension,
+        pendingExternalSuspensionAction.stamp,
+      );
       setEndingExternalSuspensionId(null);
       if (ended) {
         const action = pendingExternalSuspensionAction.onContinue;
@@ -446,12 +482,29 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     void undoEventById(event.id);
   }, [activeGameEvents, undoEventById]);
 
+  function commitReviewedEvent(draft: PlayerEventDraft, stamp: EventStamp) {
+    if (
+      activeGameData?.gameId !== stamp.game_id ||
+      activeHalf !== stamp.half ||
+      matchStatus !== stamp.half ||
+      !eventActor.getSnapshot().matches("idle")
+    ) {
+      throw new Error("The match is no longer ready for this event.");
+    }
+    // Once accepted the machine owns the write and retries with the same ID.
+    send({
+      type: "COMMIT",
+      playerEvent: { ...draft, ...stamp, id: createClientId(), sequence: null },
+    });
+  }
+
   const hasUnresolvedMutation =
     matchSync.status === "saving" || matchSync.status === "failed";
 
   return (
     <>
       <ActiveGameView
+        key={`${activeGameData?.gameId}-${matchStatus}`}
         activeGameEvents={activeGameEvents}
         activePlayerNumbers={activePlayerNumbers}
         eventButtonsDisabled={
@@ -465,9 +518,21 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           isSavingQuickSub ||
           isUndoingLastEvent
         }
+        activeSuspensions={activeSuspensions}
         getPlayerLabel={getPlayerLabel}
         hasActiveGame={activeGameData != null}
         matchClock={{ minutes, seconds }}
+        voiceStamp={
+          activeGameData && activeHalf && matchStatus === activeHalf
+            ? {
+                game_id: activeGameData.gameId,
+                half: activeHalf,
+                ellapsed_seconds: eventElapsedSeconds,
+              }
+            : null
+        }
+        onCommitVoiceEvent={commitReviewedEvent}
+        onEndSuspension={endSuspensionAndContinue}
         onRecordEvent={handleStartEvent}
         onSetStartingLineup={() => {
           if (activeGameData != null) {
@@ -514,7 +579,21 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           }
         }}
         onPickManually={handlePickManually}
-        onEndSuspensionAndContinue={endSuspensionAndContinue}
+        onEndSuspensionAndContinue={(suspension) => {
+          const { game_id, half, ellapsed_seconds } = state.context.playerEvent;
+          if (
+            !activeGameData ||
+            game_id !== activeGameData.gameId ||
+            !half ||
+            ellapsed_seconds === undefined
+          )
+            return Promise.resolve(false);
+          return endSuspensionAndContinue(suspension, {
+            game_id: activeGameData.gameId,
+            half,
+            ellapsed_seconds,
+          });
+        }}
         onQuickSub={handleQuickSubAttempt}
         onSaveStarting7={handleStarting7Attempt}
       />

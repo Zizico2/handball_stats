@@ -9,26 +9,43 @@ import {
   OnCourtChips,
   StartingLineupPrompt,
 } from "@/components/active-game/OnCourtChips";
+import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
+import { VoiceInput } from "@/components/active-game/VoiceInput";
 import { EventLog } from "@/components/event-log/EventLog";
 import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
-import type { EventGroup, PlayerEvent, TeamPlayer } from "@/datamodel";
+import type {
+  EventGroup,
+  EventStamp,
+  PlayerEvent,
+  PlayerEventDraft,
+  TeamPlayer,
+} from "@/datamodel";
 import {
   type ActiveGameControlsState,
   inGameControlsAtom,
   type PrimaryClockAction,
 } from "@/inGameControlsAtoms";
 import { matchSyncAtom } from "@/matchSyncAtom";
+import { useVoiceInput } from "./hooks/useVoiceInput";
 
 interface ActiveGameViewProps {
   activeGameEvents: PlayerEvent[];
   activePlayerNumbers: Set<number>;
+  activeSuspensions: ActiveSuspension[];
   eventButtonsDisabled: boolean;
   getPlayerLabel: (number: number) => string;
   hasActiveGame: boolean;
   matchClock: { minutes: number; seconds: number };
+  onCommitVoiceEvent: (draft: PlayerEventDraft, stamp: EventStamp) => void;
+  onEndSuspension: (
+    suspension: ActiveSuspension,
+    stamp: EventStamp,
+  ) => Promise<boolean>;
+  voiceStamp: EventStamp | null;
   onRecordEvent: (group: EventGroup) => void;
   onSetStartingLineup: () => void;
   onUndoLastEvent: () => void;
+
   selectedTeamPlayers: TeamPlayer[];
   startingPlayerNumbers: number[];
   undoDisabled: boolean;
@@ -58,18 +75,31 @@ function runPrimaryClockAction(
 export function ActiveGameView({
   activeGameEvents,
   activePlayerNumbers,
+  activeSuspensions,
   eventButtonsDisabled,
   getPlayerLabel,
   hasActiveGame,
   matchClock,
+  onCommitVoiceEvent,
   onRecordEvent,
   onSetStartingLineup,
   onUndoLastEvent,
+  onEndSuspension,
   selectedTeamPlayers,
   startingPlayerNumbers,
   undoDisabled,
   undoEventLabel,
+  voiceStamp,
 }: ActiveGameViewProps) {
+  const voice = useVoiceInput({
+    players: selectedTeamPlayers,
+    activePlayerNumbers,
+    activeSuspensions,
+    stamp: voiceStamp,
+    disabled: eventButtonsDisabled,
+    onCommit: onCommitVoiceEvent,
+    onEndSuspension,
+  });
   const inGameControls = useAtomValue(inGameControlsAtom);
   const matchSync = useAtomValue(matchSyncAtom);
   const hasUnresolvedMutation =
@@ -118,14 +148,15 @@ export function ActiveGameView({
             selectedTeamPlayers={selectedTeamPlayers}
           />
         )}
+        <VoiceInput {...voice} getPlayerLabel={getPlayerLabel} />
         <EventGroupButtons
-          disabled={eventButtonsDisabled}
+          disabled={eventButtonsDisabled || voice.busy}
           onRecordEvent={onRecordEvent}
         />
         <EventLog
           events={activeGameEvents}
           getPlayerLabel={getPlayerLabel}
-          undoDisabled={undoDisabled}
+          undoDisabled={undoDisabled || voice.busy}
           undoEventLabel={undoEventLabel}
           onUndoLastEvent={onUndoLastEvent}
         />
