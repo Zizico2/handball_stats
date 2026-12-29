@@ -39,39 +39,61 @@ export function PickPlayerDialog({
   });
 
   if (!open) return null;
+
+  const renderTiles = (group: TeamPlayer[]) => (
+    <Grid columns={3} gap={1}>
+      {group.map((player) => {
+        const active = activePlayerNumbers.has(player.number);
+        const suspended = activeSuspensions.some(
+          (s) => s.offender === player.number || s.servedBy === player.number,
+        );
+        return (
+          <Button
+            key={player.id}
+            tile
+            aria-label={
+              (suspended ? "2 min · " : "") +
+              formatPlayerLabel(player.number, [player])
+            }
+            isDisabled={
+              selectionMode === "benchOnly"
+                ? active
+                : selectionMode === "onCourtOnly" && !active
+            }
+            onClick={() => onPickPlayer(player.number)}
+          >
+            <PlayerLabel
+              number={player.number}
+              name={player.name + (suspended ? " · 2 min" : "")}
+            />
+          </Button>
+        );
+      })}
+    </Grid>
+  );
+  const onCourt = {
+    label: "On court",
+    players: sortedPlayers.filter((p) => activePlayerNumbers.has(p.number)),
+  };
+  const bench = {
+    label: "Bench",
+    players: sortedPlayers.filter((p) => !activePlayerNumbers.has(p.number)),
+  };
+  const groups = prioritizeActive ? [onCourt, bench] : [bench, onCourt];
+
   return (
     <Stack gap={2}>
       <h3>{title}</h3>
-      <Grid columns={3} gap={1}>
-        {sortedPlayers.map((player) => {
-          const active = activePlayerNumbers.has(player.number);
-          const suspended = activeSuspensions.some(
-            (s) => s.offender === player.number || s.servedBy === player.number,
-          );
-          return (
-            <Button
-              key={player.id}
-              tile
-              aria-label={
-                (suspended ? "2 min · " : "") +
-                formatPlayerLabel(player.number, [player])
-              }
-              variant={active ? "secondary" : "ghost"}
-              isDisabled={
-                selectionMode === "benchOnly"
-                  ? active
-                  : selectionMode === "onCourtOnly" && !active
-              }
-              onClick={() => onPickPlayer(player.number)}
-            >
-              <PlayerLabel
-                number={player.number}
-                name={player.name + (suspended ? " · 2 min" : "")}
-              />
-            </Button>
-          );
-        })}
-      </Grid>
+      {hasStartingLineup
+        ? groups
+            .filter((group) => group.players.length > 0)
+            .map((group) => (
+              <Stack key={group.label} gap={1}>
+                <small>{group.label}</small>
+                {renderTiles(group.players)}
+              </Stack>
+            ))
+        : renderTiles(sortedPlayers)}
     </Stack>
   );
 }

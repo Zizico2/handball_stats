@@ -130,12 +130,16 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
     return Math.max(0, ...teams.data.map((team) => counts.get(team.id) ?? 0));
   }, [teamPlayers.data, teams.data]);
 
+  const recentGames = useMemo(
+    () =>
+      games.data
+        .filter((game) => game.id !== activeGameData?.gameId)
+        .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [activeGameData?.gameId, games.data],
+  );
+
   const recentGame = useMemo(() => {
-    const activeId = activeGameData?.gameId;
-    const past = games.data
-      .filter((game) => game.id !== activeId)
-      .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const latest = past[0];
+    const latest = recentGames[0];
     if (!latest) {
       return null;
     }
@@ -143,7 +147,7 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
       teams.data.find((team) => team.id === latest.homeTeamId)?.name ??
       `Team #${latest.homeTeamId.slice(-8)}`;
     return { id: latest.id, homeTeamName };
-  }, [activeGameData?.gameId, games.data, teams.data]);
+  }, [recentGames, teams.data]);
 
   const hub = resolveHomeHubState({
     teamCount: teams.data.length,
@@ -174,22 +178,19 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
         </Section>
       </section>
       <h2>Recent games</h2>
+      {recentGames.length === 0 && <p>No finished games yet.</p>}
       <List>
-        {games.data
-          .filter((g) => g.id !== activeGameData?.gameId)
-          .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
-          .slice(0, 4)
-          .map((game) => (
-            <ListItem
-              key={game.id}
-              label={
-                teams.data.find((t) => t.id === game.homeTeamId)?.name ??
-                "Previous team"
-              }
-              description={game.createdAt.slice(0, 10)}
-              href={`/past-games/${game.id}`}
-            />
-          ))}
+        {recentGames.slice(0, 4).map((game) => (
+          <ListItem
+            key={game.id}
+            label={
+              teams.data.find((t) => t.id === game.homeTeamId)?.name ??
+              "Previous team"
+            }
+            description={game.createdAt.slice(0, 10)}
+            href={`/past-games/${game.id}`}
+          />
+        ))}
       </List>
     </Page>
   );

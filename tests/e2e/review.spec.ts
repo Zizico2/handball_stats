@@ -89,6 +89,11 @@ for (const width of [1366, 390, 360])
       .getByRole("button", { name: "Pause", exact: true })
       .waitFor({ timeout: 6000 });
     await shot("match");
+    const settings = await page
+      .getByRole("button", { name: "Voice settings" })
+      .boundingBox();
+    expect(settings?.width).toBeGreaterThanOrEqual(44);
+    expect(settings?.height).toBeGreaterThanOrEqual(44);
     if (width < 900) {
       const log = page.getByRole("region", { name: "Match events" });
       await expect(log).toHaveCSS("overflow-y", /auto|scroll/);

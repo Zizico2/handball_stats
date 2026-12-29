@@ -28,7 +28,6 @@ test.describe("shot event creation", () => {
       page.getByRole("heading", { name: "Define Starting Lineup" }),
     ).toBeVisible();
 
-    // HeroUI checkbox control intercepts pointer events on the native input.
     await page.getByRole("button", { name: "#7 Alex", exact: true }).click();
     await page.getByRole("button", { name: "#12 Blake", exact: true }).click();
     await expect(page.getByRole("button", { name: "Save Lineup" })).toBeEnabled(
