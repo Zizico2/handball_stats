@@ -21,11 +21,9 @@ async function AuthenticatedApp({
     <>
       <Show when="signed-in">
         <Providers userId={userId}>
-          <div className="flex h-dvh w-dvw flex-col overflow-hidden">
-            <ResponsiveDrawer trailingActions={trailingActions}>
-              {children}
-            </ResponsiveDrawer>
-          </div>
+          <ResponsiveDrawer trailingActions={trailingActions}>
+            {children}
+          </ResponsiveDrawer>
         </Providers>
       </Show>
       <Show when="signed-out">

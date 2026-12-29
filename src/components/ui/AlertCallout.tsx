@@ -1,5 +1,6 @@
-import { Button, Surface, Typography } from "@heroui/react";
+import { Stack } from "@astryxdesign/core/Stack";
 import type { ReactNode } from "react";
+import { Action as Button } from "@/components/ui/Court";
 
 interface AlertCalloutProps {
   variant: "danger" | "warning";
@@ -8,32 +9,16 @@ interface AlertCalloutProps {
   className?: string;
 }
 
-const variantClasses = {
-  danger: "border-danger/30 bg-danger/10 text-danger",
-  warning: "border-warning/30 bg-warning/10 text-warning",
-} as const;
-
-export function AlertCallout({
-  variant,
-  children,
-  action,
-  className = "",
-}: AlertCalloutProps) {
+export function AlertCallout({ children, action }: AlertCalloutProps) {
   return (
-    <Surface
-      className={`flex flex-col items-center gap-3 rounded-xl border p-4 ${variantClasses[variant]} ${className}`}
-      variant="secondary"
-    >
-      <Typography.Paragraph
-        className={`text-center font-medium ${variant === "danger" ? "text-danger" : "text-warning"}`}
-      >
+    <aside role="alert">
+      <Stack gap={2}>
         {children}
-      </Typography.Paragraph>
-      {action}
-    </Surface>
+        {action}
+      </Stack>
+    </aside>
   );
 }
-
 interface AlertCalloutButtonProps {
   children: ReactNode;
   onPress: () => void;
@@ -44,7 +29,7 @@ export function AlertCalloutButton({
   onPress,
 }: AlertCalloutButtonProps) {
   return (
-    <Button size="sm" variant="primary" onPress={onPress}>
+    <Button size="sm" variant="primary" onClick={onPress}>
       {children}
     </Button>
   );

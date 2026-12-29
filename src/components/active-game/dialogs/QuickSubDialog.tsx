@@ -1,8 +1,8 @@
 "use client";
-
-import { Button, Chip, Separator, Typography } from "@heroui/react";
+import { Stack } from "@astryxdesign/core/Stack";
 import { ArrowLeftRight } from "lucide-react";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
+import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import type { QuickSubPair, TeamPlayer } from "@/datamodel";
 import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
@@ -40,11 +40,11 @@ export function QuickSubDialog({
   const renderPlayerLabel = (num: number) => {
     const suspensionCount = getSuspensionCount(num);
     return (
-      <span className="flex items-center gap-2">
+      <span>
         {suspensionCount > 0 ? (
-          <Chip color="warning" size="sm" variant="soft">
+          <strong>
             {suspensionCount > 1 ? `2 min ×${suspensionCount}` : "2 min"}
-          </Chip>
+          </strong>
         ) : null}
         {getPlayerLabel(num)}
       </span>
@@ -56,10 +56,8 @@ export function QuickSubDialog({
     <FullscreenModal isOpen={open} onClose={onClose} title="Substitution">
       {rosteredPairs.length > 0 && (
         <>
-          <Typography.Paragraph color="muted" className="font-bold">
-            Quick Substitutions
-          </Typography.Paragraph>
-          <div className="flex flex-col gap-3">
+          <p>Quick Substitutions</p>
+          <Stack gap={2}>
             {rosteredPairs.map((pair) => {
               const aOnCourt = activePlayerNumbers.has(pair.playerNumberA);
               const bOnCourt = activePlayerNumbers.has(pair.playerNumberB);
@@ -85,64 +83,45 @@ export function QuickSubDialog({
               return (
                 <Button
                   key={pair.id}
-                  className="flex h-auto flex-col gap-1 rounded-2xl py-5"
                   isDisabled={isDisabled}
-                  isPending={isSaving && disabledReason === null}
-                  variant={disabledReason !== null ? "outline" : "primary"}
-                  onPress={() => {
+                  isLoading={isSaving && disabledReason === null}
+                  variant={disabledReason !== null ? "secondary" : "primary"}
+                  onClick={() => {
                     if (playerOut !== null && playerIn !== null && !isSaving) {
                       onQuickSub(playerOut, playerIn);
                     }
                   }}
                 >
-                  <div className="flex items-center justify-center gap-3">
-                    <Typography.Paragraph
-                      className={`font-bold ${disabledReason !== null ? "" : "text-danger"}`}
-                    >
-                      {renderPlayerLabel(pair.playerNumberA)}
-                    </Typography.Paragraph>
-                    <ArrowLeftRight className="size-4" />
-                    <Typography.Paragraph
-                      className={`font-bold ${disabledReason !== null ? "" : "text-success"}`}
-                    >
-                      {renderPlayerLabel(pair.playerNumberB)}
-                    </Typography.Paragraph>
-                  </div>
-                  {disabledReason ? (
-                    <Typography.Paragraph color="muted" className="text-xs">
-                      {disabledReason}
-                    </Typography.Paragraph>
-                  ) : null}
+                  <Stack gap={2}>
+                    <p>{renderPlayerLabel(pair.playerNumberA)}</p>
+                    <ArrowLeftRight />
+                    <p>{renderPlayerLabel(pair.playerNumberB)}</p>
+                  </Stack>
+                  {disabledReason ? <p>{disabledReason}</p> : null}
                   {!disabledReason &&
                   playerOut !== null &&
                   playerIn !== null ? (
-                    <Typography.Paragraph
-                      color="muted"
-                      className="text-xs opacity-85"
-                    >
+                    <p>
                       {getPlayerLabel(playerOut)} out /{" "}
                       {getPlayerLabel(playerIn)} in
-                    </Typography.Paragraph>
+                    </p>
                   ) : null}
                 </Button>
               );
             })}
-          </div>
-          <div className="flex items-center gap-3">
-            <Separator className="flex-1" />
-            <Typography.Paragraph color="muted" className="text-xs">
-              or
-            </Typography.Paragraph>
-            <Separator className="flex-1" />
-          </div>
+          </Stack>
+          <Stack gap={2}>
+            <hr />
+            <p>or</p>
+            <hr />
+          </Stack>
         </>
       )}
       <Button
-        className="rounded-2xl py-4"
         isDisabled={isSaving}
         size="lg"
-        variant="outline"
-        onPress={onPickManually}
+        variant="secondary"
+        onClick={onPickManually}
       >
         Pick players manually →
       </Button>

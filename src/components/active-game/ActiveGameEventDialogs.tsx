@@ -16,8 +16,11 @@ import {
   type ActiveSuspension,
   suspensionsForPlayer,
 } from "@/components/active-game/utils/activeSuspensions";
+import { Picker } from "@/components/ui/Court";
+import { EventStep } from "@/components/ui/FullscreenModal";
 import type { EventGroup, QuickSubPair, TeamPlayer } from "@/datamodel";
 import type { Event, eventMachine } from "@/event_form_fsm";
+import { eventLabels } from "@/lib/display/eventLabels";
 
 type EventMachineSnapshot = SnapshotFrom<typeof eventMachine>;
 type EventMachineSend = ActorRefFrom<typeof eventMachine>["send"];
@@ -140,57 +143,26 @@ export function ActiveGameEventDialogs({
     state.matches("pickingPlayer") &&
     state.context.playerEvent.eventType === "substitution";
 
+  const draft = state.context.playerEvent;
+  const summary = [
+    draft.eventType
+      ? draft.eventType === "startingPlayer"
+        ? "Starting lineup"
+        : eventLabels[draft.eventType]
+      : draft.eventGroup,
+    draft.player != null ? getPlayerLabel(draft.player) : null,
+    ...Object.values(draft.event ?? {}).map((v) =>
+      typeof v === "boolean"
+        ? v
+          ? "Goal"
+          : "No goal"
+        : String(v).replace(/([a-z])([A-Z])/g, "$1 $2"),
+    ),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
-      <PickPlayerDialog
-        activePlayerNumbers={activePlayerNumbers}
-        activeSuspensions={activeSuspensions}
-        open={state.matches("pickingPlayer") && pendingPlayerSelection === null}
-        players={selectedTeamPlayers}
-        prioritizeActive
-        selectionMode={isPickingSubstitutionExit ? "onCourtOnly" : "all"}
-        title={
-          isPickingSubstitutionExit ? "Pick Player Leaving" : "Pick a Player"
-        }
-        onPickPlayer={(pickedPlayer) =>
-          handlePickPlayer(pickedPlayer, !isPickingSubstitutionExit)
-        }
-      />
-      <PickPlayerDialog
-        activePlayerNumbers={activePlayerNumbers}
-        activeSuspensions={activeSuspensions}
-        open={
-          state.matches("pickingSubstitutionPlayerIn") &&
-          pendingPlayerSelection === null
-        }
-        players={selectedTeamPlayers}
-        prioritizeActive={false}
-        selectionMode="benchOnly"
-        title="Pick Player Entering"
-        onPickPlayer={(pickedPlayer) =>
-          handlePickPlayer(pickedPlayer, isPickingSubstitutionEntry)
-        }
-      />
-      {pendingPlayerSelection ? (
-        <SuspensionWarningDialog
-          getPlayerLabel={getPlayerLabel}
-          isBlocked={isSuspensionEndBlocked}
-          isEnding={endingSuspensionId !== null}
-          onCancel={() => {
-            setPendingPlayerSelection(null);
-            if (isSuspensionEndBlocked) {
-              send({ type: "CANCEL" });
-            }
-          }}
-          onContinue={continuePendingPlayerSelection}
-          onEndAndContinue={(suspension) => {
-            void endSuspensionAndContinue(suspension);
-          }}
-          open
-          playerLabel={getPlayerLabel(pendingPlayerSelection.player)}
-          suspensions={pendingPlayerSelection.suspensions}
-        />
-      ) : null}
       {starting7DialogOpen ? (
         <PickStarting7Dialog
           activePlayerNumbers={activePlayerNumbers}
@@ -216,125 +188,192 @@ export function ActiveGameEventDialogs({
           onQuickSub={onQuickSub}
         />
       ) : null}
-      {state.matches("pickingSuspensionServer") &&
-      typeof suspensionOffender === "number" ? (
-        <PickSuspensionServerDialog
-          activePlayerNumbers={activePlayerNumbers}
-          activeSuspensions={activeSuspensions}
-          offender={suspensionOffender}
-          open
-          players={selectedTeamPlayers}
-          onPickServer={(pickedPlayer) => {
-            if (pickedPlayer === null) {
-              cancel();
-            } else {
-              send({ type: "PICK_SUSPENSION_SERVER", player: pickedPlayer });
+      <Picker
+        title="Record event"
+        isOpen={
+          !dialogsLocked && !state.matches("idle") && !pendingPlayerSelection
+        }
+        onClose={cancel}
+      >
+        <EventStep value={true}>
+          <p>{summary}</p>
+          <PickPlayerDialog
+            activePlayerNumbers={activePlayerNumbers}
+            activeSuspensions={activeSuspensions}
+            open={
+              state.matches("pickingPlayer") && pendingPlayerSelection === null
+            }
+            players={selectedTeamPlayers}
+            prioritizeActive
+            selectionMode={isPickingSubstitutionExit ? "onCourtOnly" : "all"}
+            title={
+              isPickingSubstitutionExit
+                ? "Pick Player Leaving"
+                : "Pick a Player"
+            }
+            onPickPlayer={(pickedPlayer) =>
+              handlePickPlayer(pickedPlayer, !isPickingSubstitutionExit)
+            }
+          />
+          <PickPlayerDialog
+            activePlayerNumbers={activePlayerNumbers}
+            activeSuspensions={activeSuspensions}
+            open={
+              state.matches("pickingSubstitutionPlayerIn") &&
+              pendingPlayerSelection === null
+            }
+            players={selectedTeamPlayers}
+            prioritizeActive={false}
+            selectionMode="benchOnly"
+            title="Pick Player Entering"
+            onPickPlayer={(pickedPlayer) =>
+              handlePickPlayer(pickedPlayer, isPickingSubstitutionEntry)
+            }
+          />
+          {state.matches("pickingSuspensionServer") &&
+          typeof suspensionOffender === "number" ? (
+            <PickSuspensionServerDialog
+              activePlayerNumbers={activePlayerNumbers}
+              activeSuspensions={activeSuspensions}
+              offender={suspensionOffender}
+              open
+              players={selectedTeamPlayers}
+              onPickServer={(pickedPlayer) => {
+                if (pickedPlayer === null) {
+                  cancel();
+                } else {
+                  send({
+                    type: "PICK_SUSPENSION_SERVER",
+                    player: pickedPlayer,
+                  });
+                }
+              }}
+            />
+          ) : null}
+          <PickSuspensionToEndDialog
+            activeSuspensions={activeSuspensions}
+            getPlayerLabel={getPlayerLabel}
+            open={state.matches("pickingSuspensionToEnd")}
+            onPick={(selection) => {
+              if (selection === null) {
+                cancel();
+              } else {
+                send({
+                  type: "PICK_SUSPENSION_TO_END",
+                  player: selection.player,
+                  suspensionId: selection.suspensionId,
+                });
+              }
+            }}
+          />
+          <PickShotDirectionDialog
+            open={state.matches("pickingShotDirection")}
+            onPick={(pick) => {
+              if (dialogsLocked) {
+                return;
+              }
+              if (pick) {
+                send({ type: "PICK_SHOT_DIRECTION", pick });
+              } else {
+                cancel();
+              }
+            }}
+          />
+          <PickGoalOrNoGoalDialog
+            open={state.matches("pickingGoalOrNoGoal")}
+            onPickGoalOrNoGoal={(goal) => {
+              if (dialogsLocked) {
+                return;
+              }
+              if (goal !== null) {
+                send({ type: "PICK_GOAL_OR_NO_GOAL", goal });
+              } else {
+                cancel();
+              }
+            }}
+          />
+          <PickShotPositionDialog
+            open={state.matches("pickingShotPosition")}
+            onPickShotPosition={(position) => {
+              if (dialogsLocked) {
+                return;
+              }
+              if (position) {
+                send({ type: "PICK_SHOT_POSITION", position });
+              } else {
+                cancel();
+              }
+            }}
+          />
+          <PickEventTypeDialog
+            group="attack"
+            open={state.matches("startingAttack")}
+            onPickEventType={(eventType) => {
+              if (dialogsLocked) {
+                return;
+              }
+              if (eventType) {
+                send({ type: "PICK_ATTACK_EVENT_TYPE", eventType });
+              } else {
+                cancel();
+              }
+            }}
+          />
+          <PickEventTypeDialog
+            group="defense"
+            open={state.matches("startingDefense")}
+            onPickEventType={(eventType) => {
+              if (dialogsLocked) {
+                return;
+              }
+              if (eventType) {
+                send({ type: "PICK_DEFENSE_EVENT_TYPE", eventType });
+              } else {
+                cancel();
+              }
+            }}
+          />
+          <PickEventTypeDialog
+            disabledEventTypes={
+              activeSuspensions.length > 0
+                ? new Set()
+                : new Set(["twoMinuteSuspensionEnded"])
+            }
+            group="sanction"
+            open={state.matches("startingSanction")}
+            onPickEventType={(eventType) => {
+              if (dialogsLocked) {
+                return;
+              }
+              if (eventType) {
+                send({ type: "PICK_SANCTION_EVENT_TYPE", eventType });
+              } else {
+                cancel();
+              }
+            }}
+          />
+        </EventStep>
+      </Picker>
+      {pendingPlayerSelection ? (
+        <SuspensionWarningDialog
+          getPlayerLabel={getPlayerLabel}
+          isBlocked={isSuspensionEndBlocked}
+          isEnding={endingSuspensionId !== null}
+          onCancel={() => {
+            setPendingPlayerSelection(null);
+            if (isSuspensionEndBlocked) {
+              send({ type: "CANCEL" });
             }
           }}
+          onContinue={continuePendingPlayerSelection}
+          onEndAndContinue={(suspension) => {
+            void endSuspensionAndContinue(suspension);
+          }}
+          open
+          playerLabel={getPlayerLabel(pendingPlayerSelection.player)}
+          suspensions={pendingPlayerSelection.suspensions}
         />
       ) : null}
-      <PickSuspensionToEndDialog
-        activeSuspensions={activeSuspensions}
-        getPlayerLabel={getPlayerLabel}
-        open={state.matches("pickingSuspensionToEnd")}
-        onPick={(selection) => {
-          if (selection === null) {
-            cancel();
-          } else {
-            send({
-              type: "PICK_SUSPENSION_TO_END",
-              player: selection.player,
-              suspensionId: selection.suspensionId,
-            });
-          }
-        }}
-      />
-      <PickShotDirectionDialog
-        open={state.matches("pickingShotDirection")}
-        onPick={(pick) => {
-          if (dialogsLocked) {
-            return;
-          }
-          if (pick) {
-            send({ type: "PICK_SHOT_DIRECTION", pick });
-          } else {
-            cancel();
-          }
-        }}
-      />
-      <PickGoalOrNoGoalDialog
-        open={state.matches("pickingGoalOrNoGoal")}
-        onPickGoalOrNoGoal={(goal) => {
-          if (dialogsLocked) {
-            return;
-          }
-          if (goal !== null) {
-            send({ type: "PICK_GOAL_OR_NO_GOAL", goal });
-          } else {
-            cancel();
-          }
-        }}
-      />
-      <PickShotPositionDialog
-        open={state.matches("pickingShotPosition")}
-        onPickShotPosition={(position) => {
-          if (dialogsLocked) {
-            return;
-          }
-          if (position) {
-            send({ type: "PICK_SHOT_POSITION", position });
-          } else {
-            cancel();
-          }
-        }}
-      />
-      <PickEventTypeDialog
-        group="attack"
-        open={state.matches("startingAttack")}
-        onPickEventType={(eventType) => {
-          if (dialogsLocked) {
-            return;
-          }
-          if (eventType) {
-            send({ type: "PICK_ATTACK_EVENT_TYPE", eventType });
-          } else {
-            cancel();
-          }
-        }}
-      />
-      <PickEventTypeDialog
-        group="defense"
-        open={state.matches("startingDefense")}
-        onPickEventType={(eventType) => {
-          if (dialogsLocked) {
-            return;
-          }
-          if (eventType) {
-            send({ type: "PICK_DEFENSE_EVENT_TYPE", eventType });
-          } else {
-            cancel();
-          }
-        }}
-      />
-      <PickEventTypeDialog
-        disabledEventTypes={
-          activeSuspensions.length > 0
-            ? new Set()
-            : new Set(["twoMinuteSuspensionEnded"])
-        }
-        group="sanction"
-        open={state.matches("startingSanction")}
-        onPickEventType={(eventType) => {
-          if (dialogsLocked) {
-            return;
-          }
-          if (eventType) {
-            send({ type: "PICK_SANCTION_EVENT_TYPE", eventType });
-          } else {
-            cancel();
-          }
-        }}
-      />
     </>
   );
 }

@@ -1,5 +1,6 @@
-import { Button } from "@heroui/react";
+import { Grid } from "@astryxdesign/core/Grid";
 import { ArrowLeftRight, Bolt, Shield, TriangleAlert } from "lucide-react";
+import { Action as Button } from "@/components/ui/Court";
 import type { EventGroup } from "@/datamodel";
 
 interface EventGroupButtonsProps {
@@ -12,45 +13,26 @@ export function EventGroupButtons({
   disabled,
 }: EventGroupButtonsProps) {
   return (
-    <div className="mt-2 w-full">
-      <div className="grid grid-cols-2 gap-4">
+    <Grid columns={2} gap={2}>
+      {(
+        [
+          ["attack", "Attack", Bolt],
+          ["defense", "Defense", Shield],
+          ["sanction", "Sanction", TriangleAlert],
+          ["substitution", "Substitution", ArrowLeftRight],
+        ] as const
+      ).map(([group, label, Icon]) => (
         <Button
-          className="min-h-11 h-auto bg-warning py-3 text-warning-foreground shadow-md"
+          key={group}
+          tile
+          variant="secondary"
+          icon={<Icon size={19} />}
           isDisabled={disabled}
-          variant="primary"
-          onPress={() => onRecordEvent("attack")}
+          onClick={() => onRecordEvent(group)}
         >
-          <Bolt className="size-4" />
-          Attack
+          {label}
         </Button>
-        <Button
-          className="min-h-11 h-auto bg-accent py-3 text-accent-foreground shadow-md"
-          isDisabled={disabled}
-          variant="primary"
-          onPress={() => onRecordEvent("defense")}
-        >
-          <Shield className="size-4" />
-          Defense
-        </Button>
-        <Button
-          className="min-h-11 h-auto bg-danger py-3 text-danger-foreground shadow-md"
-          isDisabled={disabled}
-          variant="primary"
-          onPress={() => onRecordEvent("sanction")}
-        >
-          <TriangleAlert className="size-4" />
-          Sanction
-        </Button>
-        <Button
-          className="min-h-11 h-auto bg-success py-3 text-success-foreground shadow-md"
-          isDisabled={disabled}
-          variant="primary"
-          onPress={() => onRecordEvent("substitution")}
-        >
-          <ArrowLeftRight className="size-4" />
-          Substitution
-        </Button>
-      </div>
-    </div>
+      ))}
+    </Grid>
   );
 }

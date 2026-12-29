@@ -1,5 +1,5 @@
-import { Button, Typography } from "@heroui/react";
 import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
+import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import type { VoiceReview } from "../hooks/useVoiceInput";
 import { SuspensionWarningDialog } from "./SuspensionWarningDialog";
@@ -46,25 +46,19 @@ export function VoiceReviewDialog({
         if (!waiting) discard();
       }}
     >
-      <Typography.Paragraph>
-        Heard: {transcript || "nothing"}
-      </Typography.Paragraph>
+      <p>Heard: {transcript || "nothing"}</p>
       <MatchSyncFailureCallout />
       {error && <p role="alert">{error}</p>}
       {summary ? (
         <>
-          <Typography.Paragraph className="font-bold">
-            {summary}
-          </Typography.Paragraph>
+          <p>{summary}</p>
           {notes.map((note) => (
-            <Typography.Paragraph key={note} color="muted">
-              {note}
-            </Typography.Paragraph>
+            <p key={note}>{note}</p>
           ))}
           <Button
             isDisabled={disabled || waiting}
             variant="primary"
-            onPress={() => save()}
+            onClick={() => save()}
           >
             {waiting ? "Ending suspension…" : "Save event"}
           </Button>
@@ -73,11 +67,11 @@ export function VoiceReviewDialog({
         <p role="status">{reason ?? "Matching…"}</p>
       )}
       {reason && (
-        <Button isDisabled={!canRetry} onPress={retry}>
+        <Button isDisabled={!canRetry} onClick={retry}>
           Try again
         </Button>
       )}
-      <Button isDisabled={waiting} variant="secondary" onPress={discard}>
+      <Button isDisabled={waiting} variant="secondary" onClick={discard}>
         Discard
       </Button>
     </FullscreenModal>

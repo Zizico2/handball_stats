@@ -1,7 +1,8 @@
 "use client";
 
-import { AlertDialog, Button, Typography } from "@heroui/react";
+import { Stack } from "@astryxdesign/core/Stack";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
+import { Action as Button, Picker } from "@/components/ui/Court";
 
 interface SuspensionWarningDialogProps {
   getPlayerLabel: (number: number) => string;
@@ -27,69 +28,52 @@ export function SuspensionWarningDialog({
   suspensions,
 }: SuspensionWarningDialogProps) {
   return (
-    <AlertDialog.Backdrop
+    <Picker
       isOpen={open}
-      isDismissable={false}
-      onOpenChange={(isOpen) => {
-        if (!isOpen && !isEnding) {
-          onCancel();
-        }
+      title="Player has an active suspension"
+      onClose={() => {
+        if (!isEnding) onCancel();
       }}
     >
-      <AlertDialog.Container>
-        <AlertDialog.Dialog className="sm:max-w-[440px]">
-          <AlertDialog.Header>
-            <AlertDialog.Icon status="warning" />
-            <AlertDialog.Heading>
-              Player has an active suspension
-            </AlertDialog.Heading>
-          </AlertDialog.Header>
-          <AlertDialog.Body className="flex flex-col gap-3">
-            <Typography.Paragraph>
-              {playerLabel} is linked to an active 2 minute suspension. Do you
-              want to record this event anyway?
-            </Typography.Paragraph>
-            <div className="flex flex-col gap-2 rounded-xl bg-surface-secondary p-3">
-              {suspensions.map((suspension) => (
-                <div key={suspension.id} className="flex flex-col gap-1">
-                  <Typography.Paragraph className="font-medium">
-                    {getPlayerLabel(suspension.offender)}
-                  </Typography.Paragraph>
-                  <Typography.Paragraph color="muted" className="text-sm">
-                    Served by {getPlayerLabel(suspension.servedBy)} ·{" "}
-                    {suspension.half === "firstHalf" ? "1st Half" : "2nd Half"}{" "}
-                    {formatTime(suspension.ellapsedSeconds)}
-                  </Typography.Paragraph>
-                  {onEndAndContinue ? (
-                    <Button
-                      isDisabled={isEnding || isBlocked}
-                      isPending={isEnding}
-                      size="sm"
-                      variant="outline"
-                      onPress={() => onEndAndContinue(suspension)}
-                    >
-                      End suspension & continue
-                    </Button>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </AlertDialog.Body>
-          <AlertDialog.Footer>
-            <Button isDisabled={isEnding} variant="tertiary" onPress={onCancel}>
-              Cancel
-            </Button>
-            <Button
-              isDisabled={isEnding || isBlocked}
-              variant="primary"
-              onPress={onContinue}
-            >
-              Continue anyway
-            </Button>
-          </AlertDialog.Footer>
-        </AlertDialog.Dialog>
-      </AlertDialog.Container>
-    </AlertDialog.Backdrop>
+      {" "}
+      <p>
+        {playerLabel} is linked to an active 2 minute suspension. Do you want to
+        record this event anyway?
+      </p>
+      <Stack gap={2}>
+        {suspensions.map((suspension) => (
+          <Stack gap={2} key={suspension.id}>
+            <p>{getPlayerLabel(suspension.offender)}</p>
+            <p>
+              Served by {getPlayerLabel(suspension.servedBy)} ·{" "}
+              {suspension.half === "firstHalf" ? "1st Half" : "2nd Half"}{" "}
+              {formatTime(suspension.ellapsedSeconds)}
+            </p>
+            {onEndAndContinue ? (
+              <Button
+                isDisabled={isEnding || isBlocked}
+                isLoading={isEnding}
+                size="sm"
+                variant="secondary"
+                onClick={() => onEndAndContinue(suspension)}
+              >
+                End suspension & continue
+              </Button>
+            ) : null}
+          </Stack>
+        ))}
+      </Stack>
+      <Button isDisabled={isEnding} variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
+      <Button
+        isDisabled={isEnding || isBlocked}
+        variant="primary"
+        onClick={onContinue}
+      >
+        Continue anyway
+      </Button>
+    </Picker>
   );
 }
 

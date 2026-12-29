@@ -1,4 +1,4 @@
-import { Label, ListBox, Select } from "@heroui/react";
+import { Selector } from "@astryxdesign/core/Selector";
 import type { ClientId } from "@/datamodel";
 import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
 
@@ -26,31 +26,17 @@ export function PlayerSelect({
   placeholder = "Select player",
 }: PlayerSelectProps) {
   return (
-    <Select
-      fullWidth
+    <Selector
+      label={label}
       placeholder={placeholder}
-      value={value?.toString() ?? null}
-      onChange={(nextValue) => onChange(nextValue ? Number(nextValue) : null)}
-    >
-      <Label>{label}</Label>
-      <Select.Trigger>
-        <Select.Value />
-        <Select.Indicator />
-      </Select.Trigger>
-      <Select.Popover>
-        <ListBox>
-          {players.map((player) => (
-            <ListBox.Item
-              key={player.id}
-              id={player.number.toString()}
-              isDisabled={player.number === excludeNumber}
-              textValue={formatPlayerLabel(player.number, [player])}
-            >
-              {formatPlayerLabel(player.number, [player])}
-            </ListBox.Item>
-          ))}
-        </ListBox>
-      </Select.Popover>
-    </Select>
+      value={value?.toString() ?? ""}
+      onChange={(v) => onChange(v ? Number(v) : null)}
+      options={players
+        .filter((p) => p.number !== excludeNumber)
+        .map((p) => ({
+          value: String(p.number),
+          label: formatPlayerLabel(p.number, [p]),
+        }))}
+    />
   );
 }

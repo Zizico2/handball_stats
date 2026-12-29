@@ -1,4 +1,4 @@
-import { Typography } from "@heroui/react";
+import { Stack } from "@astryxdesign/core/Stack";
 import { buildEventTimeline } from "@/components/event-log/buildEventTimeline";
 import { EventLogCard } from "@/components/event-log/EventLogCard";
 import { StartingLineupCard } from "@/components/event-log/StartingLineupCard";
@@ -16,15 +16,11 @@ export function EventLogTimeline({
   const sortedItems = buildEventTimeline(events);
 
   if (sortedItems.length === 0) {
-    return (
-      <Typography.Paragraph color="muted" className="py-8 text-center">
-        No events recorded yet.
-      </Typography.Paragraph>
-    );
+    return <p>No events recorded yet.</p>;
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <Stack gap={2}>
       {sortedItems.map((item) => {
         if (item.type === "startingLineup" && item.startingPlayers) {
           return (
@@ -48,6 +44,6 @@ export function EventLogTimeline({
           />
         );
       })}
-    </div>
+    </Stack>
   );
 }

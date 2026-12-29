@@ -1,8 +1,8 @@
 "use client";
-
-import { Button, Typography } from "@heroui/react";
+import { Stack } from "@astryxdesign/core/Stack";
 import { ArrowLeftRight } from "lucide-react";
 import { useState } from "react";
+import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { PlayerSelect } from "@/components/ui/PlayerSelect";
 import type { QuickSubPair, TeamPlayer } from "@/datamodel";
@@ -56,10 +56,10 @@ export function AddQuickSubPairDialog({
       onClose={handleCancel}
       title="Add Quick Sub Pair"
     >
-      <Typography.Paragraph color="muted">
+      <p>
         Choose two players. In the active game you'll be able to swap them with
         one tap.
-      </Typography.Paragraph>
+      </p>
 
       <PlayerSelect
         excludeNumber={playerB}
@@ -69,9 +69,9 @@ export function AddQuickSubPairDialog({
         onChange={setPlayerA}
       />
 
-      <div className="flex justify-center">
-        <ArrowLeftRight className="size-6 text-muted" />
-      </div>
+      <Stack gap={2}>
+        <ArrowLeftRight />
+      </Stack>
 
       <PlayerSelect
         excludeNumber={playerA}
@@ -81,13 +81,9 @@ export function AddQuickSubPairDialog({
         onChange={setPlayerB}
       />
 
-      {isDuplicate ? (
-        <Typography.Paragraph color="muted" className="text-danger">
-          This pair already exists.
-        </Typography.Paragraph>
-      ) : null}
+      {isDuplicate ? <p>This pair already exists.</p> : null}
 
-      <Button isDisabled={!isValid} variant="primary" onPress={handleSubmit}>
+      <Button isDisabled={!isValid} variant="primary" onClick={handleSubmit}>
         Add Pair
       </Button>
     </FullscreenModal>
