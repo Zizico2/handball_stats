@@ -1,7 +1,5 @@
-import { env } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { createDb } from "@/db";
 import * as schema from "@/db/schema";
 import { testClientId } from "@/testing/clientId";
 import { getTestDb, resetAppTables } from "./db";
@@ -9,7 +7,7 @@ import { getTestDb, resetAppTables } from "./db";
 vi.mock("server-only", () => ({}));
 
 vi.mock("@/server/db", () => ({
-  getDb: async () => createDb(env.DB),
+  getDb: async () => getTestDb(),
 }));
 
 const { quickSubPairsRoutes } = await import(
@@ -129,7 +127,7 @@ async function pairsForUser(userId: string) {
     .where(eq(schema.quickSubPairs.userId, userId));
 }
 
-describe("quick-sub pair integrity API (D1)", () => {
+describe("quick-sub pair integrity API (libSQL)", () => {
   beforeEach(async () => {
     await resetAppTables();
     teamInternalIds.clear();

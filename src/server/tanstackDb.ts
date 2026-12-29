@@ -7,12 +7,9 @@ import {
 } from "@tanstack/db";
 import { QueryClient } from "@tanstack/query-core";
 import { hc } from "hono/client";
+import { type CollectionQueryFns, createCollectionQueries } from "@/sdk/client";
 import type { ApiApp } from "@/server/api/app";
 import { apiApp } from "@/server/api/app";
-import {
-  type CollectionQueryFns,
-  createCollectionQueries,
-} from "@/server/api/client";
 
 function createServerApiClient(userId: string) {
   const fetchForUser = async (request: RequestInfo | URL, init?: RequestInit) =>

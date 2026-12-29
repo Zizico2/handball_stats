@@ -11,7 +11,7 @@ import {
 import type { ClientId, QuickSubPair, Team, TeamPlayer } from "@/datamodel";
 import { createClientId } from "@/lib/clientId";
 import { quickSubPairReferencesPlayer } from "@/lib/quickSubPairs";
-import { TeamHasGamesError } from "@/server/api/teamDeletionErrors";
+import { TeamHasGamesError } from "@/lib/teamDeletionErrors";
 import { useAppCollections } from "@/useAppCollections";
 
 export type TeamDeletionStatus = "confirm" | "pending" | "blocked" | "error";

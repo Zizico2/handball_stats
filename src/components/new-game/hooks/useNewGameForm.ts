@@ -8,7 +8,7 @@ import {
   markMatchFailed,
   markMatchSaved,
 } from "@/matchSyncAtom";
-import { startGameMutation } from "@/server/api/client";
+import { startGameMutation } from "@/sdk/client";
 import { useAppCollections } from "@/useAppCollections";
 
 interface UseNewGameFormParams {

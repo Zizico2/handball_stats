@@ -210,3 +210,13 @@ export const playerEvents = sqliteTable(
     ),
   ],
 );
+export const voiceMinutes = sqliteTable(
+  "voice_minutes",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    minute: text().notNull(),
+    requests: integer().notNull(),
+  },
+  (table) => [uniqueIndex("voice_minutes_user_id_uq").on(table.userId)],
+);

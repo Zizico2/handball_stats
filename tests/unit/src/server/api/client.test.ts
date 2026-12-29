@@ -1,6 +1,6 @@
 import { DetailedError } from "hono/client";
 import { describe, expect, test } from "vitest";
-import { isTeamHasGamesConflict } from "@/server/api/teamDeletionErrors";
+import { isTeamHasGamesConflict } from "@/lib/teamDeletionErrors";
 
 function responseError(statusCode: number, data: unknown) {
   return new DetailedError(`${statusCode} response`, {

@@ -14,27 +14,11 @@ import type { ApiEnv } from "@/server/api/types";
 import { getDb } from "@/server/db";
 import { getGamesByClientId } from "@/server/dbClientIds";
 import { getMatchClockSnapshot } from "@/server/matchClock";
+import {
+  isUniqueConstraintError,
+  sqliteErrorText,
+} from "@/server/sqliteErrors";
 import { idsSchema, playerEventsArraySchema } from "./shared";
-
-function sqliteErrorText(error: unknown): string {
-  if (error == null) return "";
-  if (typeof error === "string") return error;
-  if (typeof error !== "object") return String(error);
-  const code =
-    "code" in error && typeof error.code === "string" ? error.code : "";
-  const message =
-    "message" in error && typeof error.message === "string"
-      ? error.message
-      : "";
-  const cause = "cause" in error ? sqliteErrorText(error.cause) : "";
-  return `${code} ${message} ${cause}`;
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return /SQLITE_CONSTRAINT_UNIQUE|CONSTRAINT_UNIQUE|unique constraint failed/i.test(
-    sqliteErrorText(error),
-  );
-}
 
 function isEndedSuspensionUniqueViolation(error: unknown): boolean {
   return /ended_suspension|suspension_ended_suspension_id/i.test(

@@ -1,7 +1,5 @@
-import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { createDb } from "@/db";
 import * as schema from "@/db/schema";
 import { testClientId } from "@/testing/clientId";
 import { getTestDb, resetAppTables } from "./db";
@@ -9,7 +7,7 @@ import { getTestDb, resetAppTables } from "./db";
 vi.mock("server-only", () => ({}));
 
 vi.mock("@/server/db", () => ({
-  getDb: async () => createDb(env.DB),
+  getDb: async () => getTestDb(),
 }));
 
 const { teamsRoutes } = await import("@/server/api/routes/collections/teams");
@@ -96,7 +94,7 @@ async function appTableSnapshot() {
   ]);
 }
 
-describe("teams DELETE API (D1)", () => {
+describe("teams DELETE API (libSQL)", () => {
   beforeEach(async () => {
     await resetAppTables();
     teamInternalIds.clear();

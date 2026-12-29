@@ -3,10 +3,7 @@ import { type NextFetchEvent, NextRequest } from "next/server";
 
 const clerk = clerkMiddleware();
 
-export default function middleware(
-  request: NextRequest,
-  event: NextFetchEvent,
-) {
+export default function proxy(request: NextRequest, event: NextFetchEvent) {
   if (request.nextUrl.pathname !== "/api/e2e/reset") {
     return clerk(request, event);
   }
@@ -27,9 +24,6 @@ export default function middleware(
     event,
   );
 }
-
-// OpenNext currently supports only Edge Middleware. Next.js Proxy is Node-only.
-export const runtime = "experimental-edge";
 
 export const config = {
   matcher: [

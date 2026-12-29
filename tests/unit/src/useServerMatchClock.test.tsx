@@ -32,7 +32,7 @@ vi.mock("@tanstack/react-db", () => ({
   useLiveSuspenseQuery: () => ({ data: pauseToggles }),
 }));
 
-vi.mock("@/server/api/client", () => ({
+vi.mock("@/sdk/client", () => ({
   getMatchClockSnapshotQuery: async () => ({
     serverNowMs: 0,
   }),
