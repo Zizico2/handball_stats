@@ -50,7 +50,7 @@ export function Action({
   return (
     <Button
       {...props}
-      xstyle={[styles.action, tile && styles.tile]}
+      xstyle={[styles.action, tile && styles.tile, props.xstyle]}
       label={
         typeof children === "string" ? children : (props["aria-label"] ?? "")
       }
@@ -74,11 +74,19 @@ export function PlayerLabel({
   );
 }
 export function Digits({ children }: { children: ReactNode }) {
-  return <strong {...stylex.props(styles.time)}>{children}</strong>;
+  return (
+    <strong
+      role="timer"
+      aria-label="Match clock"
+      {...stylex.props(styles.time)}
+    >
+      {children}
+    </strong>
+  );
 }
 export function Footer({ children }: { children: ReactNode }) {
   return (
-    <Stack gap={2} padding={3} xstyle={styles.foot}>
+    <Stack gap={2} padding={4} xstyle={styles.foot}>
       {children}
     </Stack>
   );
@@ -126,6 +134,7 @@ export function Picker({
   footer?: ReactNode;
 }) {
   const desktop = useDesktop();
+  if (!isOpen) return null;
   const props = {
     isOpen,
     onOpenChange: (open: boolean) => {

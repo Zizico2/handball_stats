@@ -5,7 +5,7 @@ import {
   expect,
   test,
 } from "@playwright/test";
-import { testClientId } from "../src/testing/clientId";
+import { testClientId } from "@/testing/clientId";
 import { refreshE2eSession } from "./e2eAuth";
 
 const hasE2eCredentials = Boolean(
@@ -83,15 +83,14 @@ test.describe("full match lifecycle", () => {
     await expect(
       page.getByRole("heading", { name: "Define Starting Lineup" }),
     ).toBeVisible();
-    await page.getByText("#7 Alex").click();
-    await page.getByText("#12 Blake").click();
+    await page.getByRole("button", { name: "#7 Alex", exact: true }).click();
+    await page.getByRole("button", { name: "#12 Blake", exact: true }).click();
     await page.getByRole("button", { name: "Save Lineup" }).click();
     await expect(
       page.getByRole("heading", { name: "Define Starting Lineup" }),
     ).toBeHidden({ timeout: 15_000 });
 
-    await openMatchControls(page);
-    await page.getByRole("menuitem", { name: "Start First Half" }).click();
+    await page.getByRole("button", { name: "Start First Half" }).click();
     const attack = page.getByRole("button", { name: "Attack" });
     await expect(attack).toBeEnabled({ timeout: 15_000 });
 
@@ -101,43 +100,41 @@ test.describe("full match lifecycle", () => {
     await page.getByRole("button", { name: "9m+" }).click();
     await page.getByRole("button", { name: "Top left" }).click();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
-    await expect(page.getByText(/Direction: OnTarget/)).toBeVisible({
+    await expect(page.getByText(/on target/)).toBeVisible({
       timeout: 15_000,
     });
 
-    await openMatchControls(page);
-    await page.getByRole("menuitem", { name: "Pause Match" }).click();
-    await openMatchControls(page);
-    await expect(
-      page.getByRole("menuitem", { name: "Resume Match" }),
-    ).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("menuitem", { name: "Resume Match" }).click();
+    await page.getByRole("button", { name: "Pause" }).click();
+    await expect(page.getByRole("button", { name: "Resume" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole("button", { name: "Resume" }).click();
     await expect(attack).toBeEnabled({ timeout: 15_000 });
 
-    await openMatchControls(page);
-    await page.getByRole("menuitem", { name: "Start Halftime" }).click();
+    await page.getByRole("button", { name: "Start Halftime" }).click();
     await expect(
       page.getByRole("button", { name: "Set Starting Lineup" }),
     ).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("button", { name: "Set Starting Lineup" }).click();
-    await expect(page.getByRole("checkbox", { name: "#7 Alex" })).toBeChecked();
     await expect(
-      page.getByRole("checkbox", { name: "#12 Blake" }),
-    ).toBeChecked();
+      page.getByRole("button", { name: "#7 Alex", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("button", { name: "#12 Blake", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Save Lineup" }).click();
     await expect(
       page.getByRole("heading", { name: "Define Starting Lineup" }),
     ).toBeHidden({ timeout: 15_000 });
 
-    await openMatchControls(page);
-    await page.getByRole("menuitem", { name: "Start Second Half" }).click();
+    await page.getByRole("button", { name: "Start Second Half" }).click();
     await expect(attack).toBeEnabled({ timeout: 15_000 });
 
     await openMatchControls(page);
     await page.getByRole("menuitem", { name: "End Match" }).click();
     await expect(
-      page.getByRole("heading", { name: "End this match?" }),
+      page.getByRole("heading", { name: "End match?" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "End match" }).click();
 
@@ -145,18 +142,21 @@ test.describe("full match lifecycle", () => {
     await expect(page.getByRole("heading", { name: TEAM.name })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText("1 goals", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText("5 logged events", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText(/1 goals?/)).toBeVisible();
+    await expect(page.getByText(/5 logged events/)).toBeVisible();
 
     await page.getByRole("link", { name: "Back to past games" }).click();
     await expect(
       page.getByRole("heading", { name: "Past Games", exact: true }),
     ).toBeVisible();
     const pastGame = page.getByRole("link", { name: new RegExp(TEAM.name) });
-    await expect(pastGame.getByText("1 goals", { exact: true })).toBeVisible();
-    await expect(pastGame.getByText("5 events", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ has: pastGame })
+        .getByText(/1 goals?/),
+    ).toBeVisible();
+    await expect(pastGame.getByText(/5 events/)).toBeVisible();
 
     await pastGame.click();
     await expect(page).toHaveURL(/\/past-games\/[0-9a-f-]{36}$/);

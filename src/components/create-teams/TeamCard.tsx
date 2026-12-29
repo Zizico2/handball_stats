@@ -73,7 +73,7 @@ export function TeamCard({
             .map((p) => (
               <ListItem
                 key={p.id}
-                label={p.name}
+                label={<span>{p.name}</span>}
                 startContent={<strong>#{p.number}</strong>}
                 endContent={
                   <Button
@@ -96,7 +96,9 @@ export function TeamCard({
           {pairs.map((pair) => (
             <ListItem
               key={pair.id}
-              label={`${formatPlayerLabel(pair.playerNumberA, players)} ↔ ${formatPlayerLabel(pair.playerNumberB, players)}`}
+              label={
+                <span>{`${formatPlayerLabel(pair.playerNumberA, players)} ↔ ${formatPlayerLabel(pair.playerNumberB, players)}`}</span>
+              }
               endContent={
                 <Button
                   variant="ghost"

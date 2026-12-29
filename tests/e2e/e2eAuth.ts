@@ -5,16 +5,18 @@ const testEmail = process.env.E2E_CLERK_EMAIL ?? "e2e+clerk_test@example.com";
 
 async function signInAndWait(page: Page, force = false) {
   await page.goto("/");
-  const pastGames = page.getByRole("link", { name: "Past Games" });
+  const navigation = page.getByRole("navigation", { name: "Arcazzi" });
 
   if (force) {
     await clerk.signOut({ page });
     await clerk.signIn({ page, emailAddress: testEmail });
-  } else if (!(await pastGames.isVisible())) {
+  } else if (
+    await page.getByRole("button", { name: "Sign in", exact: true }).isVisible()
+  ) {
     await clerk.signIn({ page, emailAddress: testEmail });
   }
 
-  await expect(pastGames).toBeVisible({ timeout: 30_000 });
+  await expect(navigation).toBeVisible({ timeout: 30_000 });
 }
 
 /**

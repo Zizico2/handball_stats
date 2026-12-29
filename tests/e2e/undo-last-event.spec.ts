@@ -43,14 +43,14 @@ test.describe("undo last event", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
 
-    await expect(page.getByText(/Position: 9m\+/)).toBeVisible({
+    await expect(page.getByText(/9m\+/)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText(/Aim: TopLeft/)).toBeVisible();
+    await expect(page.getByText(/top left/)).toBeVisible();
 
     await confirmUndoLastEvent(page, /Undo: #7 Alex — Shot \(Goal\)/);
 
-    await expect(page.getByText(/Position: 9m\+/)).toHaveCount(0, {
+    await expect(page.getByText(/9m\+/)).toHaveCount(0, {
       timeout: 15_000,
     });
     await expect(
@@ -74,7 +74,7 @@ test.describe("undo last event", () => {
 
     await expect(page.getByText("On Court (2)")).toBeVisible();
     const onCourtChip = (label: string) =>
-      page.locator('[data-slot="chip"]', { hasText: label });
+      page.locator("[data-player]", { hasText: label });
 
     await expect(onCourtChip("#7 Alex")).toBeVisible();
     await expect(onCourtChip("#12 Blake")).toBeVisible();
@@ -86,16 +86,16 @@ test.describe("undo last event", () => {
       page.getByRole("heading", { name: "Pick Player Leaving" }),
     ).toBeVisible();
     await page
-      .getByLabel("Pick Player Leaving")
-      .getByRole("button", { name: "#7 Alex" })
+      .getByRole("dialog")
+      .getByRole("button", { name: "#7 Alex", exact: true })
       .click();
 
     await expect(
       page.getByRole("heading", { name: "Pick Player Entering" }),
     ).toBeVisible();
     await page
-      .getByLabel("Pick Player Entering")
-      .getByRole("button", { name: "#9 Casey" })
+      .getByRole("dialog")
+      .getByRole("button", { name: "#9 Casey", exact: true })
       .click();
 
     await expect(

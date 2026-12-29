@@ -30,10 +30,14 @@ export function EventLogCard({ event, getPlayerLabel }: EventLogCardProps) {
   return (
     <ListItem
       startContent={<strong>{formatMatchTime(event.ellapsed_seconds)}</strong>}
-      label={`${getPlayerLabel(event.player)} · ${event.eventType === "startingPlayer" ? "Starting lineup" : eventLabels[event.eventType]}`}
-      description={[formatHalfLabel(event.half), result]
-        .filter(Boolean)
-        .join(" · ")}
+      label={
+        <span>{`${getPlayerLabel(event.player)} · ${event.eventType === "startingPlayer" ? "Starting lineup" : eventLabels[event.eventType]}`}</span>
+      }
+      description={
+        <small>
+          {[formatHalfLabel(event.half), result].filter(Boolean).join(" · ")}
+        </small>
+      }
     />
   );
 }

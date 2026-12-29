@@ -10,9 +10,13 @@ export async function PastGamesList() {
       {games.map((game) => (
         <ListItem
           key={game.id}
-          label={game.homeTeamName}
+          label={<span>{game.homeTeamName}</span>}
           description={`${game.createdAt.slice(0, 10)} · ${game.eventCount} events`}
-          endContent={<strong>{game.score} goals</strong>}
+          endContent={
+            <strong>
+              {game.score} {game.score === 1 ? "goal" : "goals"}
+            </strong>
+          }
           href={`/past-games/${game.id}`}
         />
       ))}

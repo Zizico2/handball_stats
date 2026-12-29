@@ -24,3 +24,11 @@ test("concurrent requests cannot exceed the minute voice quota", async () => {
   );
   expect(results.filter(Boolean)).toHaveLength(3);
 });
+test("the 61st simultaneous request is rejected", async () => {
+  const results = await Promise.all(
+    Array.from({ length: 61 }, () =>
+      consumeVoiceMinute(getTestDb(), "paid", { nowMs: 0 }),
+    ),
+  );
+  expect(results.filter(Boolean)).toHaveLength(60);
+});

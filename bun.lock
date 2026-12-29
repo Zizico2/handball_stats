@@ -16,16 +16,16 @@
         "@tanstack/query-db-collection": "1.5.5",
         "@tanstack/react-db": "1.0.0-rc.1.10",
         "@xstate/react": "6.1.0",
-        "dotenv": "^17.4.2",
+        "dotenv": "17.4.2",
         "drizzle-orm": "1.0.0-rc.6",
         "hono": "4.13.17",
         "lucide-react": "1.71.0",
         "next": "16.4.6",
-        "postcss": "^8.5.16",
+        "postcss": "8.5.16",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "server-only": "0.0.1",
-        "uuid": "^14.0.0",
+        "uuid": "14.0.0",
         "xstate": "5.33.4",
         "zod": "4.6.7",
       },
@@ -51,6 +51,9 @@
   "trustedDependencies": [
     "sharp",
   ],
+  "patchedDependencies": {
+    "@clerk/nextjs@7.15.3": "patches/@clerk%2Fnextjs@7.15.3.patch",
+  },
   "packages": {
     "@astryxdesign/cli": ["@astryxdesign/cli@0.7.13", "", { "dependencies": { "@babel/core": "7.29.7", "@babel/parser": "7.29.8", "@babel/plugin-transform-typescript": "7.29.7", "@babel/types": "7.29.8", "@stylexjs/babel-plugin": "^0.19.1", "ast-types": "0.16.3", "commander": "^12.1.0", "ignore": "^7.0.14", "jiti": "^2.7.0", "jscodeshift": "^17.4.0", "linkedom": "^0.18.15", "node-diff3": "3.2.1", "postcss": "^8.5.23", "postcss-selector-parser": "^7.1.6", "recast": "0.23.21", "zod": "^4.6.7" }, "peerDependencies": { "@astryxdesign/core": "*" }, "optionalPeers": ["@astryxdesign/core"], "hasInstallScript": true, "bin": { "cli": "./clients/cli/bin/astryx.mjs", "astryx": "./clients/cli/bin/astryx.mjs" } }, "sha512-Rl4RVRk1e7OMJyKdThfja80vy35aX/aZ5Jv3KdFGSOSUa98d6/Ytj++U0/o1i2YMNSICL7IX24vK1jlBNWIxQA=="],
 

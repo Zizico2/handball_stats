@@ -38,10 +38,10 @@ export function microphone() {
   const recorder = new FakeRecorder();
   const getUserMedia = vi.fn(async () => stream);
   replace(navigator, "mediaDevices", { getUserMedia });
-  function MediaRecorder() {
+  function mockRecorder() {
     return recorder;
   }
-  MediaRecorder.isTypeSupported = FakeRecorder.isTypeSupported;
-  replace(globalThis, "MediaRecorder", MediaRecorder);
+  mockRecorder.isTypeSupported = FakeRecorder.isTypeSupported;
+  replace(globalThis, "MediaRecorder", mockRecorder);
   return { recorder, stream, stop };
 }

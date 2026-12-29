@@ -69,6 +69,7 @@ export async function selectVoiceOptions(
   await openVoiceSettings(page);
   for (const name of [speech, matcher])
     await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(voice(page)).toBeEnabled();
 }
 export const voice = (page: Page) =>

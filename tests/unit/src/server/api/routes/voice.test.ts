@@ -195,10 +195,23 @@ test("paid routes share a per-user limit and catalog remains available", async (
       return false;
     },
   });
-  for (const path of ["/transcribe", "/match"]) {
+  const audio = new FormData();
+  audio.set("provider", "openai");
+  audio.set("file", new File(["abc"], "voice.wav", { type: "audio/wav" }));
+  for (const [path, body] of [
+    ["/transcribe", audio],
+    [
+      "/match",
+      JSON.stringify({
+        matcher: "luna",
+        transcript: "7 goal",
+        context: { players: [{ number: 7, name: "Alex" }] },
+      }),
+    ],
+  ] as const) {
     const response = await app.request(
       path,
-      { method: "POST" },
+      { method: "POST", body },
       { userId: "test-user" },
     );
     expect(response.status).toBe(429);

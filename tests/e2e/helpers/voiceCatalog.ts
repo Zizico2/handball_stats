@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { type APIRequestContext, expect } from "@playwright/test";
-import { voiceCatalogSchema } from "../../src/voice/catalog";
+import { voiceCatalogSchema } from "@/voice/catalog";
 
 export async function assertVoiceCatalog(
   request: APIRequestContext,

@@ -1,0 +1,26 @@
+diff --git a/dist/esm/utils/feature-flags.js b/dist/esm/utils/feature-flags.js
+index c50469361ca287ddee4c2ce0d0546b6b4c9c2e80..887f7dd19cd4355cf6f7269ac938620c0a75cc29 100644
+--- a/dist/esm/utils/feature-flags.js
++++ b/dist/esm/utils/feature-flags.js
+@@ -1,6 +1,7 @@
+ import "../chunk-BUSYA2B4.js";
+ import { isAutomatedEnvironment, isDevelopmentEnvironment } from "@clerk/shared/utils";
+-import { KEYLESS_DISABLED } from "../server/constants";
++import {isTruthy} from "@clerk/shared/underscore";
++const KEYLESS_DISABLED = isTruthy(process.env.NEXT_PUBLIC_CLERK_KEYLESS_DISABLED);
+ const canUseKeyless = isDevelopmentEnvironment() && !isAutomatedEnvironment() && !KEYLESS_DISABLED;
+ export {
+   canUseKeyless
+diff --git a/dist/esm/utils/mergeNextClerkPropsWithEnv.js b/dist/esm/utils/mergeNextClerkPropsWithEnv.js
+index c4144c3e16a0441f8c44212218b6f96db9bf0c45..dab7bbc10389c9f93599d45500730cfb422d838f 100644
+--- a/dist/esm/utils/mergeNextClerkPropsWithEnv.js
++++ b/dist/esm/utils/mergeNextClerkPropsWithEnv.js
+@@ -1,7 +1,7 @@
+ import "../chunk-BUSYA2B4.js";
+ import { getAutoProxyUrlFromEnvironment } from "@clerk/shared/proxy";
+ import { isTruthy } from "@clerk/shared/underscore";
+-import { SDK_METADATA } from "../server/constants";
++const SDK_METADATA = {name:"@clerk/nextjs",version:"7.15.3",environment:process.env.NODE_ENV};
+ function getPrefetchUIFromEnvAndProps(propsPrefetchUI) {
+   if (propsPrefetchUI === false) {
+     return false;

@@ -100,15 +100,6 @@ export function createVoiceRoutes(deps: VoiceRouteDeps = {}) {
         onError: (c) => c.json({ error: "Match request is too large" }, 413),
       }),
     )
-    .use("*", async (c, next) => {
-      if (c.req.method === "POST" && !(await allowRequest(c.env.userId))) {
-        return c.json(
-          { error: "Too many voice requests. Try again shortly." },
-          429,
-        );
-      }
-      return next();
-    })
     .get("/providers", async (c) => {
       const available = Boolean(await readKey());
       return c.json(
@@ -150,6 +141,11 @@ export function createVoiceRoutes(deps: VoiceRouteDeps = {}) {
       if (!apiKey) {
         return c.json({ error: "OpenAI transcription is not configured" }, 503);
       }
+      if (!(await allowRequest(c.env.userId)))
+        return c.json(
+          { error: "Too many voice requests. Try again shortly." },
+          429,
+        );
       if (!(await consumeQuota(c.env.userId)))
         return c.json({ error: QUOTA_ERROR }, 429);
 
@@ -186,6 +182,11 @@ export function createVoiceRoutes(deps: VoiceRouteDeps = {}) {
       if (!apiKey) {
         return c.json({ error: "This matcher is not configured" }, 503);
       }
+      if (!(await allowRequest(c.env.userId)))
+        return c.json(
+          { error: "Too many voice requests. Try again shortly." },
+          429,
+        );
       if (!(await consumeQuota(c.env.userId)))
         return c.json({ error: QUOTA_ERROR }, 429);
 

@@ -1,4 +1,8 @@
 "use client";
+import * as stylex from "@stylexjs/stylex";
+
+const styles = stylex.create({ microphone: { touchAction: "none" } });
+
 import { Stack } from "@astryxdesign/core/Stack";
 import { Mic, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -198,6 +202,7 @@ function VoiceRecordButton({ voice }: { voice: Capture }) {
       <Button
         // Scrolling would cancel the pointer and discard a held recording.
         aria-pressed={listening}
+        xstyle={styles.microphone}
         width="100%"
         icon={<Mic size={20} />}
         isDisabled={!preparing && !listening && (!enabled || voice.busy)}

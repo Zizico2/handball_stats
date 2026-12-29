@@ -52,7 +52,10 @@ export function PickPlayerDialog({
             <Button
               key={player.id}
               tile
-              aria-label={formatPlayerLabel(player.number, [player])}
+              aria-label={
+                (suspended ? "2 min · " : "") +
+                formatPlayerLabel(player.number, [player])
+              }
               variant={active ? "secondary" : "ghost"}
               isDisabled={
                 selectionMode === "benchOnly"

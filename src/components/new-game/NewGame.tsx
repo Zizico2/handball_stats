@@ -10,6 +10,7 @@ import {
   teamPlayersLiveQuery,
   teamsLiveQuery,
 } from "@/collections";
+import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
 import { useNewGameForm } from "@/components/new-game/hooks/useNewGameForm";
 import { Action as Button, Page } from "@/components/ui/Court";
 import { type ClientId, clientIdSchema } from "@/datamodel";
@@ -96,7 +97,8 @@ function NewGame() {
               }}
             />
             <p>
-              {selectedRosterCount} players · Minimum {MIN_ROSTER_SIZE}
+              {selectedRosterCount} players · A team needs at least{" "}
+              {MIN_ROSTER_SIZE} player
             </p>
             {!selectedRosterReady && (
               <Button href="/create-teams">Add players</Button>
@@ -111,7 +113,7 @@ function NewGame() {
             </Button>
           </>
         )}
-        {startError && <p role="alert">{startError}</p>}
+        {startError && <MatchSyncFailureCallout />}
       </Stack>
     </Page>
   );

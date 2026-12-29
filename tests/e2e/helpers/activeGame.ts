@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { teamPlayerSchema } from "../../src/datamodel";
-import { testClientId } from "../../src/testing/clientId";
+import { teamPlayerSchema } from "@/datamodel";
+import { testClientId } from "@/testing/clientId";
 import { E2E_TEAM_ID } from "../seedE2eData";
 
 const BENCH_PLAYER = {
@@ -43,15 +43,14 @@ export async function startGameWithLineupAndFirstHalf(page: Page) {
     page.getByRole("heading", { name: "Define Starting Lineup" }),
   ).toBeVisible();
 
-  await page.getByText("#7 Alex").click();
-  await page.getByText("#12 Blake").click();
+  await page.getByRole("button", { name: "#7 Alex", exact: true }).click();
+  await page.getByRole("button", { name: "#12 Blake", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save Lineup" })).toBeEnabled({
     timeout: 5_000,
   });
   await page.getByRole("button", { name: "Save Lineup" }).click();
 
-  await page.getByRole("button", { name: "Match controls" }).click();
-  await page.getByRole("menuitem", { name: "Start First Half" }).click();
+  await page.getByRole("button", { name: "Start First Half" }).click();
 
   const attack = page.getByRole("button", { name: "Attack" });
   await expect(attack).toBeEnabled({ timeout: 15_000 });

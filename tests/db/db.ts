@@ -29,7 +29,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, expect } from "vitest";
 
 const folder = mkdtempSync(join(tmpdir(), "arcazzi-"));
-const client = createClient({ url: "file:" + join(folder, "test.db") });
+const client = createClient({ url: `file:${join(folder, "test.db")}` });
 const database = createDb(client);
 afterAll(() => {
   client.close();

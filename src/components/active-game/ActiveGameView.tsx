@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useMatch, useMatchSync } from "@/components/MatchProvider";
 
 const styles = stylex.create({
+  score: { whiteSpace: "nowrap" },
   columns: {
     display: "grid",
     height: "100%",
@@ -133,10 +134,10 @@ export function ActiveGameView({
       </Page>
     );
   const header = (
-    <Stack gap={2} padding={3}>
+    <Stack gap={2} padding={4}>
       <Stack direction="horizontal" justify="between" align="center">
         <h2>{inGameControls.teamName}</h2>
-        <strong>
+        <strong {...stylex.props(styles.score)}>
           {inGameControls.goals} {inGameControls.goals === 1 ? "goal" : "goals"}
         </strong>
       </Stack>
@@ -166,7 +167,7 @@ export function ActiveGameView({
     </Stack>
   );
   const players = (
-    <Stack padding={3}>
+    <Stack padding={4}>
       {startingPlayerNumbers.length === 0 ? (
         <StartingLineupPrompt onSetStartingLineup={onSetStartingLineup} />
       ) : (
@@ -187,7 +188,7 @@ export function ActiveGameView({
     </Footer>
   );
   const log = (
-    <Stack padding={3}>
+    <Stack padding={4}>
       <EventLog
         events={activeGameEvents}
         getPlayerLabel={getPlayerLabel}
@@ -200,15 +201,19 @@ export function ActiveGameView({
   return desktop ? (
     <section {...stylex.props(styles.columns)}>
       <Layout height="fill" header={header} footer={actions}>
-        <LayoutContent label="Players">{players}</LayoutContent>
+        <LayoutContent padding={0} label="Players">
+          {players}
+        </LayoutContent>
       </Layout>
       <Layout height="fill">
-        <LayoutContent label="Match events">{log}</LayoutContent>
+        <LayoutContent padding={0} role="region" label="Match events">
+          {log}
+        </LayoutContent>
       </Layout>
     </section>
   ) : (
     <Layout height="fill" header={header} footer={actions}>
-      <LayoutContent label="Match events">
+      <LayoutContent padding={0} role="region" label="Match events">
         {players}
         {log}
       </LayoutContent>

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { playerEventSchema } from "../src/datamodel";
+import { playerEventSchema } from "@/datamodel";
 import {
   ensureBenchPlayer,
   startGameWithLineupAndFirstHalf,
@@ -54,6 +54,7 @@ test.describe("voice event input", () => {
           });
         await startGameWithLineupAndFirstHalf(page);
         await selectVoiceOptions(page, speech, matcher);
+        await openVoiceSettings(page);
         await expect(
           page.getByText(/OpenAI receives the audio and roster keywords/),
         ).toHaveCount(speech === "OpenAI" ? 1 : 0);
@@ -63,6 +64,7 @@ test.describe("voice event input", () => {
         await expect(page.getByText(/Luna sends the transcript/)).toHaveCount(
           matcher === "Luna" ? 1 : 0,
         );
+        await page.getByRole("button", { name: "Close", exact: true }).click();
         await voice(page).press("Enter");
         if (speech === "OpenAI") {
           await expectCountdownDecrease(page.getByTestId("voice-countdown"));
@@ -96,6 +98,7 @@ test.describe("voice event input", () => {
     try {
       await startGameWithLineupAndFirstHalf(page);
       await openVoiceSettings(page);
+      await page.getByRole("button", { name: "Close", exact: true }).click();
       await expect(voice(page)).toBeEnabled();
       await voice(page).press("Enter");
       await expect(
@@ -105,6 +108,7 @@ test.describe("voice event input", () => {
     } finally {
       discovery.resolve();
     }
+    await openVoiceSettings(page);
     await expect(
       page.getByRole("button", { name: "Luna", exact: true }),
     ).toBeVisible();
@@ -120,11 +124,12 @@ test.describe("voice event input", () => {
       route.fulfill({ status: 503 }),
     );
     await startGameWithLineupAndFirstHalf(page);
-    await openVoiceSettings(page);
     await expect(voice(page)).toBeEnabled();
+    await openVoiceSettings(page);
     await expect(
       page.getByRole("button", { name: "Rules", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await voice(page).press("Enter");
     await expect(page.locator("html")).toHaveAttribute(
       "data-recognition-language",
@@ -152,7 +157,7 @@ test.describe("voice event input", () => {
     await expect(page.getByTestId("match-sync-failure")).toHaveCount(0);
     expect(writes).toBe(1);
     await page.reload();
-    await expect(page.getByText(/Aim: TopLeft/)).toHaveCount(1);
+    await expect(page.getByText(/top left/)).toHaveCount(1);
   });
 
   test("uses Luna by default and discards a reviewed event without a write", async ({
@@ -195,11 +200,20 @@ test.describe("voice event input", () => {
       return route.continue();
     });
     await page.getByRole("button", { name: "Browser speech" }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await voice(page).click();
     await expect(page.getByText("Obsolete server label")).toHaveCount(0);
     await expect(
       page.getByText("#7 Alex shot, goal, left wing, top left"),
     ).toBeVisible();
+    for (const width of [1366, 390, 360]) {
+      await page.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+      await expect(save(page)).toBeVisible();
+      await page.screenshot({
+        path: `test-results/screens/${width}/voice-review.png`,
+        animations: "disabled",
+      });
+    }
     await page.getByRole("button", { name: "Discard" }).click();
     await expect(voice(page)).toBeEnabled();
     expect(writes).toBe(0);
@@ -229,7 +243,9 @@ test.describe("voice event input", () => {
     const timer = page.getByRole("timer", { name: "Match clock" });
     await expect
       .poll(async () => {
-        const [m, s] = (await timer.innerText()).split(":").map(Number);
+        const [m, s] = ((await timer.textContent()) ?? "")
+          .split(":")
+          .map(Number);
         return m * 60 + s;
       })
       .toBeGreaterThanOrEqual(times[0] + 2);
@@ -246,9 +262,9 @@ test.describe("voice event input", () => {
     expect(
       (await persistedEvents(page)).find((e) => e.id === ids[0]),
     ).toMatchObject({ ellapsed_seconds: times[0], half: "firstHalf" });
-    await expect(page.getByText(/Position: leftWing/)).toHaveCount(1);
-    await expect(page.getByText(/Aim: TopLeft/)).toBeVisible();
-    await expect(page.getByText(/Goal:/)).toContainText("Yes");
+    await expect(page.getByText(/left wing/)).toHaveCount(1);
+    await expect(page.getByText(/top left/)).toBeVisible();
+    await expect(page.getByText(/Goal · left wing/)).toContainText("Goal");
     await page.getByRole("button", { name: "Voice settings" }).click();
     await expect(
       page.getByRole("button", { name: "Browser speech" }),
@@ -395,6 +411,7 @@ test.describe("voice event input", () => {
     await startGameWithLineupAndFirstHalf(page);
     await openVoiceSettings(page);
     await page.getByRole("button", { name: "Browser speech" }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await speak(page, "");
     await expect(page.getByText("No speech heard")).toBeVisible();
     const started = Promise.withResolvers<void>();
@@ -415,7 +432,9 @@ test.describe("voice event input", () => {
     );
     await page.getByRole("button", { name: "Discard" }).click();
 
+    await openVoiceSettings(page);
     await page.getByRole("button", { name: "Rules", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await speak(page, phrase);
     await expect(save(page)).toBeEnabled();
     pending.resolve();
@@ -443,7 +462,7 @@ test.describe("voice event input", () => {
       name: "Match clock",
       includeHidden: true,
     });
-    const before = await clock.innerText();
+    const before = (await clock.textContent()) ?? "";
     await speak(page, phrase);
     await save(page).click();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -455,7 +474,9 @@ test.describe("voice event input", () => {
     const start = minutes * 60 + seconds;
     await expect
       .poll(async () => {
-        const [m, s] = (await clock.innerText()).split(":").map(Number);
+        const [m, s] = ((await clock.textContent()) ?? "")
+          .split(":")
+          .map(Number);
         return m * 60 + s;
       })
       .toBeGreaterThanOrEqual(start + 2);
@@ -503,7 +524,7 @@ test.describe("voice event input", () => {
       includeHidden: true,
     });
     const elapsed = async () => {
-      const [m, s] = (await clock.innerText()).split(":").map(Number);
+      const [m, s] = ((await clock.textContent()) ?? "").split(":").map(Number);
       return m * 60 + s;
     };
     await speak(page, "unclear");
@@ -529,18 +550,18 @@ test.describe("voice event input", () => {
     await save(page).click();
     const undo = page.getByRole("button", { name: /^Undo:/ });
     await expect(undo).toBeEnabled();
-    await page.getByRole("button", { name: "OpenAI", exact: true }).click();
+    await selectVoiceOptions(page, "OpenAI", "Rules");
     await voice(page).click();
     await expect(undo).toBeDisabled();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(undo).toBeEnabled();
-    await page.getByRole("button", { name: "Browser speech" }).click();
+    await selectVoiceOptions(page, "Browser speech", "Rules");
     await speak(page, "end suspension 7");
     await save(page).click();
     await speak(page, phrase);
     await save(page).click();
     await expect(voice(page)).toBeEnabled();
-    await expect(page.getByText(/Aim: TopLeft/)).toHaveCount(1);
+    await expect(page.getByText(/top left/)).toHaveCount(1);
   });
 
   test("a failed suspension end preserves the review and retries the original ID", async ({
@@ -577,7 +598,7 @@ test.describe("voice event input", () => {
     await expect(voice(page)).toBeEnabled();
     expect(ids).toHaveLength(2);
     expect(ids[1]).toBe(ids[0]);
-    await expect(page.getByText(/Aim: TopLeft/)).toHaveCount(1);
+    await expect(page.getByText(/top left/)).toHaveCount(1);
   });
 
   test("a voice substitution updates the lineup and bench players cannot serve", async ({
@@ -592,7 +613,7 @@ test.describe("voice event input", () => {
     await speak(page, "9 for 7");
     await save(page).click();
     await expect(
-      page.locator('[data-slot="chip"]', { hasText: "#9 Casey" }),
+      page.locator("[data-player]", { hasText: "#9 Casey" }),
     ).toBeVisible();
     await speak(page, "12 suspension served by 7");
     await expect(
@@ -778,7 +799,8 @@ test.describe("voice event input", () => {
 });
 
 async function expectCountdownDecrease(countdown: Locator) {
-  const seconds = async () => Number.parseInt(await countdown.innerText(), 10);
+  const seconds = async () =>
+    Number.parseInt((await countdown.textContent()) ?? "", 10);
   const initial = await seconds();
   await expect.poll(seconds).toBeLessThan(initial);
 }

@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { testClientId } from "../src/testing/clientId";
+import { testClientId } from "@/testing/clientId";
 
 export const E2E_TEAM_ID = testClientId(1);
 export const E2E_GAME_ID = testClientId(100);

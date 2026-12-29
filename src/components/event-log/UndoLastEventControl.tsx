@@ -24,6 +24,7 @@ export function UndoLastEventControl({
       <h2>Match Log</h2>
       <Button
         isDisabled={disabled || !hasEvent}
+        aria-label={eventLabel ? `Undo: ${eventLabel}` : "Undo last event"}
         onClick={() => setIsOpen(true)}
       >
         Undo last event
@@ -33,7 +34,7 @@ export function UndoLastEventControl({
         onOpenChange={setIsOpen}
         title="Undo last event?"
         description={eventLabel ?? ""}
-        actionLabel="Undo"
+        actionLabel="Undo event"
         onAction={() => {
           setIsOpen(false);
           onConfirmUndo();

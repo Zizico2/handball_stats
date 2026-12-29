@@ -38,8 +38,9 @@ export async function PastGameDetailContent({
     <>
       <h1>{gameLog.game.homeTeamName}</h1>
       <p>
-        {gameLog.game.createdAt.slice(0, 10)} · {score} goals ·{" "}
-        {gameLog.events.length} logged events · {gameLog.players.length} players
+        {gameLog.game.createdAt.slice(0, 10)} · {score}{" "}
+        {score === 1 ? "goal" : "goals"} · {gameLog.events.length} logged events
+        · {gameLog.players.length} players
       </p>{" "}
       <PastGameCsvDownloadButton
         csv={csvPayload?.csv ?? ""}

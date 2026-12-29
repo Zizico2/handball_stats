@@ -15,10 +15,12 @@ export function StartingLineupCard({
 }: StartingLineupCardProps) {
   return (
     <ListItem
-      label={`Starting lineup · ${formatHalfLabel(half)}`}
-      description={startingPlayers
-        .map((p) => getPlayerLabel(p.player))
-        .join(", ")}
+      label={<span>{`Starting lineup · ${formatHalfLabel(half)}`}</span>}
+      description={
+        <small>
+          {startingPlayers.map((p) => getPlayerLabel(p.player)).join(", ")}
+        </small>
+      }
       startContent={<strong>00:00</strong>}
     />
   );
