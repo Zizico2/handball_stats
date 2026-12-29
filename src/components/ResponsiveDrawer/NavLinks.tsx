@@ -9,7 +9,7 @@ export const navItems = [
   { text: "Active Game", href: "/active-game" },
   { text: "Past Games", href: "/past-games" },
   { text: "Create Teams", href: "/create-teams" },
-];
+] as const;
 
 const navItemClassName =
   "flex w-full items-center rounded-xl px-3 py-2.5 text-sm text-foreground no-underline transition-colors hover:bg-default";

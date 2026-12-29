@@ -13,7 +13,7 @@ export interface HomeHubState {
   title: string;
   description: string;
   ctaLabel: string;
-  ctaHref: string;
+  ctaHref: import("next").Route;
   teamName?: string | null;
   recentGame?: { id: ClientId; homeTeamName: string } | null;
 }

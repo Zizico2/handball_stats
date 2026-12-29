@@ -27,7 +27,7 @@ export async function PastGamesList() {
         <AppNextLink
           key={game.id}
           className="no-underline"
-          href={`/past-games/${game.id}`}
+          href={`/past-games/${game.id}` as import("next").Route}
         >
           <Card className="border border-separator transition-colors hover:bg-surface-secondary">
             <Card.Content className="p-4">

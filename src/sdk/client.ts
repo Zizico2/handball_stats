@@ -90,7 +90,7 @@ export function createCollectionQueries(client: ApiClient): CollectionQueryFns {
 }
 
 const apiClient = hc<ApiApp>("/");
-const collectionQueries = createCollectionQueries(apiClient);
+export const collectionQueries = createCollectionQueries(apiClient);
 
 export const {
   listActiveGameQuery,
