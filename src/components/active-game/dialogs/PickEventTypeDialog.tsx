@@ -1,46 +1,7 @@
 import { ListSelectionModal } from "@/components/ui/ListSelectionModal";
 import type { EventGroup, EventType } from "@/datamodel";
-
-const EVENT_TYPE_OPTIONS: Record<
-  EventGroup,
-  Array<{ text: string; key: string; value: EventType }>
-> = {
-  attack: [
-    { text: "Shot", key: "shot", value: "shot" },
-    { text: "Provoked 7meter", key: "provoked7meter", value: "provoked7meter" },
-    { text: "Provoked 2min", key: "provoked2min", value: "provoked2min" },
-    { text: "Travelling", key: "travelling", value: "travelling" },
-    { text: "Dribble Fault", key: "dribbleFault", value: "dribbleFault" },
-    { text: "Forcing", key: "forcing", value: "forcing" },
-    { text: "Lost Ball", key: "lostBall", value: "lostBall" },
-  ],
-  defense: [
-    { text: "Interception", key: "interception", value: "interception" },
-    {
-      text: "7 Meter Conceded",
-      key: "sevenMeterConceded",
-      value: "sevenMeterConceded",
-    },
-    { text: "1-on-1 Lost", key: "oneOnOneLost", value: "oneOnOneLost" },
-    { text: "Blocked Shot", key: "blockedShot", value: "blockedShot" },
-    { text: "Offensive Foul", key: "offensiveFoul", value: "offensiveFoul" },
-  ],
-  sanction: [
-    { text: "Red Card", key: "redCard", value: "redCard" },
-    { text: "Yellow Card", key: "yellowCard", value: "yellowCard" },
-    {
-      text: "2 Minute Suspension",
-      key: "twoMinuteSuspension",
-      value: "twoMinuteSuspension",
-    },
-    {
-      text: "End 2 Minute Suspension",
-      key: "twoMinuteSuspensionEnded",
-      value: "twoMinuteSuspensionEnded",
-    },
-  ],
-  substitution: [],
-};
+import { playerEventDraftSchema } from "@/datamodel";
+import { eventLabels } from "@/lib/display/eventLabels";
 
 const EVENT_GROUP_TITLES: Record<EventGroup, string> = {
   attack: "Pick Attack Event Type",
@@ -65,10 +26,20 @@ export function PickEventTypeDialog({
   return (
     <ListSelectionModal
       isOpen={open}
-      options={EVENT_TYPE_OPTIONS[group].map((option) => ({
-        ...option,
-        disabled: disabledEventTypes.has(option.value),
-      }))}
+      options={playerEventDraftSchema.options
+        .filter(
+          (option) =>
+            option.shape.eventGroup.value === group && group !== "substitution",
+        )
+        .map((option) => {
+          const value = option.shape.eventType.value;
+          return {
+            text: eventLabels[value],
+            key: value,
+            value,
+            disabled: disabledEventTypes.has(value),
+          };
+        })}
       title={EVENT_GROUP_TITLES[group]}
       onPickOption={onPickEventType}
     />

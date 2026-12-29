@@ -12,7 +12,10 @@ import { PickSuspensionServerDialog } from "@/components/active-game/dialogs/Pic
 import { PickSuspensionToEndDialog } from "@/components/active-game/dialogs/PickSuspensionToEndDialog";
 import { QuickSubDialog } from "@/components/active-game/dialogs/QuickSubDialog";
 import { SuspensionWarningDialog } from "@/components/active-game/dialogs/SuspensionWarningDialog";
-import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
+import {
+  type ActiveSuspension,
+  suspensionsForPlayer,
+} from "@/components/active-game/utils/activeSuspensions";
 import type { EventGroup, QuickSubPair, TeamPlayer } from "@/datamodel";
 import type { Event, eventMachine } from "@/event_form_fsm";
 
@@ -100,11 +103,7 @@ export function ActiveGameEventDialogs({
       return;
     }
 
-    const suspensions = activeSuspensions.filter(
-      (suspension) =>
-        suspension.offender === pickedPlayer ||
-        suspension.servedBy === pickedPlayer,
-    );
+    const suspensions = suspensionsForPlayer(activeSuspensions, pickedPlayer);
     if (shouldWarn && suspensions.length > 0) {
       setPendingPlayerSelection({ player: pickedPlayer, suspensions });
       return;
