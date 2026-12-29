@@ -57,7 +57,11 @@ export function MatchClock({
           </>
         ) : null}
       </div>
-      <Typography.Paragraph className="font-mono text-3xl tracking-tight">
+      <Typography.Paragraph
+        aria-label="Match clock"
+        role="timer"
+        className="font-mono text-3xl tracking-tight"
+      >
         {formatClockDigits(minutes, seconds)}
       </Typography.Paragraph>
       {hasActiveGame && primaryActionLabel ? (
