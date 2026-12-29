@@ -32,3 +32,8 @@ invocation_logs = true
 
 [observability.traces]
 enabled = false
+
+[[ratelimits]]
+name = "VOICE_LIMIT"
+namespace_id = "8801"
+simple = { limit = 60, period = 60 }

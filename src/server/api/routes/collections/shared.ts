@@ -1,6 +1,7 @@
 import {
   activeGameSchema,
   gameSchema,
+  newPlayerNumberSchema,
   pauseToggleSchema,
   playerEventSchema,
   quickSubPairSchema,
@@ -12,7 +13,9 @@ export const idsSchema = teamSchema.shape.id.array();
 export const activeGameIdsSchema = activeGameSchema.shape.id.array();
 export const playerEventsArraySchema = playerEventSchema.array();
 export const teamsArraySchema = teamSchema.array();
-export const teamPlayersArraySchema = teamPlayerSchema.array();
+export const teamPlayersArraySchema = teamPlayerSchema
+  .extend({ number: newPlayerNumberSchema })
+  .array();
 export const quickSubPairsArraySchema = quickSubPairSchema.array();
 export const gamesArraySchema = gameSchema.array();
 export const activeGameArraySchema = activeGameSchema.array();

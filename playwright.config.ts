@@ -31,6 +31,28 @@ export default defineConfig({
       },
     },
     {
+      name: "voice-api",
+      testMatch: /voice-api\.spec\.ts/,
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"], storageState: authFile },
+    },
+    {
+      name: "voice-input",
+      testMatch: /voice-input\.spec\.ts/,
+      dependencies: ["setup"],
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: authFile,
+        launchOptions: {
+          args: [
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+            `--use-file-for-fake-audio-capture=${process.cwd()}/e2e/fixtures/seven-goal.wav`,
+          ],
+        },
+      },
+    },
+    {
       name: "shot-event",
       testMatch: /shot-event\.spec\.ts/,
       dependencies: ["setup"],
