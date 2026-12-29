@@ -5,6 +5,8 @@ import {
   getActiveSuspensionPlayerNumbers,
   getActiveSuspensions,
   getActiveSuspensionsForPlayer,
+  suspensionsForPlayer,
+  warningParticipant,
 } from "./activeSuspensions";
 
 function suspension(
@@ -96,4 +98,33 @@ describe("active suspensions", () => {
     expect(getActiveSuspensions([start])).toHaveLength(1);
     expect(getActiveSuspensions([])).toEqual([]);
   });
+});
+
+test("warns about the incoming player and skips suspension ends", () => {
+  const active = getActiveSuspensions([suspension(1, 7, 12)]);
+  expect(suspensionsForPlayer(active, 12)).toEqual(active);
+  expect(suspensionsForPlayer(active, 7)).toEqual(active);
+  expect(
+    warningParticipant({
+      player: 7,
+      eventType: "substitution",
+      eventGroup: "substitution",
+      event: { playerIn: 12 },
+    }),
+  ).toBe(12);
+  expect(
+    warningParticipant({
+      player: 7,
+      eventType: "yellowCard",
+      eventGroup: "sanction",
+    }),
+  ).toBe(7);
+  expect(
+    warningParticipant({
+      player: 7,
+      eventType: "twoMinuteSuspensionEnded",
+      eventGroup: "sanction",
+      event: { suspensionId: testClientId(1) },
+    }),
+  ).toBeNull();
 });

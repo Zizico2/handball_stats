@@ -12,3 +12,14 @@ binding = "DB"
 database_name = "arcazzi"
 database_id = "00000000-0000-0000-0000-000000000001"
 migrations_dir = "../../drizzle_flat"
+
+# Test the local Workers binding without consuming the browser suite's quota.
+[[ratelimits]]
+name = "VOICE_LIMIT"
+namespace_id = "8801"
+simple = { limit = 2, period = 60 }
+
+# Synthetic binding for the isolated Worker configuration matrix.
+[vars]
+OPENAI_ENABLED = "true"
+OPENAI_API_KEY = "test-only-placeholder"
