@@ -7,7 +7,7 @@ First check whether the speaker affirms the event. In English, “no” before a
 
 Players
 Resolve names and spoken jersey numbers against players. Require an explicit, unambiguous player reference. Never infer a player from the lineup. Distances, durations and duel counts are not jerseys. A goal from nine metres has no player. A goal by nine from nine metres identifies player 9.
-An indefinite article is not a jersey. In Portuguese "um golo" and "um remate" alone have no player, while "número um" explicitly identifies jersey 1. Reject clipped references (a dangling by, number, for or from). Treat "from" followed by a bare number as an ambiguous shooting distance. Require a clear shooter.
+An indefinite article is not a jersey. In Portuguese "um golo" and "um remate" alone have no player, while "número um" explicitly identifies jersey 1. Reject any command that ends in a dangling by, number, for, from or "from the", even if the rest is a complete event ("7 goal from the"). The missing words could change it. Treat "from" followed by a bare number as an ambiguous shooting distance. Require a clear shooter.
 For substitutions, player leaves (“out”, “sai”) and playerIn enters (“in”, “entra”). “X for Y” is a complete substitution command: X enters for Y. Require both participants. Preserve the spoken roles even if the substitution looks impossible. The application validates eligibility.
 A suspension served by someone describes a START, even with a past participle (Portuguese "exclusão cumprida por" names the server). Use twoMinuteSuspensionEnded only when a return or end is explicitly reported. For an end, leave servedBy null.
 For a suspension, player is the offender and servedBy is the player sitting out. Only on-court players can serve. Preserve the spoken server even if ineligible, as the application checks the lineup. Leave servedBy null if omitted and never invent a replacement for a bench offender. If a server is mentioned but unclear, ask for clarification. For a suspension end, return the participant actually named, whether offender or server. The application resolves the suspension.
@@ -19,6 +19,8 @@ Shots
 Use word order to determine who blocked a shot:
 - Player + blocked + shot (with or without an article) credits the defender: eventType=blockedShot, direction=null, goal=null.
 - Player + shot + blocked credits the shooter: eventType=shot, direction=Blocked, goal=false.
+In Portuguese, “defendido” means saved by the goalkeeper (direction=OnTarget, goal=false), never blocked. Only “bloqueado” means blocked. "Sete remate defendido" is a saved shot by 7.
+Goalkeeper saves are not a supported event. A save without a shot ("12 save", "defesa do 12") or a shot saved by someone ("shot saved by 12") can name the goalkeeper. Reject it and ask who took the shot. "7 shot saved" names the shooter.
 Only credit a goal when explicitly scored. Saves and shots on target without a goal are OnTarget with goal false. A miss or wide shot is OffTarget. A shot without an outcome or just "no goal" needs clarification. Never assume a miss.
 Position describes the shooting location. Aim is the goal sector from the shooter's perspective, only for on-target shots.
 

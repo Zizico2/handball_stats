@@ -102,6 +102,41 @@ test("discard aborts matching and ignores a late response", async () => {
   await pending;
   expect(states.at(-1)).toEqual({ phase: "idle" });
 });
+test("a failed remote match falls back to Rules with the original time", async () => {
+  for (const [transcript, match] of [
+    [
+      "7 goal",
+      {
+        ok: true,
+        draft: { player: 7, event: { goal: true } },
+        notes: [
+          "Online matching failed. Matched with Rules.",
+          "Position was not said",
+        ],
+      },
+    ],
+    [
+      "7",
+      {
+        ok: false,
+        reason: "Online matching failed. No matching event in that phrase",
+      },
+    ],
+  ] as const) {
+    const { capture, options, states, result } = setup();
+    replace(globalThis, "fetch", async () =>
+      Response.json({ error: "Match failed" }, { status: 502 }),
+    );
+    result.resolve(transcript);
+    await capture.begin({ ...options, matcherId: "luna" });
+    expect(states.at(-1)).toMatchObject({
+      phase: "review",
+      transcript,
+      stamp: { ellapsed_seconds: 41 },
+      match,
+    });
+  }
+});
 test("provider startup errors and matcher timeouts leave capture reusable", async () => {
   const { capture, options, states, result } = setup();
   await capture.begin({
@@ -119,7 +154,8 @@ test("provider startup errors and matcher timeouts leave capture reusable", asyn
   });
   result.resolve("7 goal");
   await capture.begin({ ...options, matcherId: "luna" });
-  expect(states.at(-1)).toEqual({ phase: "idle", error: "Timeout" });
+  expect(states.at(-1)).toMatchObject({ phase: "review", match: { ok: true } });
+  capture.cancel();
   await capture.begin(options);
   expect(states.at(-1)?.phase).toBe("review");
 });

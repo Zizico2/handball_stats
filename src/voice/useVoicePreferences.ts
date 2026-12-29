@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { browserSpeechProvider } from "./browserSpeech";
-import { loadServerVoiceCatalog } from "./catalog";
+import { discoverVoiceCatalog, type VoiceCatalog } from "./catalog";
 import { RULES_MATCHER_ID } from "./constants";
 import { preferredMatcher } from "./eventMatcher";
 import { openAiSpeechProvider } from "./openaiSpeech";
@@ -27,9 +27,7 @@ function remember(key: string, value: string) {
 export function useVoicePreferences() {
   const [speech, setSpeech] = useState<SpeechProviderId>();
   const [matcher, setMatcher] = useState<string | null>(null);
-  const [catalog, setCatalog] = useState<Awaited<
-    ReturnType<typeof loadServerVoiceCatalog>
-  > | null>(null);
+  const [catalog, setCatalog] = useState<VoiceCatalog | null>(null);
   useEffect(() => {
     try {
       setSpeech(
@@ -41,13 +39,9 @@ export function useVoicePreferences() {
       /* Use defaults if storage is blocked. */
     }
     const controller = new AbortController();
-    void loadServerVoiceCatalog(controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setCatalog(result);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) throw error;
-      });
+    void discoverVoiceCatalog(setCatalog, controller.signal).catch((error) => {
+      if (!controller.signal.aborted) throw error;
+    });
     return () => controller.abort();
   }, []);
   const openAiConfigured =
