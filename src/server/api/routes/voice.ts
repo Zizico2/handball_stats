@@ -7,6 +7,7 @@ import { matchWithOpenAiModel } from "@/server/voice/matchWithOpenAiModel";
 import { OpenAiHttpError } from "@/server/voice/openAiResponse";
 import { transcribeWithOpenAi } from "@/server/voice/openaiTranscribe";
 import { readOpenAiKey } from "@/server/voice/readOpenAiKey";
+import { consumeVoiceQuota } from "@/server/voice/voiceQuota";
 import { audioFilenameForMime } from "@/voice/audioFilename";
 import { voiceMatchContextSchema } from "@/voice/buildVoiceDraft";
 import { voiceCatalogSchema } from "@/voice/catalog";
@@ -28,7 +29,8 @@ function logProviderFailure(stage: "match" | "transcribe", error: unknown) {
             : "invalid_response",
   });
 }
-const MAX_AUDIO_BYTES = 1_500_000;
+// Five seconds of compressed speech stays well below this at browser bitrates.
+const MAX_AUDIO_BYTES = 250_000;
 
 const MAX_MULTIPART_OVERHEAD = 32_768;
 const MAX_MATCH_BYTES = 32_768;
@@ -42,6 +44,7 @@ const matchRequestSchema = z.object({
 interface VoiceRouteDeps {
   readOpenAiKey?: () => Promise<string | undefined>;
   allowRequest?: (userId: string) => Promise<boolean>;
+  consumeQuota?: (userId: string) => Promise<boolean>;
   transcriptionFetch?: VoiceFetch<FormData>;
   matchFetch?: VoiceFetch;
 }
@@ -67,9 +70,18 @@ async function allowVoiceRequest(userId: string) {
   return (await env.VOICE_LIMIT.limit({ key: userId })).success;
 }
 
+async function consumeDailyQuota(userId: string) {
+  const { getDb } = await import("@/server/db");
+  return consumeVoiceQuota(await getDb(), userId);
+}
+
+const QUOTA_ERROR =
+  "Daily voice limit reached. Use browser speech and Rules until tomorrow.";
+
 export function createVoiceRoutes(deps: VoiceRouteDeps = {}) {
   const readKey = deps.readOpenAiKey ?? readOpenAiKey;
   const allowRequest = deps.allowRequest ?? allowVoiceRequest;
+  const consumeQuota = deps.consumeQuota ?? consumeDailyQuota;
 
   return new Hono<ApiEnv>()
     .use(
@@ -136,6 +148,8 @@ export function createVoiceRoutes(deps: VoiceRouteDeps = {}) {
       if (!apiKey) {
         return c.json({ error: "OpenAI transcription is not configured" }, 503);
       }
+      if (!(await consumeQuota(c.env.userId)))
+        return c.json({ error: QUOTA_ERROR }, 429);
 
       try {
         const { text } = await transcribeWithOpenAi({
@@ -170,6 +184,8 @@ export function createVoiceRoutes(deps: VoiceRouteDeps = {}) {
       if (!apiKey) {
         return c.json({ error: "This matcher is not configured" }, 503);
       }
+      if (!(await consumeQuota(c.env.userId)))
+        return c.json({ error: QUOTA_ERROR }, 429);
 
       try {
         const result = await matchWithOpenAiModel({
