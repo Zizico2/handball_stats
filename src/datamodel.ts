@@ -70,7 +70,10 @@ export const shotSchema = shotDirectionFieldsSchema
 
 export type Shot = z.infer<typeof shotSchema>;
 
-export const playerSchema = z.int().nonnegative();
+// Older rosters may contain negative numbers. Keep them readable, and require
+// nonnegative numbers only when a player is created.
+export const playerSchema = z.int();
+export const newPlayerNumberSchema = playerSchema.nonnegative();
 export type Player = z.infer<typeof playerSchema>;
 
 export const basePlayerEventSchema = z.object({

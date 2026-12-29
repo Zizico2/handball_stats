@@ -135,6 +135,18 @@ export const activeGame = sqliteTable(
   ],
 );
 
+// One row per user, reused each UTC day.
+export const voiceUsage = sqliteTable(
+  "voice_usage",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    day: text().notNull(),
+    requests: integer().notNull(),
+  },
+  (table) => [uniqueIndex("voice_usage_user_id_uq").on(table.userId)],
+);
+
 export const playerEvents = sqliteTable(
   "player_events",
   {
