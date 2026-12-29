@@ -42,6 +42,9 @@ function isEndedSuspensionUniqueViolation(error: unknown): boolean {
   );
 }
 
+/** Largest device clock lead that is corrected instead of rejected. */
+const MAX_CLOCK_LEAD_SECONDS = 30;
+
 interface GameStartingPhase {
   firstHalfStartedAtMs: number | null;
   halftimeStartedAtMs: number | null;
@@ -240,8 +243,24 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           message: "Cannot create player event: match half is not active",
         });
       }
+      // Input and review can span many seconds, so preserve the occurrence time.
+      // A fast device clock is clamped to the match clock. Rejecting it would
+      // make retries fail for as long as the match stays paused.
+      if (item.half !== half)
+        throw new HTTPException(409, {
+          message: "The recorded half is no longer active",
+        });
+      const seconds = item.ellapsed_seconds;
+      if (
+        !Number.isSafeInteger(seconds) ||
+        seconds < 0 ||
+        seconds > elapsed + MAX_CLOCK_LEAD_SECONDS
+      )
+        throw new HTTPException(400, {
+          message: "Invalid event occurrence time",
+        });
       return playerEventToDbRow(
-        { ...item, ellapsed_seconds: elapsed, half },
+        { ...item, ellapsed_seconds: Math.min(seconds, elapsed) },
         userId,
         game.id,
       );

@@ -18,4 +18,5 @@ export async function resetAppTables() {
   await db.delete(schema.quickSubPairs).where(allRows);
   await db.delete(schema.teamPlayers).where(allRows);
   await db.delete(schema.teams).where(allRows);
+  await db.delete(schema.voiceUsage).where(allRows);
 }
