@@ -1,11 +1,11 @@
 import { Stack } from "@astryxdesign/core/Stack";
 import { Action as Button, Digits } from "@/components/ui/Court";
-import type { MatchStatus } from "@/inGameControlsAtoms";
 import {
   formatClockRunningState,
   formatMatchPhase,
 } from "@/lib/display/formatMatchPhase";
 import { formatClockDigits } from "@/lib/display/formatMatchTime";
+import type { MatchStatus } from "@/lib/matchControls";
 
 interface MatchClockProps {
   minutes: number;

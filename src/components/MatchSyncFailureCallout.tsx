@@ -1,11 +1,10 @@
 "use client";
+import { useMatchSync } from "@/components/MatchProvider";
 
-import { useAtomValue } from "jotai";
 import { AlertCallout, AlertCalloutButton } from "@/components/ui/AlertCallout";
-import { matchSyncAtom } from "@/matchSyncAtom";
 
 export function MatchSyncFailureCallout() {
-  const sync = useAtomValue(matchSyncAtom);
+  const sync = useMatchSync();
 
   if (sync.status !== "failed" || sync.message === null) {
     return null;

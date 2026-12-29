@@ -1,3 +1,4 @@
+"use client";
 import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { DetailedError } from "hono/client";
 import {
@@ -10,6 +11,7 @@ import {
   useState,
 } from "react";
 import { pauseTogglesLiveQuery } from "@/collections";
+import { useMatch } from "@/components/MatchProvider";
 import type {
   ActiveGame,
   ClientId,
@@ -17,19 +19,14 @@ import type {
   MatchHalf,
   PauseToggle,
 } from "@/datamodel";
-import type { MatchStatus } from "@/inGameControlsAtoms";
 import { createClientId } from "@/lib/clientId";
-import {
-  beginMatchSaving,
-  markMatchFailed,
-  markMatchSaved,
-} from "@/matchSyncAtom";
+import { calculateElapsedMs } from "@/lib/matchClockLogic";
+import type { MatchStatus } from "@/lib/matchControls";
 import {
   getMatchClockSnapshotQuery,
   setGamePauseStateMutation,
   transitionGamePhaseMutation,
 } from "@/sdk/client";
-import { calculateElapsedMs } from "@/lib/matchClockLogic";
 import { useAppCollections } from "@/useAppCollections";
 import { useNow } from "@/useNow";
 
@@ -152,6 +149,8 @@ export function useServerMatchClock({
   setMatchStatus,
   initialNowMs,
 }: UseServerMatchClockOptions): UseServerMatchClockResult {
+  const { beginMatchSaving, markMatchSaved, markMatchFailed } =
+    useMatch().actions;
   const { gamesCollection, pauseTogglesCollection } = useAppCollections();
   const pauseTogglesQuery = useLiveSuspenseQuery(pauseTogglesLiveQuery);
   const pauseToggles = pauseTogglesQuery.data;
@@ -302,7 +301,7 @@ export function useServerMatchClock({
     setIsClockMutationPending(true);
     beginMatchSaving();
     return true;
-  }, []);
+  }, [beginMatchSaving]);
 
   const endClockMutation = useCallback(() => {
     clockMutationPendingRef.current = false;
@@ -360,6 +359,8 @@ export function useServerMatchClock({
       endClockMutation,
       pauseTogglesCollection,
       requestPauseState,
+      markMatchFailed,
+      markMatchSaved,
     ],
   );
 
@@ -424,6 +425,8 @@ export function useServerMatchClock({
     reconcilePhaseConflict,
     pauseTogglesCollection,
     setMatchStatus,
+    markMatchSaved,
+    markMatchFailed,
   ]);
 
   const startSecondHalf = useCallback(() => {
@@ -476,6 +479,8 @@ export function useServerMatchClock({
     reconcilePhaseConflict,
     pauseTogglesCollection,
     setMatchStatus,
+    markMatchFailed,
+    markMatchSaved,
   ]);
 
   const startHalftime = useCallback(() => {
@@ -532,6 +537,8 @@ export function useServerMatchClock({
     pauseTogglesCollection,
     requestPauseState,
     setMatchStatus,
+    markMatchSaved,
+    markMatchFailed,
   ]);
 
   const togglePause = useCallback(() => {

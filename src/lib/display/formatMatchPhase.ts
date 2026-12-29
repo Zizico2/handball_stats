@@ -1,4 +1,4 @@
-import type { MatchStatus } from "@/inGameControlsAtoms";
+import type { MatchStatus } from "@/lib/matchControls";
 
 export function formatMatchPhase(matchStatus: MatchStatus | null): string {
   switch (matchStatus) {

@@ -2,16 +2,14 @@
 
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { useAtomValue } from "jotai";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { inGameControlsAtom } from "@/inGameControlsAtoms";
-import { matchSyncAtom } from "@/matchSyncAtom";
+import { useMatch, useMatchSync } from "@/components/MatchProvider";
 
 export default function ActiveGameMatchControlsMenu() {
   const router = useRouter();
-  const inGameControls = useAtomValue(inGameControlsAtom);
-  const matchSync = useAtomValue(matchSyncAtom);
+  const inGameControls = useMatch().controls;
+  const matchSync = useMatchSync();
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
   const [isEnding, setIsEnding] = useState(false);
   const hasUnresolvedMutation =

@@ -1,4 +1,4 @@
-import {connection} from "next/server";
+import { connection } from "next/server";
 import "server-only";
 
 import {
@@ -41,7 +41,7 @@ export async function preloadDbState(
   userId: string,
   queries: LiveQueryOptions[],
 ): Promise<DehydratedDbState> {
-await connection();
+  await connection();
   const client = createServerDbClient(userId);
 
   try {

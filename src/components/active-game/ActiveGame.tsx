@@ -1,7 +1,6 @@
 "use client";
 
 import { useMachine } from "@xstate/react";
-import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 import { fromPromise } from "xstate";
 import { ActiveGameEventDialogs } from "@/components/active-game/ActiveGameEventDialogs";
@@ -22,6 +21,7 @@ import {
   formatUndoEventLabel,
   getLastUndoableEvent,
 } from "@/components/active-game/utils/lastUndoableEvent";
+import { useMatch, useMatchSync } from "@/components/MatchProvider";
 import type {
   ClientId,
   EventGroup,
@@ -31,15 +31,10 @@ import type {
 } from "@/datamodel";
 import { eventMachine } from "@/event_form_fsm";
 import { usePlayerLabelMap } from "@/hooks/usePlayerLabelMap";
-import type { MatchStatus } from "@/inGameControlsAtoms";
 import { createClientId } from "@/lib/clientId";
 import { countGoals } from "@/lib/display/countGoals";
-import {
-  beginMatchSaving,
-  markMatchFailed,
-  markMatchSaved,
-  matchSyncAtom,
-} from "@/matchSyncAtom";
+import type { MatchStatus } from "@/lib/matchControls";
+
 import { useAppCollections } from "@/useAppCollections";
 import type { DeepPartial } from "@/utils";
 
@@ -53,6 +48,8 @@ interface PendingExternalSuspensionAction {
 }
 
 function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
+  const { beginMatchSaving, markMatchSaved, markMatchFailed } =
+    useMatch().actions;
   const [matchStatus, setMatchStatus] = useState<MatchStatus | null>(null);
   const [starting7DialogOpen, setStarting7DialogOpen] = useState(false);
   const [quickSubDialogOpen, setQuickSubDialogOpen] = useState(false);
@@ -65,7 +62,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   const [endingExternalSuspensionId, setEndingExternalSuspensionId] = useState<
     string | null
   >(null);
-  const matchSync = useAtomValue(matchSyncAtom);
+  const matchSync = useMatchSync();
   const collections = useAppCollections();
 
   const {
@@ -138,7 +135,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     markMatchFailed("Could not save the event. Please try again.", () => {
       send({ type: "RETRY" });
     });
-  }, [state, send]);
+  }, [state, send, markMatchFailed]);
 
   const isPersistingEvent =
     state.matches("finished") || state.matches("persistFailed");
@@ -185,7 +182,15 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         return false;
       }
     },
-    [activeGameData, activeHalf, collections, eventElapsedSeconds],
+    [
+      activeGameData,
+      activeHalf,
+      collections,
+      eventElapsedSeconds,
+      beginMatchSaving,
+      markMatchSaved,
+      markMatchFailed,
+    ],
   );
 
   const handleStartEvent = (eventGroup: EventGroup) => {
@@ -279,6 +284,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       collections,
       currentHalfForStarting,
       isSavingStarting7,
+      beginMatchSaving,
+      markMatchFailed,
+      markMatchSaved,
     ],
   );
 
@@ -333,6 +341,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       eventElapsedSeconds,
       isSavingQuickSub,
       collections,
+      markMatchSaved,
+      markMatchFailed,
+      beginMatchSaving,
     ],
   );
 
@@ -471,7 +482,14 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         setIsUndoingLastEvent(false);
       }
     },
-    [collections, isUndoingLastEvent, matchSync.status],
+    [
+      collections,
+      isUndoingLastEvent,
+      matchSync.status,
+      markMatchSaved,
+      markMatchFailed,
+      beginMatchSaving,
+    ],
   );
 
   const handleUndoLastEvent = useCallback(() => {

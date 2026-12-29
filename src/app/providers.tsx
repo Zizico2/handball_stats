@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { MatchProvider } from "@/components/MatchProvider";
 import { collectionQueries } from "@/sdk/client";
 
 export function Providers({
@@ -65,7 +66,7 @@ function Account({ children }: { children: ReactNode }) {
           </button>
         </aside>
       )}
-      {children}
+      <MatchProvider>{children}</MatchProvider>
     </DbProvider>
   );
 }
