@@ -150,6 +150,16 @@ const commands: [
   ["en", "7 shot was not saved", null],
   ["en", "7 goal saved", null],
   ["en", "7 shot saved wide", null],
+  [
+    "pt",
+    "Número sete, remate defendido.",
+    shot({ goal: false, direction: "OnTarget", position: "other" }),
+  ],
+  // These can name the goalkeeper instead of the shooter.
+  ["en", "12 save", null],
+  ["en", "12 saved, no goal", null],
+  ["en", "shot saved by 12", null],
+  ["pt", "defesa do 12", null],
   ["en", "7 yellow card red card", null],
   ["en", "7 goal or 7 interception", null],
   ["en", "7 goal right wing left wing", null],

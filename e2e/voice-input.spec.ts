@@ -361,6 +361,8 @@ test.describe("voice event input", () => {
       uploads++;
       return route.fulfill({ json: { text: phrase } });
     });
+    // A finger that drifts while holding must not start a scroll.
+    await expect(voice(page)).toHaveCSS("touch-action", "none");
     await voice(page).hover();
     await page.mouse.down();
     await expect(
@@ -483,6 +485,38 @@ test.describe("voice event input", () => {
     );
     expect(persisted[2].ellapsed_seconds).toBe(persisted[3].ellapsed_seconds);
     expect(persisted[2].sequence).toBeLessThan(persisted[3].sequence ?? 0);
+  });
+
+  test("repeating a rejected phrase keeps the original match time", async ({
+    page,
+  }) => {
+    await startGameWithLineupAndFirstHalf(page);
+    await selectVoiceOptions(page, "Browser speech", "Rules");
+    const times: number[] = [];
+    await page.route(playerEvents, (route) => {
+      if (route.request().method() === "POST")
+        times.push(route.request().postDataJSON()[0].ellapsed_seconds);
+      return route.continue();
+    });
+    const clock = page.getByRole("timer", {
+      name: "Match clock",
+      includeHidden: true,
+    });
+    const elapsed = async () => {
+      const [m, s] = (await clock.innerText()).split(":").map(Number);
+      return m * 60 + s;
+    };
+    await speak(page, "unclear");
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect(again).toBeVisible();
+    const rejectedAt = await elapsed();
+    await expect.poll(elapsed).toBeGreaterThanOrEqual(rejectedAt + 3);
+    await setCommand(page, phrase);
+    await again.click();
+    await save(page).click();
+    await expect(voice(page)).toBeEnabled();
+    expect(times).toHaveLength(1);
+    expect(times[0]).toBeLessThanOrEqual(rejectedAt);
   });
 
   test("speaking a suspension end clears the warning and keeps undo locked during capture", async ({

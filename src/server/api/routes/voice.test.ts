@@ -3,7 +3,11 @@ import { matchVoiceEvent } from "@/voice/eventMatcher";
 import { createVoiceRoutes } from "./voice";
 
 function testApp(deps: Parameters<typeof createVoiceRoutes>[0]) {
-  const app = createVoiceRoutes({ allowRequest: async () => true, ...deps });
+  const app = createVoiceRoutes({
+    allowRequest: async () => true,
+    consumeQuota: async () => true,
+    ...deps,
+  });
   return {
     request: (path: string, init?: RequestInit) =>
       app.request(path, init, { userId: "test-user" }),
@@ -206,6 +210,40 @@ test("paid routes share a per-user limit and catalog remains available", async (
   expect(keys).toEqual(["test-user", "test-user"]);
 });
 
+test("the daily quota counts only valid paid calls and stops them when used up", async () => {
+  const paid = mock(async () => Response.json({}));
+  const consumeQuota = mock(async (_userId: string) => false);
+  const app = testApp({
+    readOpenAiKey: async () => "key",
+    matchFetch: paid,
+    transcriptionFetch: paid,
+    consumeQuota,
+  });
+  expect(
+    (await app.request("/match", { method: "POST", body: "{}" })).status,
+  ).toBe(400);
+  expect(consumeQuota).not.toHaveBeenCalled();
+  const audio = new FormData();
+  audio.set("provider", "openai");
+  audio.set("file", new File(["abc"], "voice.wav", { type: "audio/wav" }));
+  for (const [path, body] of [
+    ["/transcribe", audio],
+    [
+      "/match",
+      JSON.stringify({
+        matcher: "luna",
+        transcript: "7 goal",
+        context: { players: [{ number: 7, name: "Alex" }] },
+      }),
+    ],
+  ] as const)
+    expect((await app.request(path, { method: "POST", body })).status).toBe(
+      429,
+    );
+  expect(consumeQuota.mock.calls).toEqual([["test-user"], ["test-user"]]);
+  expect(paid).not.toHaveBeenCalled();
+});
+
 test("remote matches time out with a retryable response", async () => {
   const app = testApp({
     readOpenAiKey: async () => "test",
@@ -285,9 +323,9 @@ test("enforces audio and multipart limits with JSON errors", async () => {
   const app = testApp({ transcriptionFetch, readOpenAiKey: async () => "key" });
   for (const [size, status] of [
     [0, 400],
-    [1500000, 200],
-    [1500001, 413],
-    [1600000, 413],
+    [250000, 200],
+    [250001, 413],
+    [300000, 413],
   ] as const) {
     const form = new FormData();
     form.set("provider", "openai");

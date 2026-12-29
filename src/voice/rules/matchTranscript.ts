@@ -110,6 +110,13 @@ function parseCommand(
     (text !== withoutGoal && outcome.value === "goal")
   )
     return reject("Say one event and one outcome");
+  // A save without a shot, or a save by someone, can name the goalkeeper.
+  if (
+    outcome.value === "saved" &&
+    (!events(text).value ||
+      /\b(?:saved?|defesa|defendido) (?:by|por|pelo)\b/.test(text))
+  )
+    return reject("Say who took the shot that was saved");
   if (!event.value && !result) return substitution(text, context);
   const eventType =
     event.value ?? (outcome.value === "blocked" ? "blockedShot" : "shot");

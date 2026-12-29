@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { EventStamp } from "@/datamodel";
 import type { TranscriptMatch, VoiceMatchContext } from "./buildVoiceDraft";
-import { VOICE_MAX_CAPTURE_MS } from "./constants";
+import { RULES_MATCHER_ID, VOICE_MAX_CAPTURE_MS } from "./constants";
 import { matchVoiceEvent } from "./eventMatcher";
 import type { SpeechCaptureSession, SpeechProvider } from "./speechProvider";
 import { voiceKeywords } from "./voiceKeywords";
@@ -26,6 +26,30 @@ interface Options {
   enabled: boolean;
   context: VoiceMatchContext;
   stamp: EventStamp | null;
+}
+
+// A failed remote match must not lose the spoken event or its match time.
+async function matchWithFallback(
+  matcherId: string,
+  transcript: string,
+  context: VoiceMatchContext,
+  signal: AbortSignal,
+): Promise<TranscriptMatch> {
+  try {
+    return await matchVoiceEvent(matcherId, transcript, context, signal);
+  } catch (error) {
+    if (signal.aborted || matcherId === RULES_MATCHER_ID) throw error;
+    const match = await matchVoiceEvent(
+      RULES_MATCHER_ID,
+      transcript,
+      context,
+      signal,
+    );
+    const failure = "Online matching failed.";
+    return match.ok
+      ? { ...match, notes: [`${failure} Matched with Rules.`, ...match.notes] }
+      : { ...match, reason: `${failure} ${match.reason}` };
+  }
 }
 
 // Own one in-flight microphone session and its downstream request together.
@@ -74,7 +98,7 @@ export function createVoiceCapture(update: (state: VoiceState) => void) {
       session = null;
       update({ phase: "matching", transcript });
       const match: TranscriptMatch = transcript
-        ? await matchVoiceEvent(matcherId, transcript, context, signal)
+        ? await matchWithFallback(matcherId, transcript, context, signal)
         : { ok: false, reason: "No speech heard" };
       if (!signal.aborted)
         update({ phase: "review", transcript, match, stamp });
@@ -107,9 +131,11 @@ export function useVoiceCapture(options: Options) {
       else if (state.phase === "listening") capture.finish();
     },
     cancel: capture.cancel,
+    // Repeating a rejected phrase still describes the original moment.
     retry: () => {
+      const stamp = state.phase === "review" ? state.stamp : options.stamp;
       capture.cancel();
-      void capture.begin(options);
+      void capture.begin({ ...options, stamp });
     },
   };
 }

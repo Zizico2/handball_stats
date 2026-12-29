@@ -192,7 +192,8 @@ function VoiceRecordButton({ voice }: { voice: Capture }) {
   return (
     <>
       <Button
-        className="min-h-11 grow"
+        // Scrolling would cancel the pointer and discard a held recording.
+        className="min-h-11 grow touch-none"
         aria-pressed={listening}
         isDisabled={!preparing && !listening && (!enabled || voice.busy)}
         variant={listening ? "danger" : "primary"}

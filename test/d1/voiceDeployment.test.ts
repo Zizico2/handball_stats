@@ -2,6 +2,8 @@ import { env } from "cloudflare:test";
 import { expect, test, vi } from "vitest";
 import { createVoiceRoutes } from "@/server/api/routes/voice";
 import { workerOpenAiKey } from "@/server/voice/readOpenAiKey";
+import { consumeVoiceQuota } from "@/server/voice/voiceQuota";
+import { getTestDb } from "./db";
 
 test("the configured Worker gates catalog and paid calls together", async () => {
   const bindings = {
@@ -50,6 +52,7 @@ test("the configured Worker gates catalog and paid calls together", async () => 
       readOpenAiKey: async () => workerOpenAiKey(config),
       allowRequest: async (key) =>
         (await env.VOICE_LIMIT.limit({ key })).success,
+      consumeQuota: (key) => consumeVoiceQuota(getTestDb(), key),
       transcriptionFetch: provider,
       matchFetch: provider,
     });

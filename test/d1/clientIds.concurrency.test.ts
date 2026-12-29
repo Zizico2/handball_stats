@@ -1,7 +1,11 @@
 import { env } from "cloudflare:workers";
 import { asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { type ClientId, playerEventSchema } from "@/datamodel";
+import {
+  type ClientId,
+  playerEventSchema,
+  teamPlayerSchema,
+} from "@/datamodel";
 import { createDb } from "@/db";
 import * as schema from "@/db/schema";
 import { testClientId } from "@/testing/clientId";
@@ -105,6 +109,81 @@ describe("client UUID concurrency (D1)", () => {
     expect(await db.select().from(schema.playerEvents)).toMatchObject([
       { ellapsedSeconds: 12, half: "firstHalf" },
     ]);
+  });
+
+  test("a fast device clock is clamped even while the match is paused", async () => {
+    const db = getTestDb();
+    const [team] = await db
+      .insert(schema.teams)
+      .values({ userId: USER_ID, clientId: testClientId(1), name: "Home" })
+      .returning();
+    const now = Date.now();
+    const [game] = await db
+      .insert(schema.games)
+      .values({
+        userId: USER_ID,
+        clientId: testClientId(2),
+        homeTeamId: team.id,
+        createdAt: new Date(now).toISOString(),
+        firstHalfStartedAtMs: now - 90_000,
+      })
+      .returning();
+    await db.insert(schema.pauseToggles).values({
+      userId: USER_ID,
+      clientId: testClientId(3),
+      gameId: game.id,
+      half: "firstHalf",
+      toggledAtMs: now - 30_000,
+    });
+    const send = (id: ClientId, ellapsed_seconds: number) =>
+      post(playerEventsRoutes, [
+        {
+          id,
+          game_id: testClientId(2),
+          player: 7,
+          eventType: "yellowCard",
+          eventGroup: "sanction",
+          half: "firstHalf",
+          ellapsed_seconds,
+        },
+      ]);
+    const clamped = await send(testClientId(4), 90);
+    expect(clamped.status).toBe(200);
+    expect(await clamped.json()).toMatchObject([{ ellapsed_seconds: 60 }]);
+    expect((await send(testClientId(5), 91)).status).toBe(400);
+  });
+
+  test("older negative jersey numbers stay readable but cannot be created", async () => {
+    const [team] = await getTestDb()
+      .insert(schema.teams)
+      .values({ userId: USER_ID, clientId: testClientId(1), name: "Home" })
+      .returning();
+    await getTestDb()
+      .insert(schema.teamPlayers)
+      .values({
+        userId: USER_ID,
+        clientId: testClientId(2),
+        teamId: team.id,
+        name: "Alex",
+        number: -5,
+      });
+    const response = await teamPlayersRoutes.request(
+      "/",
+      {},
+      { userId: USER_ID },
+    );
+    expect(teamPlayerSchema.array().parse(await response.json())).toMatchObject(
+      [{ number: -5 }],
+    );
+    const created = await post(teamPlayersRoutes, [
+      {
+        id: testClientId(3),
+        teamId: testClientId(1),
+        name: "Blake",
+        number: -6,
+      },
+    ]);
+    expect(created.status).toBe(400);
   });
 
   test("concurrent roster writes keep unique UUIDs and resolve internal team keys", async () => {
