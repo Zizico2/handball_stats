@@ -29,6 +29,18 @@ export function isMatchSyncChipVisible(sync: MatchSyncState): boolean {
   );
 }
 
+/**
+ * Whether a live mutation is still unresolved and should block further match
+ * edits. Reconciled non-retryable conflicts (`retry === null`) inform the user
+ * without locking them out of the refreshed match.
+ */
+export function hasUnresolvedMatchMutation(sync: MatchSyncState): boolean {
+  return (
+    sync.status === "saving" ||
+    (sync.status === "failed" && sync.retry !== null)
+  );
+}
+
 import { type ActorRefFrom, assign, setup } from "xstate";
 
 type SyncEvent =

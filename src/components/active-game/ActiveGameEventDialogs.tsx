@@ -97,6 +97,18 @@ export function ActiveGameEventDialogs({
     }
   }, [state]);
 
+  useEffect(() => {
+    if (!pendingPlayerSelection) {
+      return;
+    }
+    const stillActive = pendingPlayerSelection.suspensions.some((pending) =>
+      activeSuspensions.some((current) => current.id === pending.id),
+    );
+    if (!stillActive) {
+      setPendingPlayerSelection(null);
+    }
+  }, [activeSuspensions, pendingPlayerSelection]);
+
   const cancel = () => send({ type: "CANCEL" });
 
   const handlePickPlayer = (

@@ -3,7 +3,7 @@ import {
   type DbClient,
   type InitialQueryBuilder,
 } from "@tanstack/db";
-import type { QueryClient } from "@tanstack/query-core";
+import { environmentManager, type QueryClient } from "@tanstack/query-core";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type {
   ActiveGame,
@@ -43,20 +43,146 @@ function queryFnsFor(client: DbClient): CollectionQueryFns {
   return client.requireDependency<CollectionQueryFns>("collectionQueries");
 }
 
+const ACTIVE_GAME_QUERY_KEY = ["active-game"] as const;
+const PLAYER_EVENTS_QUERY_KEY = ["player-events"] as const;
+
+/** How soon other tabs and devices see a clock or event change. */
+export const ACTIVE_GAME_POLL_MS = 2000;
+
+function hasActiveGameInCache(queryClient: QueryClient): boolean {
+  return Boolean(
+    queryClient.getQueryData<ActiveGame[]>(ACTIVE_GAME_QUERY_KEY)?.length,
+  );
+}
+
+const syncedQueryClients = new WeakSet<QueryClient>();
+
+/**
+ * Coordinates player-event polling and refetches with active-game lifecycle
+ * and clock/phase changes on the shared QueryClient.
+ */
+function ensureActiveGameEventSync(queryClient: QueryClient) {
+  if (syncedQueryClients.has(queryClient)) {
+    return;
+  }
+  syncedQueryClients.add(queryClient);
+
+  let initialized = false;
+  let previousActiveGame: ActiveGame | null = null;
+
+  queryClient.getQueryCache().subscribe((event) => {
+    if (
+      event.query.queryKey.length !== 1 ||
+      event.query.queryKey[0] !== ACTIVE_GAME_QUERY_KEY[0]
+    ) {
+      return;
+    }
+
+    if (event.type === "removed") {
+      initialized = false;
+      previousActiveGame = null;
+      return;
+    }
+
+    if (event.type !== "updated") {
+      return;
+    }
+
+    if (event.action.type !== "success" && event.action.type !== "setState") {
+      return;
+    }
+
+    const nextActiveGame =
+      (event.query.state.data as ActiveGame[] | undefined)?.at(0) ?? null;
+    const prevActiveGame = previousActiveGame;
+    const wasInitialized = initialized;
+    initialized = true;
+    previousActiveGame = nextActiveGame;
+
+    if (environmentManager.isServer()) {
+      return;
+    }
+
+    const eventsQuery = queryClient.getQueryCache().find({
+      queryKey: PLAYER_EVENTS_QUERY_KEY,
+      exact: true,
+    });
+    if (!eventsQuery) {
+      return;
+    }
+
+    if (!wasInitialized) {
+      // Re-evaluate player-events refetchInterval in case player-events loaded
+      // before active-game populated the cache.
+      if (nextActiveGame !== null) {
+        eventsQuery.setState({});
+      }
+      return;
+    }
+
+    const matchOrClockChanged =
+      prevActiveGame !== null &&
+      nextActiveGame !== null &&
+      (prevActiveGame.gameId !== nextActiveGame.gameId ||
+        prevActiveGame.clock.version !== nextActiveGame.clock.version ||
+        prevActiveGame.clock.phase !== nextActiveGame.clock.phase);
+
+    if (
+      matchOrClockChanged ||
+      (prevActiveGame === null && nextActiveGame !== null)
+    ) {
+      void queryClient.refetchQueries({
+        queryKey: PLAYER_EVENTS_QUERY_KEY,
+        type: "active",
+      });
+      return;
+    }
+
+    if (prevActiveGame !== null && nextActiveGame === null) {
+      // Match ended: stop player-events polling immediately.
+      eventsQuery.setState({});
+    }
+  });
+}
+
 export const playerEventsCollection = collectionOptions(
   "game-events",
   (client) => {
     const queryFns = queryFnsFor(client);
+    const queryClient = client.requireDependency<QueryClient>("queryClient");
+    ensureActiveGameEventSync(queryClient);
+
+    let inFlightWrites = 0;
+    let pendingMutationRefetches = 0;
+
     return queryCollectionOptions({
       id: "game-events",
-      queryKey: ["player-events"],
-      queryClient: client.requireDependency<QueryClient>("queryClient"),
+      queryKey: [...PLAYER_EVENTS_QUERY_KEY],
+      queryClient,
       schema: playerEventSchema,
       getKey: (item: PlayerEvent) => item.id,
-      queryFn: queryFns.listPlayerEventsQuery,
+      queryFn: async () => {
+        if (inFlightWrites > 0 && pendingMutationRefetches === 0) {
+          const cached = queryClient.getQueryData<PlayerEvent[]>(
+            PLAYER_EVENTS_QUERY_KEY,
+          );
+          if (cached !== undefined) {
+            return cached;
+          }
+        }
+        return queryFns.listPlayerEventsQuery();
+      },
+      refetchInterval: () =>
+        hasActiveGameInCache(queryClient) ? ACTIVE_GAME_POLL_MS : false,
       onInsert: async ({ transaction, collection }) => {
         const newItems = transaction.mutations.map((m) => m.modified);
-        const persistedItems = await createPlayerEventsMutation(newItems);
+        inFlightWrites++;
+        let persistedItems: PlayerEvent[];
+        try {
+          persistedItems = await createPlayerEventsMutation(newItems);
+        } finally {
+          inFlightWrites--;
+        }
         const persistedById = new Map(
           persistedItems.map((item) => [item.id, item]),
         );
@@ -67,12 +193,27 @@ export const playerEventsCollection = collectionOptions(
           }
           mutation.modified = persisted;
         });
-        await collection.utils.refetch();
+        pendingMutationRefetches++;
+        try {
+          await collection.utils.refetch();
+        } finally {
+          pendingMutationRefetches--;
+        }
       },
       onDelete: async ({ transaction, collection }) => {
         const ids = transaction.mutations.map((m) => m.key);
-        await deletePlayerEventsMutation(ids);
-        await collection.utils.refetch();
+        inFlightWrites++;
+        try {
+          await deletePlayerEventsMutation(ids);
+        } finally {
+          inFlightWrites--;
+        }
+        pendingMutationRefetches++;
+        try {
+          await collection.utils.refetch();
+        } finally {
+          pendingMutationRefetches--;
+        }
       },
     });
   },
@@ -190,9 +331,6 @@ export const gamesCollection = collectionOptions("games", (client) => {
   });
 });
 
-/** How soon other tabs and devices see a clock change. */
-export const ACTIVE_GAME_POLL_MS = 2000;
-
 /** Discards a response that was overtaken by a newer clock change. */
 export function keepNewestClock(
   current: ActiveGame | undefined,
@@ -211,7 +349,8 @@ export const activeGameCollection = collectionOptions(
   (client) => {
     const queryFns = queryFnsFor(client);
     const queryClient = client.requireDependency<QueryClient>("queryClient");
-    const queryKey = ["active-game"];
+    ensureActiveGameEventSync(queryClient);
+    const queryKey = [...ACTIVE_GAME_QUERY_KEY];
     return queryCollectionOptions({
       id: "active-game",
       queryKey,

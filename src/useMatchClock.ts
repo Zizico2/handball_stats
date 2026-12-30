@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keepNewestClock } from "@/collections";
 import { useMatch } from "@/components/MatchProvider";
 import type { ClientId, MatchClock, MatchClockCommand } from "@/datamodel";
+import {
+  getStaleMatchConflictMessage,
+  refreshActiveMatchCollections,
+} from "@/lib/activeMatchSync";
 import { activeHalf, elapsedMs, elapsedSeconds } from "@/lib/matchClock";
 import { getServerNowMs } from "@/lib/serverTime";
 import { sendMatchClockCommandMutation } from "@/sdk/client";
@@ -93,9 +97,26 @@ export function useMatchClockCommands(gameId: ClientId | null) {
         } else {
           await activeGameCollection.utils.refetch();
         }
+        if (!applied) {
+          await playerEventsCollection.utils.refetch();
+        }
         markMatchSaved();
         return true;
       } catch (error) {
+        const conflictMessage = getStaleMatchConflictMessage(error);
+        if (conflictMessage) {
+          await refreshActiveMatchCollections({
+            activeGameCollection,
+            playerEventsCollection,
+          }).catch((reconcileError: unknown) => {
+            console.error(
+              "Failed to refresh match state after clock conflict",
+              reconcileError,
+            );
+          });
+          markMatchFailed(conflictMessage, null);
+          return false;
+        }
         console.error(`Match clock command failed: ${command.type}`, error);
         markMatchFailed(FAILURE_MESSAGES[command.type], () => {
           void sendCommand(command);

@@ -46,6 +46,7 @@ import type {
   ActiveGameControlsState,
   PrimaryClockAction,
 } from "@/lib/matchControls";
+import { hasUnresolvedMatchMutation } from "@/matchSync";
 
 import { useVoiceInput } from "./hooks/useVoiceInput";
 
@@ -123,8 +124,7 @@ export function ActiveGameView({
   });
   const inGameControls = useMatch().controls;
   const matchSync = useMatchSync();
-  const hasUnresolvedMutation =
-    matchSync.status === "saving" || matchSync.status === "failed";
+  const hasUnresolvedMutation = hasUnresolvedMatchMutation(matchSync);
 
   const desktop = useDesktop();
   if (!hasActiveGame)

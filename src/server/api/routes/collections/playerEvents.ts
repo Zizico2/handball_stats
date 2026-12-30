@@ -441,42 +441,60 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     const db = await getDb();
     if (ids.length === 0) return c.body(null, 204);
 
-    const suspensionRows = await db
-      .select({ clientId: schema.playerEvents.clientId })
+    const uniqueIds = [...new Set(ids)];
+    const existingRows = await db
+      .select({
+        clientId: schema.playerEvents.clientId,
+        eventType: schema.playerEvents.eventType,
+      })
       .from(schema.playerEvents)
       .where(
         and(
           eq(schema.playerEvents.userId, userId),
-          inArray(schema.playerEvents.clientId, ids),
-          eq(schema.playerEvents.eventType, "twoMinuteSuspension"),
+          inArray(schema.playerEvents.clientId, uniqueIds),
         ),
       );
-    const suspensionIds = suspensionRows.map((row) => row.clientId);
+    if (existingRows.length < uniqueIds.length) {
+      throw new HTTPException(409, {
+        message: "That event was already removed",
+      });
+    }
+
+    const suspensionIds = existingRows
+      .filter((row) => row.eventType === "twoMinuteSuspension")
+      .map((row) => row.clientId);
     const deleteRequestedEvents = db
       .delete(schema.playerEvents)
       .where(
         and(
           eq(schema.playerEvents.userId, userId),
-          inArray(schema.playerEvents.clientId, ids),
+          inArray(schema.playerEvents.clientId, uniqueIds),
         ),
-      );
-    if (suspensionIds.length > 0) {
-      await db.batch([
-        db
-          .delete(schema.playerEvents)
-          .where(
-            and(
-              eq(schema.playerEvents.userId, userId),
-              inArray(
-                schema.playerEvents.suspensionEndedSuspensionId,
-                suspensionIds,
-              ),
-            ),
-          ),
-        deleteRequestedEvents,
-      ]);
-    } else {
-      await deleteRequestedEvents;
+      )
+      .returning({ clientId: schema.playerEvents.clientId });
+    const deletedRows =
+      suspensionIds.length > 0
+        ? (
+            await db.batch([
+              db
+                .delete(schema.playerEvents)
+                .where(
+                  and(
+                    eq(schema.playerEvents.userId, userId),
+                    inArray(
+                      schema.playerEvents.suspensionEndedSuspensionId,
+                      suspensionIds,
+                    ),
+                  ),
+                ),
+              deleteRequestedEvents,
+            ])
+          )[1]
+        : await deleteRequestedEvents;
+    if (deletedRows.length < uniqueIds.length) {
+      throw new HTTPException(409, {
+        message: "That event was already removed",
+      });
     }
     return c.body(null, 204);
   });
