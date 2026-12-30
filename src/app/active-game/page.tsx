@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { HydrationBoundary } from "@tanstack/react-db";
 import {
   activeGameLiveQuery,
+  gamePlayersLiveQuery,
   playerEventsLiveQuery,
   quickSubPairsLiveQuery,
   teamPlayersLiveQuery,
@@ -21,6 +22,7 @@ export default async function ActiveGamePage() {
     activeGameLiveQuery,
     teamsLiveQuery,
     teamPlayersLiveQuery,
+    gamePlayersLiveQuery,
     quickSubPairsLiveQuery,
   ]);
 

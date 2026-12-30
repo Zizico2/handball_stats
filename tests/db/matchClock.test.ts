@@ -29,6 +29,32 @@ async function seedActiveMatch(userId: string) {
     .insert(schema.teams)
     .values({ userId, clientId: testClientId(1), name: "Home" })
     .returning();
+  const players = await db
+    .insert(schema.teamPlayers)
+    .values([
+      {
+        userId,
+        clientId: testClientId(11),
+        teamId: team.id,
+        name: "Alex",
+        number: 7,
+      },
+      {
+        userId,
+        clientId: testClientId(12),
+        teamId: team.id,
+        name: "Casey",
+        number: 9,
+      },
+      {
+        userId,
+        clientId: testClientId(13),
+        teamId: team.id,
+        name: "Blake",
+        number: 12,
+      },
+    ])
+    .returning();
   const [game] = await db
     .insert(schema.games)
     .values({
@@ -41,6 +67,7 @@ async function seedActiveMatch(userId: string) {
   await db
     .insert(schema.activeGame)
     .values({ userId, gameId: game.id, homeTeamId: team.id });
+  return { game, players };
 }
 
 function send(command: MatchClockCommand, secondsAfterStart: number) {
@@ -160,13 +187,31 @@ describe("match clock commands (libSQL)", () => {
         ),
       )
       .get();
-    if (!userGame || !otherGame) throw new Error("Expected seeded games");
+    const userPlayers = await db
+      .select({ id: schema.teamPlayers.id, number: schema.teamPlayers.number })
+      .from(schema.teamPlayers)
+      .where(eq(schema.teamPlayers.userId, USER_ID));
+    const otherPlayers = await db
+      .select({ id: schema.teamPlayers.id, number: schema.teamPlayers.number })
+      .from(schema.teamPlayers)
+      .where(eq(schema.teamPlayers.userId, OTHER_USER_ID));
+    const userPlayer7 = userPlayers.find((p) => p.number === 7)?.id;
+    const userPlayer9 = userPlayers.find((p) => p.number === 9)?.id;
+    const otherPlayer12 = otherPlayers.find((p) => p.number === 12)?.id;
+    if (
+      !userGame ||
+      !otherGame ||
+      !userPlayer7 ||
+      !userPlayer9 ||
+      !otherPlayer12
+    )
+      throw new Error("Expected seeded games and players");
 
     await db.insert(schema.playerEvents).values([
       {
         userId: USER_ID,
         clientId: testClientId(101),
-        player: 7,
+        playerId: userPlayer7,
         gameId: userGame.id,
         ellapsedSeconds: 0,
         eventType: "startingPlayer",
@@ -176,7 +221,7 @@ describe("match clock commands (libSQL)", () => {
       {
         userId: USER_ID,
         clientId: testClientId(102),
-        player: 7,
+        playerId: userPlayer7,
         gameId: userGame.id,
         ellapsedSeconds: 15,
         eventType: "interception",
@@ -191,7 +236,7 @@ describe("match clock commands (libSQL)", () => {
       {
         userId: USER_ID,
         clientId: testClientId(103),
-        player: 9,
+        playerId: userPlayer9,
         gameId: userGame.id,
         ellapsedSeconds: 0,
         eventType: "startingPlayer",
@@ -201,7 +246,7 @@ describe("match clock commands (libSQL)", () => {
       {
         userId: OTHER_USER_ID,
         clientId: testClientId(104),
-        player: 12,
+        playerId: otherPlayer12,
         gameId: otherGame.id,
         ellapsedSeconds: 0,
         eventType: "startingPlayer",
@@ -251,12 +296,23 @@ describe("match clock commands (libSQL)", () => {
         ),
       )
       .get();
-    if (!userGame) throw new Error("Expected seeded game");
+    const userPlayer7 = await db
+      .select({ id: schema.teamPlayers.id })
+      .from(schema.teamPlayers)
+      .where(
+        and(
+          eq(schema.teamPlayers.userId, USER_ID),
+          eq(schema.teamPlayers.number, 7),
+        ),
+      )
+      .get();
+    if (!userGame || !userPlayer7)
+      throw new Error("Expected seeded game and player");
 
     await db.insert(schema.playerEvents).values({
       userId: USER_ID,
       clientId: testClientId(201),
-      player: 7,
+      playerId: userPlayer7.id,
       gameId: userGame.id,
       ellapsedSeconds: 0,
       eventType: "startingPlayer",

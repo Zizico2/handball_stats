@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Mic, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Action as Button, Picker } from "@/components/ui/Court";
+import type { ClientId } from "@/datamodel";
 import { RULES_MATCHER_ID, VOICE_MAX_CAPTURE_MS } from "@/voice/constants";
 import { VoiceReviewDialog } from "./dialogs/VoiceReviewDialog";
 import type { useVoiceInput } from "./hooks/useVoiceInput";
@@ -23,7 +24,7 @@ export function VoiceInput({
   review,
   disabled,
   getPlayerLabel,
-}: Controls & { getPlayerLabel: (number: number) => string }) {
+}: Controls & { getPlayerLabel: (playerId: ClientId) => string }) {
   return (
     <Stack gap={2}>
       <Stack direction="horizontal" gap={2} align="center">

@@ -4,18 +4,18 @@ import { ArrowLeftRight } from "lucide-react";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
 import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
-import type { QuickSubPair, TeamPlayer } from "@/datamodel";
-import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
+import type { ClientId, QuickSubPair, TeamPlayer } from "@/datamodel";
+import { formatPlayerLabelById } from "@/lib/display/formatPlayerLabel";
 import { filterQuickSubPairsForRoster } from "@/lib/quickSubPairs";
 
 interface QuickSubDialogProps {
   open: boolean;
   pairs: QuickSubPair[];
   players: TeamPlayer[];
-  activePlayerNumbers: Set<number>;
+  activePlayerIds: Set<ClientId>;
   activeSuspensions?: ActiveSuspension[];
   isSaving?: boolean;
-  onQuickSub: (playerOut: number, playerIn: number) => void;
+  onQuickSub: (playerOutId: ClientId, playerInId: ClientId) => void;
   onPickManually: () => void;
   onClose: () => void;
 }
@@ -24,21 +24,23 @@ export function QuickSubDialog({
   open,
   pairs,
   players,
-  activePlayerNumbers,
+  activePlayerIds,
   activeSuspensions = [],
   isSaving = false,
   onQuickSub,
   onPickManually,
   onClose,
 }: QuickSubDialogProps) {
-  const getPlayerLabel = (num: number) => formatPlayerLabel(num, players);
-  const getSuspensionCount = (num: number) =>
+  const getPlayerLabel = (playerId: ClientId) =>
+    formatPlayerLabelById(playerId, players);
+  const getSuspensionCount = (playerId: ClientId) =>
     activeSuspensions.filter(
       (suspension) =>
-        suspension.offender === num || suspension.servedBy === num,
+        suspension.offenderId === playerId ||
+        suspension.servedById === playerId,
     ).length;
-  const renderPlayerLabel = (num: number) => {
-    const suspensionCount = getSuspensionCount(num);
+  const renderPlayerLabel = (playerId: ClientId) => {
+    const suspensionCount = getSuspensionCount(playerId);
     return (
       <span>
         {suspensionCount > 0 ? (
@@ -46,7 +48,7 @@ export function QuickSubDialog({
             {suspensionCount > 1 ? `2 min ×${suspensionCount}` : "2 min"}
           </strong>
         ) : null}
-        {getPlayerLabel(num)}
+        {getPlayerLabel(playerId)}
       </span>
     );
   };
@@ -59,11 +61,11 @@ export function QuickSubDialog({
           <p>Quick Substitutions</p>
           <Stack gap={2}>
             {rosteredPairs.map((pair) => {
-              const aOnCourt = activePlayerNumbers.has(pair.playerNumberA);
-              const bOnCourt = activePlayerNumbers.has(pair.playerNumberB);
+              const aOnCourt = activePlayerIds.has(pair.playerAId);
+              const bOnCourt = activePlayerIds.has(pair.playerBId);
 
-              let playerOut: number | null = null;
-              let playerIn: number | null = null;
+              let playerOutId: ClientId | null = null;
+              let playerInId: ClientId | null = null;
               let disabledReason: string | null = null;
 
               if (aOnCourt && bOnCourt) {
@@ -71,11 +73,11 @@ export function QuickSubDialog({
               } else if (!aOnCourt && !bOnCourt) {
                 disabledReason = "Both on bench";
               } else if (aOnCourt) {
-                playerOut = pair.playerNumberA;
-                playerIn = pair.playerNumberB;
+                playerOutId = pair.playerAId;
+                playerInId = pair.playerBId;
               } else {
-                playerOut = pair.playerNumberB;
-                playerIn = pair.playerNumberA;
+                playerOutId = pair.playerBId;
+                playerInId = pair.playerAId;
               }
 
               const isDisabled = disabledReason !== null || isSaving;
@@ -87,23 +89,27 @@ export function QuickSubDialog({
                   isLoading={isSaving && disabledReason === null}
                   variant={disabledReason !== null ? "secondary" : "primary"}
                   onClick={() => {
-                    if (playerOut !== null && playerIn !== null && !isSaving) {
-                      onQuickSub(playerOut, playerIn);
+                    if (
+                      playerOutId !== null &&
+                      playerInId !== null &&
+                      !isSaving
+                    ) {
+                      onQuickSub(playerOutId, playerInId);
                     }
                   }}
                 >
                   <Stack gap={2}>
-                    <p>{renderPlayerLabel(pair.playerNumberA)}</p>
+                    <p>{renderPlayerLabel(pair.playerAId)}</p>
                     <ArrowLeftRight />
-                    <p>{renderPlayerLabel(pair.playerNumberB)}</p>
+                    <p>{renderPlayerLabel(pair.playerBId)}</p>
                   </Stack>
                   {disabledReason ? <p>{disabledReason}</p> : null}
                   {!disabledReason &&
-                  playerOut !== null &&
-                  playerIn !== null ? (
+                  playerOutId !== null &&
+                  playerInId !== null ? (
                     <p>
-                      {getPlayerLabel(playerOut)} out /{" "}
-                      {getPlayerLabel(playerIn)} in
+                      {getPlayerLabel(playerOutId)} out /{" "}
+                      {getPlayerLabel(playerInId)} in
                     </p>
                   ) : null}
                 </Button>

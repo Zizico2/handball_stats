@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { useMatch } from "@/components/MatchProvider";
-import type { ActiveGame } from "@/datamodel";
+import type { ActiveGame, ClientId } from "@/datamodel";
 import {
   initialActiveGameControlsState,
   type MatchStatus,
@@ -15,9 +15,9 @@ import { useMatchClock, useMatchClockCommands } from "@/useMatchClock";
 interface UseActiveGameControlsParams {
   activeGameData: ActiveGame | null;
   eventCount: number;
-  firstHalfStartingPlayerNumbers: number[];
+  firstHalfStartingPlayerIds: ClientId[];
   goals: number;
-  secondHalfStartingPlayerNumbers: number[];
+  secondHalfStartingPlayerIds: ClientId[];
   matchStatus: MatchStatus | null;
   teamName: string | null;
   initialNowMs: number;
@@ -26,9 +26,9 @@ interface UseActiveGameControlsParams {
 export function useActiveGameControls({
   activeGameData,
   eventCount,
-  firstHalfStartingPlayerNumbers,
+  firstHalfStartingPlayerIds,
   goals,
-  secondHalfStartingPlayerNumbers,
+  secondHalfStartingPlayerIds,
   matchStatus,
   teamName,
   initialNowMs,
@@ -120,8 +120,8 @@ export function useActiveGameControls({
   ]);
 
   useEffect(() => {
-    const disableStartFirstHalf = firstHalfStartingPlayerNumbers.length === 0;
-    const disableStartSecondHalf = secondHalfStartingPlayerNumbers.length === 0;
+    const disableStartFirstHalf = firstHalfStartingPlayerIds.length === 0;
+    const disableStartSecondHalf = secondHalfStartingPlayerIds.length === 0;
     const primary = resolvePrimaryClockAction({
       hasActiveGame: activeGameData !== null,
       matchStatus,
@@ -167,9 +167,9 @@ export function useActiveGameControls({
     isRunning,
     matchStatus,
     minutes,
-    firstHalfStartingPlayerNumbers.length,
+    firstHalfStartingPlayerIds.length,
     returnToFirstHalf,
-    secondHalfStartingPlayerNumbers.length,
+    secondHalfStartingPlayerIds.length,
     seconds,
     setActiveGameControls,
     startFirstHalf,

@@ -1,14 +1,39 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { dbRowToQuickSubPair, quickSubPairToDbRow } from "@/db";
+import type { ClientId } from "@/datamodel";
+import { type AppDb, dbRowToQuickSubPair, quickSubPairToDbRow } from "@/db";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
 import type { ApiEnv } from "@/server/api/types";
 import { getDb } from "@/server/db";
 import { getTeamsByClientId } from "@/server/dbClientIds";
 import { idsSchema, quickSubPairsArraySchema } from "./shared";
+
+async function loadPlayerClientIdsByInternalId(
+  db: AppDb,
+  userId: string,
+  ids: number[],
+): Promise<Map<number, ClientId>> {
+  const uniqueIds = [...new Set(ids)];
+  if (uniqueIds.length === 0) return new Map();
+
+  const rows = await db
+    .select({
+      id: schema.teamPlayers.id,
+      clientId: schema.teamPlayers.clientId,
+    })
+    .from(schema.teamPlayers)
+    .where(
+      and(
+        eq(schema.teamPlayers.userId, userId),
+        inArray(schema.teamPlayers.id, uniqueIds),
+      ),
+    );
+
+  return new Map(rows.map((row) => [row.id, parseClientId(row.clientId)]));
+}
 
 export const quickSubPairsRoutes = new Hono<ApiEnv>()
   .get("/", async (c) => {
@@ -29,10 +54,28 @@ export const quickSubPairsRoutes = new Hono<ApiEnv>()
       )
       .where(eq(schema.quickSubPairs.userId, userId));
 
+    const referencedIds = rows.flatMap(({ pair }) => [
+      pair.playerAId,
+      pair.playerBId,
+    ]);
+    const clientIdsByInternalId = await loadPlayerClientIdsByInternalId(
+      db,
+      userId,
+      referencedIds,
+    );
+
     return c.json(
-      rows.map(({ pair, teamClientId }) =>
-        dbRowToQuickSubPair(pair, teamClientId),
-      ),
+      rows.map(({ pair, teamClientId }) => {
+        const playerAId = clientIdsByInternalId.get(pair.playerAId);
+        const playerBId = clientIdsByInternalId.get(pair.playerBId);
+        if (!playerAId || !playerBId) {
+          throw new Error("Quick-sub pair references a missing team player");
+        }
+        return dbRowToQuickSubPair(pair, teamClientId, {
+          playerAId,
+          playerBId,
+        });
+      }),
     );
   })
   .post("/", zValidator("json", quickSubPairsArraySchema), async (c) => {
@@ -59,51 +102,69 @@ export const quickSubPairsRoutes = new Hono<ApiEnv>()
         ? []
         : await db
             .select({
+              id: schema.teamPlayers.id,
+              clientId: schema.teamPlayers.clientId,
               teamId: schema.teamPlayers.teamId,
-              number: schema.teamPlayers.number,
             })
             .from(schema.teamPlayers)
             .where(
               and(
                 eq(schema.teamPlayers.userId, userId),
                 inArray(schema.teamPlayers.teamId, internalTeamIds),
+                isNull(schema.teamPlayers.archivedAt),
               ),
             );
-    const roster = new Set(
-      rosterRows.map((row) => `${row.teamId}:${row.number}`),
+    const rosterByTeamAndClientId = new Map(
+      rosterRows.map((row) => [`${row.teamId}:${row.clientId}`, row]),
     );
-    const valid = items.every((item) => {
-      const teamId = teamsByClientId.get(item.teamId)?.id;
-      if (teamId === undefined) return false;
-      return (
-        roster.has(`${teamId}:${item.playerNumberA}`) &&
-        roster.has(`${teamId}:${item.playerNumberB}`)
-      );
-    });
 
-    if (!valid) {
-      throw new HTTPException(400, {
-        message: "Quick-sub pairs must reference players rostered on the team",
-      });
-    }
+    const resolvedRows = items.map((item) => {
+      const team = teamsByClientId.get(item.teamId);
+      if (!team) {
+        throw new HTTPException(400, {
+          message: "Quick-sub pairs must reference an existing team",
+        });
+      }
+
+      const playerA = rosterByTeamAndClientId.get(
+        `${team.id}:${item.playerAId}`,
+      );
+      const playerB = rosterByTeamAndClientId.get(
+        `${team.id}:${item.playerBId}`,
+      );
+      if (!playerA || !playerB || playerA.id === playerB.id) {
+        throw new HTTPException(400, {
+          message:
+            "Quick-sub pairs must reference distinct active players rostered on the team",
+        });
+      }
+
+      return {
+        item,
+        row: quickSubPairToDbRow(item, userId, team.id, {
+          playerAId: playerA.id,
+          playerBId: playerB.id,
+        }),
+        resolvedIds: {
+          playerAId: item.playerAId,
+          playerBId: item.playerBId,
+        },
+      };
+    });
 
     const inserted = await db
       .insert(schema.quickSubPairs)
-      .values(
-        items.map((item) => {
-          const team = teamsByClientId.get(item.teamId);
-          if (!team) throw new Error("Validated team was not resolved");
-          return quickSubPairToDbRow(item, userId, team.id);
-        }),
-      )
+      .values(resolvedRows.map(({ row }) => row))
       .returning();
-    const itemsByClientId = new Map(items.map((item) => [item.id, item]));
+    const byClientId = new Map(
+      resolvedRows.map((entry) => [entry.item.id, entry]),
+    );
 
     return c.json(
       inserted.map((row) => {
-        const item = itemsByClientId.get(parseClientId(row.clientId));
-        if (!item) throw new Error("Inserted pair was not in the request");
-        return dbRowToQuickSubPair(row, item.teamId);
+        const entry = byClientId.get(parseClientId(row.clientId));
+        if (!entry) throw new Error("Inserted pair was not in the request");
+        return dbRowToQuickSubPair(row, entry.item.teamId, entry.resolvedIds);
       }),
     );
   })

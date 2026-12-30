@@ -22,12 +22,14 @@ import {
   getLastUndoableEvent,
 } from "@/components/active-game/utils/lastUndoableEvent";
 import { useMatch, useMatchSync } from "@/components/MatchProvider";
-import type {
-  ClientId,
-  EventGroup,
-  EventStamp,
-  PlayerEvent,
-  PlayerEventDraft,
+import {
+  type ClientId,
+  type EventGroup,
+  type EventStamp,
+  type PlayerEvent,
+  type PlayerEventDraft,
+  playerEventSchema,
+  type TeamPlayer,
 } from "@/datamodel";
 import { eventMachine } from "@/event_form_fsm";
 import { usePlayerLabelMap } from "@/hooks/usePlayerLabelMap";
@@ -43,6 +45,72 @@ interface PendingExternalSuspensionAction {
   onCancel: () => void;
   onContinue: () => void;
   suspensions: ActiveSuspension[];
+}
+
+function voiceDraftToPlayerEvent(
+  draft: PlayerEventDraft,
+  stamp: EventStamp,
+  players: TeamPlayer[],
+): PlayerEvent {
+  const idByNumber = new Map(
+    players.map((player) => [player.number, player.id]),
+  );
+  const resolvePlayerId = (number: number) => {
+    const id = idByNumber.get(number);
+    if (!id) {
+      throw new Error(`Player #${number} is not on the match roster.`);
+    }
+    return id;
+  };
+
+  const base = {
+    id: createClientId(),
+    sequence: null,
+    playerId: resolvePlayerId(draft.player),
+    ...stamp,
+  };
+
+  if (draft.eventType === "substitution") {
+    return {
+      ...base,
+      eventType: draft.eventType,
+      eventGroup: draft.eventGroup,
+      event: { playerInId: resolvePlayerId(draft.event.playerIn) },
+    };
+  }
+
+  if (draft.eventType === "twoMinuteSuspension") {
+    return {
+      ...base,
+      eventType: draft.eventType,
+      eventGroup: draft.eventGroup,
+      event: { servedById: resolvePlayerId(draft.event.servedBy) },
+    };
+  }
+
+  if (draft.eventType === "twoMinuteSuspensionEnded") {
+    return {
+      ...base,
+      eventType: draft.eventType,
+      eventGroup: draft.eventGroup,
+      event: draft.event,
+    };
+  }
+
+  if (draft.eventType === "shot") {
+    return {
+      ...base,
+      eventType: draft.eventType,
+      eventGroup: draft.eventGroup,
+      event: draft.event,
+    };
+  }
+
+  return playerEventSchema.parse({
+    ...base,
+    eventType: draft.eventType,
+    eventGroup: draft.eventGroup,
+  });
 }
 
 function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
@@ -66,16 +134,15 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     activeGame,
     activeGameData,
     activeGameEvents,
-    activePlayerNumbers,
+    activePlayerIds,
     activeSuspensions,
     currentHalfForStarting,
-    firstHalfStartingPlayerNumbers,
+    firstHalfStartingPlayerIds,
     matchStatus,
-    secondHalfStartingPlayerNumbers,
+    secondHalfStartingPlayerIds,
     selectedTeamPlayers,
-    startingPlayerNumbers,
+    startingPlayerIds,
     teamName,
-    teamPlayers,
     teamQuickSubPairs,
   } = useActiveGameData();
 
@@ -83,18 +150,15 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     useActiveGameControls({
       activeGameData,
       eventCount: activeGameEvents.length,
-      firstHalfStartingPlayerNumbers,
+      firstHalfStartingPlayerIds,
       goals: countGoals(activeGameEvents),
-      secondHalfStartingPlayerNumbers,
+      secondHalfStartingPlayerIds,
       matchStatus,
       teamName,
       initialNowMs,
     });
 
-  const { getPlayerLabel } = usePlayerLabelMap(
-    teamPlayers.data,
-    activeGameData?.homeTeamId,
-  );
+  const { getPlayerLabel } = usePlayerLabelMap(selectedTeamPlayers);
 
   const lastUndoableEvent = getLastUndoableEvent(activeGameEvents);
   const undoEventLabel =
@@ -155,7 +219,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       try {
         const tx = insertPlayerEvent(collections, {
           id: eventId,
-          player: suspension.offender,
+          playerId: suspension.offenderId,
           game_id: activeGameData.gameId,
           ellapsed_seconds: stamp?.ellapsed_seconds ?? eventElapsedSeconds,
           half: activeHalf,
@@ -214,8 +278,8 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
   const handleSaveStarting7 = useCallback(
     async (
-      numbers: number[],
-      eventIds: ClientId[] = numbers.map(() => createClientId()),
+      playerIds: ClientId[],
+      eventIds: ClientId[] = playerIds.map(() => createClientId()),
     ) => {
       if (!activeGameData || isSavingStarting7) {
         return;
@@ -234,10 +298,10 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         const deleteTxs = existingStarting.map((event) =>
           collections.playerEventsCollection.delete(event.id),
         );
-        const insertTxs = numbers.map((num, index) =>
+        const insertTxs = playerIds.map((playerId, index) =>
           insertPlayerEvent(collections, {
             id: eventIds[index],
-            player: num,
+            playerId,
             game_id: activeGameData.gameId,
             ellapsed_seconds: 0,
             half: currentHalfForStarting,
@@ -266,7 +330,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         markMatchFailed(
           "Could not save the starting lineup. Please try again.",
           () => {
-            void handleSaveStarting7(numbers, eventIds);
+            void handleSaveStarting7(playerIds, eventIds);
           },
         );
       } finally {
@@ -287,8 +351,8 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
   const handleQuickSub = useCallback(
     async (
-      playerOut: number,
-      playerIn: number,
+      playerOutId: ClientId,
+      playerInId: ClientId,
       eventId: ClientId = createClientId(),
     ) => {
       if (
@@ -306,13 +370,13 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       try {
         const tx = insertPlayerEvent(collections, {
           id: eventId,
-          player: playerOut,
+          playerId: playerOutId,
           game_id: activeGameData.gameId,
           ellapsed_seconds: eventElapsedSeconds,
           half: activeHalf,
           eventType: "substitution",
           eventGroup: "substitution",
-          event: { playerIn },
+          event: { playerInId },
         });
         await awaitPlayerEventPersistence(collections, tx);
         markMatchSaved();
@@ -322,7 +386,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         markMatchFailed(
           "Could not save the substitution. Please try again.",
           () => {
-            void handleQuickSub(playerOut, playerIn, eventId);
+            void handleQuickSub(playerOutId, playerInId, eventId);
           },
         );
       } finally {
@@ -343,8 +407,8 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   );
 
   const handleQuickSubAttempt = useCallback(
-    (playerOut: number, playerIn: number) => {
-      const suspensions = suspensionsForPlayer(activeSuspensions, playerIn);
+    (playerOutId: ClientId, playerInId: ClientId) => {
+      const suspensions = suspensionsForPlayer(activeSuspensions, playerInId);
       if (suspensions.length > 0) {
         setPendingExternalSuspensionAction({
           allowEnd: activeHalf !== null,
@@ -356,16 +420,16 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
                   ellapsed_seconds: eventElapsedSeconds,
                 }
               : undefined,
-          label: getPlayerLabel(playerIn),
+          label: getPlayerLabel(playerInId),
           onCancel: () => setQuickSubDialogOpen(false),
           onContinue: () => {
-            void handleQuickSub(playerOut, playerIn);
+            void handleQuickSub(playerOutId, playerInId);
           },
           suspensions,
         });
         return;
       }
-      void handleQuickSub(playerOut, playerIn);
+      void handleQuickSub(playerOutId, playerInId);
     },
     [
       activeGameData,
@@ -394,11 +458,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   };
 
   const handleStarting7Attempt = useCallback(
-    (numbers: number[]) => {
+    (playerIds: ClientId[]) => {
       const suspensions = activeSuspensions.filter(
         (suspension) =>
-          numbers.includes(suspension.offender) ||
-          numbers.includes(suspension.servedBy),
+          playerIds.includes(suspension.offenderId) ||
+          playerIds.includes(suspension.servedById),
       );
       if (suspensions.length > 0) {
         setPendingExternalSuspensionAction({
@@ -406,13 +470,13 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           label: "One of the selected starting players",
           onCancel: () => setStarting7DialogOpen(false),
           onContinue: () => {
-            void handleSaveStarting7(numbers);
+            void handleSaveStarting7(playerIds);
           },
           suspensions,
         });
         return;
       }
-      void handleSaveStarting7(numbers);
+      void handleSaveStarting7(playerIds);
     },
     [activeHalf, activeSuspensions, handleSaveStarting7],
   );
@@ -503,10 +567,15 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     ) {
       throw new Error("The match is no longer ready for this event.");
     }
+    const playerEvent = voiceDraftToPlayerEvent(
+      draft,
+      stamp,
+      selectedTeamPlayers,
+    );
     // Once accepted the machine owns the write and retries with the same ID.
     send({
       type: "COMMIT",
-      playerEvent: { ...draft, ...stamp, id: createClientId(), sequence: null },
+      playerEvent,
     });
   }
 
@@ -518,11 +587,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       <ActiveGameView
         key={`${activeGameData?.gameId}-${matchStatus}`}
         activeGameEvents={activeGameEvents}
-        activePlayerNumbers={activePlayerNumbers}
+        activePlayerIds={activePlayerIds}
         eventButtonsDisabled={
           !activeGame.data ||
           selectedTeamPlayers.length === 0 ||
-          startingPlayerNumbers.length === 0 ||
+          startingPlayerIds.length === 0 ||
           activeHalf === null ||
           hasUnresolvedMutation ||
           isPersistingEvent ||
@@ -553,7 +622,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         }}
         onUndoLastEvent={handleUndoLastEvent}
         selectedTeamPlayers={selectedTeamPlayers}
-        startingPlayerNumbers={startingPlayerNumbers}
+        startingPlayerIds={startingPlayerIds}
         undoDisabled={
           lastUndoableEvent == null ||
           hasUnresolvedMutation ||
@@ -565,7 +634,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         undoEventLabel={undoEventLabel}
       />
       <ActiveGameEventDialogs
-        activePlayerNumbers={activePlayerNumbers}
+        activePlayerIds={activePlayerIds}
         activeSuspensions={activeSuspensions}
         getPlayerLabel={getPlayerLabel}
         isSuspensionEndBlocked={
@@ -578,7 +647,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         selectedTeamPlayers={selectedTeamPlayers}
         send={send}
         starting7DialogOpen={starting7DialogOpen}
-        startingPlayerNumbers={startingPlayerNumbers}
+        startingPlayerIds={startingPlayerIds}
         state={state}
         onCloseQuickSub={() => {
           if (!isSavingQuickSub) {
