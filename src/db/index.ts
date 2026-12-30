@@ -3,7 +3,9 @@ import { drizzle } from "drizzle-orm/libsql";
 import { createSelectSchema } from "drizzle-orm/zod";
 import type {
   ActiveGame,
+  ClientId,
   Game,
+  GamePlayer,
   MatchClock,
   PlayerEvent,
   QuickSubPair,
@@ -35,15 +37,45 @@ export type DbActiveGameInsert = typeof schema.activeGame.$inferInsert;
 
 export const dbPlayerEventSchema = createSelectSchema(schema.playerEvents);
 
+export interface PlayerEventResolvedIds {
+  playerId?: ClientId | null;
+  playerInId?: ClientId | null;
+  servedById?: ClientId | null;
+}
+
+export interface PlayerEventDbPlayerIds {
+  playerId?: number | null;
+  substitutionPlayerInId?: number | null;
+  suspensionServedById?: number | null;
+}
+
+export interface QuickSubPairResolvedIds {
+  playerAId?: ClientId | null;
+  playerBId?: ClientId | null;
+}
+
+export interface QuickSubPairDbPlayerIds {
+  playerAId?: number | null;
+  playerBId?: number | null;
+}
+
 // TODO: handle the possibility of the DB having corrupted/outdated data that doesn't parse correctly.
 // TODO: This is fine for now since, in alpha, I'm wiping the DB on every change
 const dbPlayerEventToDomainSchema = dbPlayerEventSchema
-  .extend({ gameClientId: clientIdSchema })
+  .extend({
+    gameClientId: clientIdSchema,
+    resolvedPlayerId: clientIdSchema.nullable().default(null),
+    resolvedPlayerInId: clientIdSchema.nullable().default(null),
+    resolvedServedById: clientIdSchema.nullable().default(null),
+  })
   .transform((row): unknown => {
     const base = {
       id: row.clientId,
       sequence: row.id,
       player: row.player,
+      ...(row.resolvedPlayerId !== null
+        ? { playerId: row.resolvedPlayerId }
+        : {}),
       game_id: row.gameClientId,
       ellapsed_seconds: row.ellapsedSeconds,
       half: row.half,
@@ -77,6 +109,9 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
         eventGroup: row.eventGroup,
         event: {
           playerIn: row.substitutionPlayerIn,
+          ...(row.resolvedPlayerInId !== null
+            ? { playerInId: row.resolvedPlayerInId }
+            : {}),
         },
       };
     }
@@ -91,6 +126,9 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
         eventGroup: row.eventGroup,
         event: {
           servedBy: row.suspensionServedBy,
+          ...(row.resolvedServedById !== null
+            ? { servedById: row.resolvedServedById }
+            : {}),
         },
       };
     }
@@ -143,10 +181,14 @@ export function teamToDbRow(team: Team, userId: string): DbTeamInsert {
 export function dbRowToPlayerEvent(
   row: DbPlayerEvent,
   gameClientId: string,
+  resolvedIds: PlayerEventResolvedIds = {},
 ): PlayerEvent {
   return dbPlayerEventToDomainSchema.parse({
     ...row,
     gameClientId,
+    resolvedPlayerId: resolvedIds.playerId ?? null,
+    resolvedPlayerInId: resolvedIds.playerInId ?? null,
+    resolvedServedById: resolvedIds.servedById ?? null,
   });
 }
 
@@ -154,11 +196,13 @@ export function playerEventToDbRow(
   event: PlayerEvent,
   userId: string,
   gameId: number,
+  playerIds: PlayerEventDbPlayerIds = {},
 ): DbPlayerEventInsert {
   const base = {
     userId,
     clientId: event.id,
     player: event.player,
+    playerId: playerIds.playerId ?? null,
     gameId,
     ellapsedSeconds: event.ellapsed_seconds,
     eventType: event.eventType,
@@ -169,7 +213,9 @@ export function playerEventToDbRow(
     shotAim: null as string | null,
     shotPosition: null as string | null,
     substitutionPlayerIn: null as number | null,
+    substitutionPlayerInId: null as number | null,
     suspensionServedBy: null as number | null,
+    suspensionServedById: null as number | null,
     suspensionEndedSuspensionId: null as string | null,
   };
 
@@ -187,6 +233,7 @@ export function playerEventToDbRow(
     return {
       ...base,
       substitutionPlayerIn: event.event.playerIn,
+      substitutionPlayerInId: playerIds.substitutionPlayerInId ?? null,
     };
   }
 
@@ -194,6 +241,7 @@ export function playerEventToDbRow(
     return {
       ...base,
       suspensionServedBy: event.event.servedBy,
+      suspensionServedById: playerIds.suspensionServedById ?? null,
     };
   }
 
@@ -236,12 +284,19 @@ export function teamPlayerToDbRow(
 export function dbRowToQuickSubPair(
   row: DbQuickSubPair,
   teamClientId: string,
+  resolvedIds: QuickSubPairResolvedIds = {},
 ): QuickSubPair {
   return {
     id: parseClientId(row.clientId),
     teamId: parseClientId(teamClientId),
     playerNumberA: row.playerNumberA,
     playerNumberB: row.playerNumberB,
+    ...(resolvedIds.playerAId != null
+      ? { playerAId: resolvedIds.playerAId }
+      : {}),
+    ...(resolvedIds.playerBId != null
+      ? { playerBId: resolvedIds.playerBId }
+      : {}),
   };
 }
 
@@ -249,6 +304,7 @@ export function quickSubPairToDbRow(
   pair: QuickSubPair,
   userId: string,
   teamId: number,
+  playerIds: QuickSubPairDbPlayerIds = {},
 ): DbQuickSubPairInsert {
   return {
     userId,
@@ -256,6 +312,23 @@ export function quickSubPairToDbRow(
     teamId,
     playerNumberA: pair.playerNumberA,
     playerNumberB: pair.playerNumberB,
+    playerAId: playerIds.playerAId ?? null,
+    playerBId: playerIds.playerBId ?? null,
+  };
+}
+
+export function dbRowToGamePlayer(
+  row: DbGamePlayer,
+  gameClientId: string,
+): GamePlayer | null {
+  if (!row.teamPlayerClientId) {
+    return null;
+  }
+  return {
+    id: parseClientId(row.teamPlayerClientId),
+    gameId: parseClientId(gameClientId),
+    name: row.name,
+    number: row.number,
   };
 }
 

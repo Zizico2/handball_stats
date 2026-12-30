@@ -4,10 +4,12 @@ import { useCallback, useMemo } from "react";
 import type { ClientId } from "@/datamodel";
 import {
   buildPlayerLabelMap,
+  buildPlayerNameByIdMap,
   formatPlayerLabel,
 } from "@/lib/display/formatPlayerLabel";
 
 interface PlayerLike {
+  id?: ClientId | null;
   number: number;
   name: string;
   teamId?: ClientId;
@@ -27,10 +29,25 @@ export function usePlayerLabelMap(players: PlayerLike[], teamId?: ClientId) {
     [filteredPlayers],
   );
 
+  const nameByIdMap = useMemo(
+    () => buildPlayerNameByIdMap(filteredPlayers),
+    [filteredPlayers],
+  );
+
   const getPlayerLabel = useCallback(
-    (number: number) =>
-      labelMap[number] ?? formatPlayerLabel(number, filteredPlayers, teamId),
-    [filteredPlayers, labelMap, teamId],
+    (number: number, playerId?: ClientId | null) => {
+      if (playerId != null) {
+        const name = nameByIdMap[playerId];
+        if (name !== undefined) {
+          return `#${number} ${name}`;
+        }
+      }
+      return (
+        labelMap[number] ??
+        formatPlayerLabel(number, filteredPlayers, teamId, playerId)
+      );
+    },
+    [filteredPlayers, labelMap, nameByIdMap, teamId],
   );
 
   return { labelMap, getPlayerLabel };

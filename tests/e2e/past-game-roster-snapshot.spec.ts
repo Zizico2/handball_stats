@@ -169,6 +169,7 @@ test.describe("past game roster snapshot", () => {
       .split(/\r?\n/)
       .find((row) => row.split(",").includes("shot"));
     expect(shotRow).toBeDefined();
+    expect(shotRow).toContain(PLAYERS[0].id);
     expect(shotRow).toContain("Alex");
     expect(shotRow).not.toContain("Sofia");
   });

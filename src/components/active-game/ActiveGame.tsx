@@ -75,7 +75,6 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     selectedTeamPlayers,
     startingPlayerNumbers,
     teamName,
-    teamPlayers,
     teamQuickSubPairs,
   } = useActiveGameData();
 
@@ -91,10 +90,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       initialNowMs,
     });
 
-  const { getPlayerLabel } = usePlayerLabelMap(
-    teamPlayers.data,
-    activeGameData?.homeTeamId,
-  );
+  const { getPlayerLabel } = usePlayerLabelMap(selectedTeamPlayers);
 
   const lastUndoableEvent = getLastUndoableEvent(activeGameEvents);
   const undoEventLabel =
@@ -109,7 +105,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           async ({ input }: { input: DeepPartial<PlayerEvent> }) => {
             beginMatchSaving();
             try {
-              const tx = insertPlayerEvent(collections, input);
+              const tx = insertPlayerEvent(
+                collections,
+                input,
+                selectedTeamPlayers,
+              );
               await awaitPlayerEventPersistence(collections, tx);
               markMatchSaved();
             } catch (error) {
@@ -153,16 +153,20 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
       beginMatchSaving();
       try {
-        const tx = insertPlayerEvent(collections, {
-          id: eventId,
-          player: suspension.offender,
-          game_id: activeGameData.gameId,
-          ellapsed_seconds: stamp?.ellapsed_seconds ?? eventElapsedSeconds,
-          half: activeHalf,
-          eventType: "twoMinuteSuspensionEnded",
-          eventGroup: "sanction",
-          event: { suspensionId: suspension.id },
-        });
+        const tx = insertPlayerEvent(
+          collections,
+          {
+            id: eventId,
+            player: suspension.offender,
+            game_id: activeGameData.gameId,
+            ellapsed_seconds: stamp?.ellapsed_seconds ?? eventElapsedSeconds,
+            half: activeHalf,
+            eventType: "twoMinuteSuspensionEnded",
+            eventGroup: "sanction",
+            event: { suspensionId: suspension.id },
+          },
+          selectedTeamPlayers,
+        );
         await awaitPlayerEventPersistence(collections, tx);
         markMatchSaved();
         return true;
@@ -185,6 +189,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       beginMatchSaving,
       markMatchSaved,
       markMatchFailed,
+      selectedTeamPlayers,
     ],
   );
 
@@ -235,15 +240,19 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           collections.playerEventsCollection.delete(event.id),
         );
         const insertTxs = numbers.map((num, index) =>
-          insertPlayerEvent(collections, {
-            id: eventIds[index],
-            player: num,
-            game_id: activeGameData.gameId,
-            ellapsed_seconds: 0,
-            half: currentHalfForStarting,
-            eventType: "startingPlayer",
-            eventGroup: "substitution",
-          }),
+          insertPlayerEvent(
+            collections,
+            {
+              id: eventIds[index],
+              player: num,
+              game_id: activeGameData.gameId,
+              ellapsed_seconds: 0,
+              half: currentHalfForStarting,
+              eventType: "startingPlayer",
+              eventGroup: "substitution",
+            },
+            selectedTeamPlayers,
+          ),
         );
 
         await Promise.all([
@@ -282,6 +291,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       beginMatchSaving,
       markMatchFailed,
       markMatchSaved,
+      selectedTeamPlayers,
     ],
   );
 
@@ -304,16 +314,20 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       beginMatchSaving();
 
       try {
-        const tx = insertPlayerEvent(collections, {
-          id: eventId,
-          player: playerOut,
-          game_id: activeGameData.gameId,
-          ellapsed_seconds: eventElapsedSeconds,
-          half: activeHalf,
-          eventType: "substitution",
-          eventGroup: "substitution",
-          event: { playerIn },
-        });
+        const tx = insertPlayerEvent(
+          collections,
+          {
+            id: eventId,
+            player: playerOut,
+            game_id: activeGameData.gameId,
+            ellapsed_seconds: eventElapsedSeconds,
+            half: activeHalf,
+            eventType: "substitution",
+            eventGroup: "substitution",
+            event: { playerIn },
+          },
+          selectedTeamPlayers,
+        );
         await awaitPlayerEventPersistence(collections, tx);
         markMatchSaved();
         setQuickSubDialogOpen(false);
@@ -339,6 +353,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       markMatchSaved,
       markMatchFailed,
       beginMatchSaving,
+      selectedTeamPlayers,
     ],
   );
 

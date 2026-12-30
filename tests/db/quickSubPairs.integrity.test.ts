@@ -147,13 +147,23 @@ describe("quick-sub pair integrity API (libSQL)", () => {
     });
   });
 
-  test("POST accepts a pair whose players are rostered on its team", async () => {
+  test("POST accepts a pair whose players are rostered on its team and stores stable player IDs", async () => {
     const response = await createPairsRequest([
       { id: 1, teamId: 10, playerNumberA: 7, playerNumberB: 9 },
     ]);
 
     expect(response.status).toBe(200);
-    expect(await pairsForUser(USER_ID)).toHaveLength(1);
+    const created = (await response.json()) as Array<{
+      playerAId?: string;
+      playerBId?: string;
+    }>;
+    expect(created).toHaveLength(1);
+    expect(created[0]?.playerAId).toBe(testClientId(1));
+    expect(created[0]?.playerBId).toBe(testClientId(2));
+    const stored = await pairsForUser(USER_ID);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.playerAId).not.toBeNull();
+    expect(stored[0]?.playerBId).not.toBeNull();
   });
 
   test.each([
@@ -179,7 +189,7 @@ describe("quick-sub pair integrity API (libSQL)", () => {
     expect(await pairsForUser(USER_ID)).toHaveLength(0);
   });
 
-  test("DELETE player removes referenced pairs and preserves other scopes", async () => {
+  test("DELETE player soft-deletes player, removes referenced pairs, and preserves other scopes", async () => {
     await seedPair({ id: 1, teamId: 10, numberA: 9, numberB: 7 });
     await seedPair({ id: 2, teamId: 10, numberA: 9, numberB: 15 });
     await seedPair({ id: 3, teamId: 20, numberA: 7, numberB: 11 });
@@ -195,31 +205,45 @@ describe("quick-sub pair integrity API (libSQL)", () => {
     const response = await deletePlayersRequest([1]);
 
     expect(response.status).toBe(204);
-    expect(
-      await getTestDb()
-        .select()
-        .from(schema.teamPlayers)
-        .where(
-          and(
-            eq(schema.teamPlayers.userId, USER_ID),
-            eq(schema.teamPlayers.clientId, testClientId(1)),
-          ),
+    const archivedRows = await getTestDb()
+      .select()
+      .from(schema.teamPlayers)
+      .where(
+        and(
+          eq(schema.teamPlayers.userId, USER_ID),
+          eq(schema.teamPlayers.clientId, testClientId(1)),
         ),
-    ).toHaveLength(0);
+      );
+    expect(archivedRows).toHaveLength(1);
+    expect(archivedRows[0]?.archivedAt).not.toBeNull();
+
+    const activePlayersResponse = await teamPlayersRoutes.request(
+      "/",
+      { method: "GET" },
+      { userId: USER_ID },
+    );
+    expect(activePlayersResponse.status).toBe(200);
+    const activePlayers = (await activePlayersResponse.json()) as Array<{
+      id: string;
+    }>;
+    expect(activePlayers.map((player) => player.id)).not.toContain(
+      testClientId(1),
+    );
+
     expect(
       (await pairsForUser(USER_ID)).map((pair) => pair.clientId).sort(),
     ).toEqual([testClientId(2), testClientId(3)]);
     expect(await pairsForUser(OTHER_USER_ID)).toHaveLength(1);
-    expect(
-      await getTestDb()
-        .select()
-        .from(schema.teamPlayers)
-        .where(
-          and(
-            eq(schema.teamPlayers.userId, OTHER_USER_ID),
-            eq(schema.teamPlayers.clientId, testClientId(1)),
-          ),
+    const otherUserRows = await getTestDb()
+      .select()
+      .from(schema.teamPlayers)
+      .where(
+        and(
+          eq(schema.teamPlayers.userId, OTHER_USER_ID),
+          eq(schema.teamPlayers.clientId, testClientId(1)),
         ),
-    ).toHaveLength(1);
+      );
+    expect(otherUserRows).toHaveLength(1);
+    expect(otherUserRows[0]?.archivedAt).toBeNull();
   });
 });

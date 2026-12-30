@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { dbRowToTeamPlayer, teamPlayerToDbRow } from "@/db";
@@ -27,7 +27,12 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
           eq(schema.teams.id, schema.teamPlayers.teamId),
         ),
       )
-      .where(eq(schema.teamPlayers.userId, userId));
+      .where(
+        and(
+          eq(schema.teamPlayers.userId, userId),
+          isNull(schema.teamPlayers.archivedAt),
+        ),
+      );
 
     return c.json(
       rows.map(({ player, teamClientId }) =>
@@ -61,6 +66,57 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
         }),
       )
       .returning();
+
+    // If an active game exists for this team, include newly added players whose
+    // shirt numbers are not already taken in that match's snapshot (e.g. late
+    // arrivals), without overwriting a previously removed player's number.
+    const active = await db
+      .select({
+        gameId: schema.activeGame.gameId,
+        homeTeamId: schema.activeGame.homeTeamId,
+      })
+      .from(schema.activeGame)
+      .where(eq(schema.activeGame.userId, userId))
+      .get();
+
+    if (active) {
+      const additionsForActiveTeam = inserted.filter(
+        (row) => row.teamId === active.homeTeamId,
+      );
+      if (additionsForActiveTeam.length > 0) {
+        const existingSnapshot = await db
+          .select({ number: schema.gamePlayers.number })
+          .from(schema.gamePlayers)
+          .where(
+            and(
+              eq(schema.gamePlayers.userId, userId),
+              eq(schema.gamePlayers.gameId, active.gameId),
+            ),
+          );
+        if (existingSnapshot.length > 0) {
+          const takenNumbers = new Set(
+            existingSnapshot.map((row) => row.number),
+          );
+          const newGamePlayers = additionsForActiveTeam
+            .filter((row) => !takenNumbers.has(row.number))
+            .map((row) => {
+              takenNumbers.add(row.number);
+              return {
+                userId,
+                gameId: active.gameId,
+                teamPlayerId: row.id,
+                teamPlayerClientId: row.clientId,
+                name: row.name,
+                number: row.number,
+              };
+            });
+          if (newGamePlayers.length > 0) {
+            await db.insert(schema.gamePlayers).values(newGamePlayers);
+          }
+        }
+      }
+    }
+
     const itemsByClientId = new Map(items.map((item) => [item.id, item]));
 
     return c.json(
@@ -80,6 +136,7 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
 
     const targetedPlayers = await db
       .select({
+        id: schema.teamPlayers.id,
         teamId: schema.teamPlayers.teamId,
         number: schema.teamPlayers.number,
       })
@@ -88,20 +145,31 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
         and(
           eq(schema.teamPlayers.userId, userId),
           inArray(schema.teamPlayers.clientId, ids),
+          isNull(schema.teamPlayers.archivedAt),
         ),
       );
 
     if (targetedPlayers.length === 0) return c.body(null, 204);
 
+    const targetedIds = targetedPlayers.map((player) => player.id);
     const pairReferences = targetedPlayers.map((player) =>
       and(
         eq(schema.quickSubPairs.teamId, player.teamId),
         or(
-          eq(schema.quickSubPairs.playerNumberA, player.number),
-          eq(schema.quickSubPairs.playerNumberB, player.number),
+          eq(schema.quickSubPairs.playerAId, player.id),
+          eq(schema.quickSubPairs.playerBId, player.id),
+          and(
+            isNull(schema.quickSubPairs.playerAId),
+            eq(schema.quickSubPairs.playerNumberA, player.number),
+          ),
+          and(
+            isNull(schema.quickSubPairs.playerBId),
+            eq(schema.quickSubPairs.playerNumberB, player.number),
+          ),
         ),
       ),
     );
+    const archivedAt = new Date().toISOString();
 
     await db.batch([
       db
@@ -110,11 +178,13 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
           and(eq(schema.quickSubPairs.userId, userId), or(...pairReferences)),
         ),
       db
-        .delete(schema.teamPlayers)
+        .update(schema.teamPlayers)
+        .set({ archivedAt })
         .where(
           and(
             eq(schema.teamPlayers.userId, userId),
-            inArray(schema.teamPlayers.clientId, ids),
+            inArray(schema.teamPlayers.id, targetedIds),
+            isNull(schema.teamPlayers.archivedAt),
           ),
         ),
     ]);

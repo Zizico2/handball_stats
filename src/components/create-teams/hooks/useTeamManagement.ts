@@ -186,11 +186,18 @@ export function useTeamManagement() {
 
   const handleAddQuickSubPair = (numberA: number, numberB: number) => {
     if (addQuickSubTeamId === null) return;
+    const teamRoster = teamPlayers.data.filter(
+      (player) => player.teamId === addQuickSubTeamId,
+    );
+    const playerA = teamRoster.find((player) => player.number === numberA);
+    const playerB = teamRoster.find((player) => player.number === numberB);
     collections.quickSubPairsCollection.insert({
       id: createClientId(),
       teamId: addQuickSubTeamId,
       playerNumberA: numberA,
       playerNumberB: numberB,
+      ...(playerA ? { playerAId: playerA.id } : {}),
+      ...(playerB ? { playerBId: playerB.id } : {}),
     });
     setAddQuickSubTeamId(null);
   };

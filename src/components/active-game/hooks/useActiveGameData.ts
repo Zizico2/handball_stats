@@ -4,6 +4,7 @@ import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { useMemo } from "react";
 import {
   activeGameLiveQuery,
+  gamePlayersLiveQuery,
   playerEventsLiveQuery,
   quickSubPairsLiveQuery,
   teamPlayersLiveQuery,
@@ -11,7 +12,9 @@ import {
 } from "@/collections";
 import { getActivePlayers } from "@/components/active-game/utils/activePlayers";
 import { getActiveSuspensions } from "@/components/active-game/utils/activeSuspensions";
+import type { TeamPlayer } from "@/datamodel";
 import { matchStatusFromClock } from "@/lib/matchControls";
+import { filterQuickSubPairsForRoster } from "@/lib/quickSubPairs";
 
 export function useActiveGameData() {
   const playerEvents = useLiveSuspenseQuery(playerEventsLiveQuery);
@@ -22,18 +25,36 @@ export function useActiveGameData() {
 
   const teamPlayers = useLiveSuspenseQuery(teamPlayersLiveQuery);
 
+  const gamePlayers = useLiveSuspenseQuery(gamePlayersLiveQuery);
+
   const quickSubPairs = useLiveSuspenseQuery(quickSubPairsLiveQuery);
 
   const activeGameData = activeGame.data ?? null;
   const matchStatus = matchStatusFromClock(activeGameData?.clock ?? null);
 
-  const selectedTeamPlayers = useMemo(
-    () =>
-      teamPlayers.data
-        .filter((player) => player.teamId === activeGame.data?.homeTeamId)
-        .sort((left, right) => left.number - right.number),
-    [activeGame.data?.homeTeamId, teamPlayers.data],
-  );
+  const selectedTeamPlayers = useMemo<TeamPlayer[]>(() => {
+    if (!activeGameData) {
+      return [];
+    }
+
+    const snapshotPlayers = gamePlayers.data
+      .filter((player) => player.gameId === activeGameData.gameId)
+      .map((player) => ({
+        id: player.id,
+        teamId: activeGameData.homeTeamId,
+        name: player.name,
+        number: player.number,
+      }))
+      .sort((left, right) => left.number - right.number);
+
+    if (snapshotPlayers.length > 0) {
+      return snapshotPlayers;
+    }
+
+    return teamPlayers.data
+      .filter((player) => player.teamId === activeGameData.homeTeamId)
+      .sort((left, right) => left.number - right.number);
+  }, [activeGameData, gamePlayers.data, teamPlayers.data]);
 
   const activeGameEvents = useMemo(
     () =>
@@ -97,13 +118,15 @@ export function useActiveGameData() {
     [activeGameEvents],
   );
 
-  const teamQuickSubPairs = useMemo(
-    () =>
-      quickSubPairs.data.filter(
-        (pair) => pair.teamId === activeGameData?.homeTeamId,
-      ),
-    [activeGameData?.homeTeamId, quickSubPairs.data],
-  );
+  const teamQuickSubPairs = useMemo(() => {
+    if (!activeGameData) {
+      return [];
+    }
+    const teamPairs = quickSubPairs.data.filter(
+      (pair) => pair.teamId === activeGameData.homeTeamId,
+    );
+    return filterQuickSubPairsForRoster(teamPairs, selectedTeamPlayers);
+  }, [activeGameData, quickSubPairs.data, selectedTeamPlayers]);
 
   const teamName = useMemo(() => {
     if (activeGameData == null) {

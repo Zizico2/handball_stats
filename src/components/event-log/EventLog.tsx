@@ -5,12 +5,13 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { useMemo } from "react";
 import { EventLogTimeline } from "@/components/event-log/EventLogTimeline";
 import { UndoLastEventControl } from "@/components/event-log/UndoLastEventControl";
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 
 interface EventLogProps {
   events: PlayerEvent[];
-  getPlayerLabel?: (number: number) => string;
+  getPlayerLabel?: (number: number, playerId?: ClientId | null) => string;
   playerLabels?: Record<number, string>;
+  playerNamesById?: Record<string, string>;
   undoDisabled?: boolean;
   undoEventLabel?: string | null;
   onUndoLastEvent?: () => void;
@@ -20,6 +21,7 @@ export function EventLog({
   events,
   getPlayerLabel,
   playerLabels,
+  playerNamesById,
   undoDisabled = true,
   undoEventLabel = null,
   onUndoLastEvent,
@@ -30,8 +32,14 @@ export function EventLog({
     }
 
     const labels = playerLabels ?? {};
-    return (number: number) => labels[number] ?? `#${number}`;
-  }, [getPlayerLabel, playerLabels]);
+    const namesById = playerNamesById ?? {};
+    return (number: number, playerId?: ClientId | null) => {
+      if (playerId != null && namesById[playerId] !== undefined) {
+        return `#${number} ${namesById[playerId]}`;
+      }
+      return labels[number] ?? `#${number}`;
+    };
+  }, [getPlayerLabel, playerLabels, playerNamesById]);
 
   return (
     <Stack gap={2}>

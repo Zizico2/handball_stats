@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "44ce1785-b0c3-4bb7-a433-7eeec913d6db",
+  "id": "ea09ba37-e2d6-4c09-86a4-fd794e0241fd",
   "prevIds": [
     "5dc326fb-61cc-4e4a-b46d-0cf150d98035"
   ],
@@ -111,6 +111,16 @@
       "name": "game_id",
       "type": "integer",
       "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "game_players",
+      "name": "team_player_id",
+      "type": "integer",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -368,6 +378,16 @@
     },
     {
       "table": "player_events",
+      "name": "player_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "player_events",
       "name": "game_id",
       "type": "integer",
       "notNull": true,
@@ -468,7 +488,27 @@
     },
     {
       "table": "player_events",
+      "name": "substitution_player_in_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "player_events",
       "name": "suspension_served_by",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "player_events",
+      "name": "suspension_served_by_id",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,
@@ -547,6 +587,26 @@
       "entityType": "columns"
     },
     {
+      "table": "quick_sub_pairs",
+      "name": "player_a_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "quick_sub_pairs",
+      "name": "player_b_id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "team_players",
       "name": "id",
       "type": "integer",
@@ -601,6 +661,16 @@
       "name": "number",
       "type": "integer",
       "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "team_players",
+      "name": "archived_at",
+      "type": "text",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -759,6 +829,28 @@
       "entityType": "indexes"
     },
     {
+      "table": "game_players",
+      "name": "game_players_user_id_game_id_team_player_id_uq",
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false
+        },
+        {
+          "value": "game_id",
+          "isExpression": false
+        },
+        {
+          "value": "team_player_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "games",
       "name": "games_user_id_client_id_uq",
       "columns": [
@@ -849,6 +941,24 @@
       "entityType": "indexes"
     },
     {
+      "table": "player_events",
+      "name": "player_events_user_id_player_id_idx",
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false
+        },
+        {
+          "value": "player_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "quick_sub_pairs",
       "name": "quick_sub_pairs_user_id_client_id_uq",
       "columns": [
@@ -876,6 +986,24 @@
         },
         {
           "value": "client_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "team_players",
+      "name": "team_players_user_id_id_uq",
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false
+        },
+        {
+          "value": "id",
           "isExpression": false
         }
       ],
@@ -990,6 +1118,23 @@
         "game_id"
       ],
       "tableTo": "games",
+      "columnsTo": [
+        "user_id",
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "game_players",
+      "name": "fk_game_players_user_id_team_player_id_team_players_user_id_id_fk",
+      "columns": [
+        "user_id",
+        "team_player_id"
+      ],
+      "tableTo": "team_players",
       "columnsTo": [
         "user_id",
         "id"

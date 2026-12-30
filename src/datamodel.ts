@@ -80,6 +80,7 @@ export const basePlayerEventSchema = z.object({
   id: clientIdSchema,
   sequence: z.int().positive().nullable().default(null),
   player: playerSchema,
+  playerId: clientIdSchema.optional(),
   game_id: clientIdSchema,
   ellapsed_seconds: z.number(),
   half: matchHalfSchema,
@@ -161,6 +162,7 @@ const twoMinuteSuspensionDraft = z.strictObject({
   eventGroup: z.literal("sanction"),
   event: z.object({
     servedBy: playerSchema,
+    servedById: clientIdSchema.optional(),
   }),
 });
 export const twoMinuteSuspensionEventSchema = withBase(
@@ -200,6 +202,7 @@ const substitutionDraft = z.strictObject({
   eventGroup: z.literal("substitution"),
   event: z.object({
     playerIn: playerSchema,
+    playerInId: clientIdSchema.optional(),
   }),
 });
 export const substitutionEventSchema = withBase(substitutionDraft);
@@ -298,8 +301,18 @@ export const quickSubPairSchema = z.object({
   teamId: clientIdSchema,
   playerNumberA: z.number(),
   playerNumberB: z.number(),
+  playerAId: clientIdSchema.optional(),
+  playerBId: clientIdSchema.optional(),
 });
 export type QuickSubPair = z.infer<typeof quickSubPairSchema>;
+
+export const gamePlayerSchema = z.object({
+  id: clientIdSchema,
+  gameId: clientIdSchema,
+  name: z.string(),
+  number: playerSchema,
+});
+export type GamePlayer = z.infer<typeof gamePlayerSchema>;
 
 export const gameSchema = z.object({
   id: clientIdSchema,

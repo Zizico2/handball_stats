@@ -35,12 +35,14 @@ export const teamPlayers = sqliteTable(
     teamId: integer("team_id").notNull(),
     name: text().notNull(),
     number: integer().notNull(),
+    archivedAt: text("archived_at"),
   },
   (table) => [
     uniqueIndex("team_players_user_id_client_id_uq").on(
       table.userId,
       table.clientId,
     ),
+    uniqueIndex("team_players_user_id_id_uq").on(table.userId, table.id),
     foreignKey({
       columns: [table.userId, table.teamId],
       foreignColumns: [teams.userId, teams.id],
@@ -57,6 +59,8 @@ export const quickSubPairs = sqliteTable(
     teamId: integer("team_id").notNull(),
     playerNumberA: integer("player_number_a").notNull(),
     playerNumberB: integer("player_number_b").notNull(),
+    playerAId: integer("player_a_id"),
+    playerBId: integer("player_b_id"),
   },
   (table) => [
     uniqueIndex("quick_sub_pairs_user_id_client_id_uq").on(
@@ -104,15 +108,25 @@ export const gamePlayers = sqliteTable(
     id: integer().primaryKey({ autoIncrement: true }),
     userId: text("user_id").notNull(),
     gameId: integer("game_id").notNull(),
+    teamPlayerId: integer("team_player_id"),
     teamPlayerClientId: text("team_player_client_id"),
     name: text().notNull(),
     number: integer().notNull(),
   },
   (table) => [
     index("game_players_user_id_game_id_idx").on(table.userId, table.gameId),
+    uniqueIndex("game_players_user_id_game_id_team_player_id_uq").on(
+      table.userId,
+      table.gameId,
+      table.teamPlayerId,
+    ),
     foreignKey({
       columns: [table.userId, table.gameId],
       foreignColumns: [games.userId, games.id],
+    }),
+    foreignKey({
+      columns: [table.userId, table.teamPlayerId],
+      foreignColumns: [teamPlayers.userId, teamPlayers.id],
     }),
   ],
 );
@@ -181,6 +195,7 @@ export const playerEvents = sqliteTable(
     userId: text("user_id").notNull(),
     clientId: text("client_id").notNull(),
     player: integer().notNull(),
+    playerId: integer("player_id"),
     gameId: integer("game_id").notNull(),
     ellapsedSeconds: integer("ellapsed_seconds").notNull(),
     eventType: text("event_type").notNull(),
@@ -191,7 +206,9 @@ export const playerEvents = sqliteTable(
     shotAim: text("shot_aim"),
     shotPosition: text("shot_position"),
     substitutionPlayerIn: integer("substitution_player_in"),
+    substitutionPlayerInId: integer("substitution_player_in_id"),
     suspensionServedBy: integer("suspension_served_by"),
+    suspensionServedById: integer("suspension_served_by_id"),
     suspensionEndedSuspensionId: text("suspension_ended_suspension_id"),
   },
   (table) => [
@@ -202,6 +219,10 @@ export const playerEvents = sqliteTable(
     uniqueIndex("player_events_user_id_ended_suspension_uq").on(
       table.userId,
       table.suspensionEndedSuspensionId,
+    ),
+    index("player_events_user_id_player_id_idx").on(
+      table.userId,
+      table.playerId,
     ),
     foreignKey({
       columns: [table.userId, table.gameId],

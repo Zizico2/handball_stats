@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { ActiveGame, ClientId, Game } from "@/datamodel";
 import {
   type AppDb,
@@ -76,6 +76,7 @@ export async function insertGameAndActiveMarkerAtomic(
         .select({
           userId: schema.teamPlayers.userId,
           gameId: gameIdSubquery(userId, gameClientId).as("game_id"),
+          teamPlayerId: schema.teamPlayers.id,
           teamPlayerClientId: schema.teamPlayers.clientId,
           name: schema.teamPlayers.name,
           number: schema.teamPlayers.number,
@@ -85,6 +86,7 @@ export async function insertGameAndActiveMarkerAtomic(
           and(
             eq(schema.teamPlayers.userId, userId),
             eq(schema.teamPlayers.teamId, gameRow.homeTeamId),
+            isNull(schema.teamPlayers.archivedAt),
           ),
         )
         .orderBy(asc(schema.teamPlayers.number), asc(schema.teamPlayers.id)),
@@ -136,6 +138,7 @@ export async function startGame(
       and(
         eq(schema.teamPlayers.userId, userId),
         eq(schema.teamPlayers.teamId, team.id),
+        isNull(schema.teamPlayers.archivedAt),
       ),
     )
     .get();

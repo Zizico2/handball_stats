@@ -35,6 +35,7 @@ function dbShotRow(overrides: Partial<DbPlayerEvent> = {}): DbPlayerEvent {
     userId: USER_ID,
     clientId: testClientId(1),
     player: 7,
+    playerId: null,
     gameId: 10,
     ellapsedSeconds: 120,
     eventType: "shot",
@@ -45,7 +46,9 @@ function dbShotRow(overrides: Partial<DbPlayerEvent> = {}): DbPlayerEvent {
     shotAim: "TopLeft",
     shotPosition: "9m+",
     substitutionPlayerIn: null,
+    substitutionPlayerInId: null,
     suspensionServedBy: null,
+    suspensionServedById: null,
     suspensionEndedSuspensionId: null,
     ...overrides,
   };
@@ -167,4 +170,49 @@ test("legacy blocked goals remain readable without changing the score", () => {
       testClientId(10),
     ),
   ).toMatchObject({ event: { goal: true, direction: "OnTarget" } });
+});
+
+test("preserves resolved stable player IDs through database round trip", () => {
+  const actorId = testClientId(21);
+  const subInId = testClientId(22);
+  const event: PlayerEvent = {
+    id: testClientId(4),
+    sequence: null,
+    player: 7,
+    playerId: actorId,
+    game_id: testClientId(10),
+    ellapsed_seconds: 95,
+    half: "firstHalf",
+    eventType: "substitution",
+    eventGroup: "substitution",
+    event: { playerIn: 12, playerInId: subInId },
+  };
+
+  const row = playerEventToDbRow(event, USER_ID, 10, {
+    playerId: 101,
+    substitutionPlayerInId: 102,
+  });
+  expect(row.playerId).toBe(101);
+  expect(row.substitutionPlayerInId).toBe(102);
+
+  const parsed = dbRowToPlayerEvent(
+    {
+      ...dbShotRow(),
+      ...row,
+      id: 4,
+      shotGoal: null,
+      shotDirection: null,
+      shotAim: null,
+      shotPosition: null,
+    } as DbPlayerEvent,
+    testClientId(10),
+    { playerId: actorId, playerInId: subInId },
+  );
+
+  expect(parsed).toMatchObject({
+    player: 7,
+    playerId: actorId,
+    eventType: "substitution",
+    event: { playerIn: 12, playerInId: subInId },
+  });
 });
