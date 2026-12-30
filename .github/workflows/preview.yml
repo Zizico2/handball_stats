@@ -1,0 +1,102 @@
+name: Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+# Closing a PR cancels its running deployment, then deletes its database.
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  TURSO_ORGANIZATION: ${{ vars.TURSO_ORGANIZATION }}
+
+jobs:
+  deploy:
+    name: Preview
+    # Skipped until the owner has created and bootstrapped the Vercel project.
+    if: >-
+      vars.VERCEL_PROJECT_ID != '' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_CLI_VERSION: 69.11.0
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          bunx "vercel@$VERCEL_CLI_VERSION" pull --yes --environment=preview
+          bunx "vercel@$VERCEL_CLI_VERSION" build --standalone --environment=preview
+      - name: Create or reuse the PR database
+        env:
+          TURSO_GROUP: ${{ vars.TURSO_GROUP }}
+          TURSO_PLATFORM_TOKEN: ${{ secrets.TURSO_PLATFORM_TOKEN }}
+        run: bun scripts/turso-preview.ts ensure
+      - run: bun run db:migrate
+      - name: Deploy
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: bun scripts/vercel-deploy.ts preview
+      - run: bunx playwright install --with-deps chromium
+      - name: Smoke test
+        env:
+          DEPLOYED_TEST_URL: ${{ steps.deploy.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          EXPECT_PAID_VOICE: ${{ vars.EXPECT_PAID_VOICE || 'false' }}
+          CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PREVIEW_PUBLISHABLE_KEY }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          E2E_CLERK_EMAIL: ${{ secrets.E2E_CLERK_EMAIL }}
+        run: bun run test:e2e:deployed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: preview-smoke
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  cleanup:
+    name: Delete preview database
+    if: >-
+      vars.VERCEL_PROJECT_ID != '' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: preview
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - env:
+          TURSO_PLATFORM_TOKEN: ${{ secrets.TURSO_PLATFORM_TOKEN }}
+        run: bun scripts/turso-preview.ts delete
