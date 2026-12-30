@@ -1,6 +1,8 @@
 "use client";
+
 import { LayoutContent } from "@astryxdesign/core/Layout";
 import * as stylex from "@stylexjs/stylex";
+import { useMatch, useMatchSync } from "@/components/MatchProvider";
 
 const styles = stylex.create({
   columns: {
@@ -14,7 +16,7 @@ const styles = stylex.create({
 
 import { Layout } from "@astryxdesign/core/Layout";
 import { Stack } from "@astryxdesign/core/Stack";
-import { useAtomValue } from "jotai";
+
 import { EventGroupButtons } from "@/components/active-game/EventGroupButtons";
 import { MatchClock } from "@/components/active-game/MatchClock";
 import {
@@ -38,12 +40,11 @@ import type {
   PlayerEventDraft,
   TeamPlayer,
 } from "@/datamodel";
-import {
-  type ActiveGameControlsState,
-  inGameControlsAtom,
-  type PrimaryClockAction,
-} from "@/inGameControlsAtoms";
-import { matchSyncAtom } from "@/matchSyncAtom";
+import type {
+  ActiveGameControlsState,
+  PrimaryClockAction,
+} from "@/lib/matchControls";
+
 import { useVoiceInput } from "./hooks/useVoiceInput";
 
 interface ActiveGameViewProps {
@@ -118,8 +119,8 @@ export function ActiveGameView({
     onCommit: onCommitVoiceEvent,
     onEndSuspension,
   });
-  const inGameControls = useAtomValue(inGameControlsAtom);
-  const matchSync = useAtomValue(matchSyncAtom);
+  const inGameControls = useMatch().controls;
+  const matchSync = useMatchSync();
   const hasUnresolvedMutation =
     matchSync.status === "saving" || matchSync.status === "failed";
 

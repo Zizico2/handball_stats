@@ -1,10 +1,9 @@
 "use client";
-
-import { useAtomValue } from "jotai";
-import { isMatchSyncChipVisible, matchSyncAtom } from "@/matchSyncAtom";
+import { useMatchSync } from "@/components/MatchProvider";
+import { isMatchSyncChipVisible } from "@/matchSync";
 
 export function MatchSyncStatus() {
-  const sync = useAtomValue(matchSyncAtom);
+  const sync = useMatchSync();
 
   if (!isMatchSyncChipVisible(sync)) {
     return null;

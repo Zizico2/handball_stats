@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { MatchProvider } from "@/components/MatchProvider";
 import type { ActiveGame, Game, PauseToggle } from "@/datamodel";
 import { testClientId } from "@/testing/clientId";
 
@@ -73,7 +74,11 @@ function ClockHarness({ game }: { game: Game }) {
 
 function renderClock(game: Game, toggles: PauseToggle[] = []) {
   pauseToggles = toggles;
-  renderToString(createElement(ClockHarness, { game }));
+  renderToString(
+    <MatchProvider>
+      <ClockHarness game={game} />
+    </MatchProvider>,
+  );
   return useNowCalls.at(-1);
 }
 

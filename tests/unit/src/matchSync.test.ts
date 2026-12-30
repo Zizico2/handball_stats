@@ -1,21 +1,20 @@
-import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { createActor } from "xstate";
 import {
-  beginMatchSaving,
-  clearMatchSync,
   isMatchSyncChipVisible,
-  markMatchFailed,
-  markMatchSaved,
-  matchSyncAtom,
   SAVED_FLASH_MS,
   SAVING_DELAY_MS,
-} from "@/matchSyncAtom";
+  syncActions,
+  syncMachine,
+} from "@/matchSync";
 
+const actor = createActor(syncMachine).start();
+const { beginMatchSaving, clearMatchSync, markMatchFailed, markMatchSaved } =
+  syncActions(actor);
 function syncState() {
-  return getDefaultStore().get(matchSyncAtom);
+  return actor.getSnapshot().context;
 }
-
-describe("matchSyncAtom delay-gated chip", () => {
+describe("syncMachine delay-gated chip", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     clearMatchSync();

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { resolveHomeHubState } from "@/components/home/resolveHomeHubState";
-import { resolvePrimaryClockAction } from "@/inGameControlsAtoms";
+import { resolvePrimaryClockAction } from "@/lib/matchControls";
 import {
   formatClockRunningState,
   formatMatchPhase,

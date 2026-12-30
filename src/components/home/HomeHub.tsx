@@ -15,13 +15,13 @@ import {
 import { resolveHomeHubState } from "@/components/home/resolveHomeHubState";
 import { Action as Button, Page } from "@/components/ui/Court";
 import type { ClientId } from "@/datamodel";
-import type { MatchStatus } from "@/inGameControlsAtoms";
 import {
   formatClockRunningState,
   formatMatchPhase,
 } from "@/lib/display/formatMatchPhase";
 import { formatClockDigits } from "@/lib/display/formatMatchTime";
 import { buildMatchClockSnapshot } from "@/lib/matchClockLogic";
+import type { MatchStatus } from "@/lib/matchControls";
 import { useNow } from "@/useNow";
 
 function matchStatusFromGame(game: {

@@ -1,4 +1,3 @@
-import { atom } from "jotai";
 import type { ClientId } from "@/datamodel";
 
 export type MatchStatus = "firstHalf" | "halftime" | "secondHalf";
@@ -110,7 +109,3 @@ export const initialActiveGameControlsState: ActiveGameControlsState = {
   onStartHalftime: noop,
   onTogglePause: noop,
 };
-
-export const inGameControlsAtom = atom<ActiveGameControlsState>(
-  initialActiveGameControlsState,
-);

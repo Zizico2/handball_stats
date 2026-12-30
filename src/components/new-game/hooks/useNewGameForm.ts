@@ -1,13 +1,10 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { useMatch } from "@/components/MatchProvider";
 import type { ClientId } from "@/datamodel";
 import { createClientId } from "@/lib/clientId";
-import {
-  beginMatchSaving,
-  markMatchFailed,
-  markMatchSaved,
-} from "@/matchSyncAtom";
+
 import { startGameMutation } from "@/sdk/client";
 import { useAppCollections } from "@/useAppCollections";
 
@@ -22,6 +19,8 @@ export function useNewGameForm({
   rosterReady,
   selectedTeamId,
 }: UseNewGameFormParams) {
+  const { beginMatchSaving, markMatchSaved, markMatchFailed } =
+    useMatch().actions;
   const { activeGameCollection, gamesCollection } = useAppCollections();
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -94,6 +93,9 @@ export function useNewGameForm({
     onStarted,
     rosterReady,
     selectedTeamId,
+    markMatchSaved,
+    markMatchFailed,
+    beginMatchSaving,
   ]);
 
   return {
