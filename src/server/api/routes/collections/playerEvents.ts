@@ -13,6 +13,10 @@ import {
 } from "@/db";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
+import {
+  formatDisqualifiedPlayerMessage,
+  getDisqualifiedParticipantId,
+} from "@/lib/disqualifiedPlayers";
 import { activeHalf, elapsedSeconds } from "@/lib/matchClock";
 import type { ApiEnv } from "@/server/api/types";
 import { getDb } from "@/server/db";
@@ -64,18 +68,24 @@ async function loadTeamPlayerClientIds(
   return new Map(rows.map((row) => [row.id, parseClientId(row.clientId)]));
 }
 
+interface GameRosterEntry {
+  internalId: number;
+  number: number;
+}
+
 async function loadGameRosterInternalIds(
   db: AppDb,
   userId: string,
   gameIds: number[],
-): Promise<Map<number, Map<ClientId, number>>> {
-  const lookups = new Map<number, Map<ClientId, number>>();
+): Promise<Map<number, Map<ClientId, GameRosterEntry>>> {
+  const lookups = new Map<number, Map<ClientId, GameRosterEntry>>();
   if (gameIds.length === 0) return lookups;
 
   const rows = await db
     .select({
       gameId: schema.gamePlayers.gameId,
       teamPlayerId: schema.gamePlayers.teamPlayerId,
+      number: schema.gamePlayers.number,
       clientId: schema.teamPlayers.clientId,
     })
     .from(schema.gamePlayers)
@@ -99,23 +109,26 @@ async function loadGameRosterInternalIds(
       byClientId = new Map();
       lookups.set(row.gameId, byClientId);
     }
-    byClientId.set(parseClientId(row.clientId), row.teamPlayerId);
+    byClientId.set(parseClientId(row.clientId), {
+      internalId: row.teamPlayerId,
+      number: row.number,
+    });
   }
 
   return lookups;
 }
 
-function requireGamePlayerInternalId(
-  roster: Map<ClientId, number> | undefined,
+function requireGamePlayerEntry(
+  roster: Map<ClientId, GameRosterEntry> | undefined,
   playerClientId: ClientId,
-): number {
-  const internalId = roster?.get(playerClientId);
-  if (internalId === undefined) {
+): GameRosterEntry {
+  const entry = roster?.get(playerClientId);
+  if (entry === undefined) {
     throw new HTTPException(400, {
       message: "Player event references a player not on the match roster",
     });
   }
-  return internalId;
+  return entry;
 }
 
 export const playerEventsRoutes = new Hono<ApiEnv>()
@@ -186,13 +199,44 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       });
     }
 
-    const rosterByGameId = await loadGameRosterInternalIds(
-      db,
-      userId,
-      [...gamesByClientId.values()].map((game) => game.id),
-    );
+    const gameIds = [
+      ...new Set([...gamesByClientId.values()].map((game) => game.id)),
+    ];
+    const rosterByGameId = await loadGameRosterInternalIds(db, userId, gameIds);
 
-    // Resolve and validate all player IDs upfront.
+    const disqualifiedByGameId = new Map<number, Set<ClientId>>();
+    if (gameIds.length > 0) {
+      const existingRedCards = await db
+        .select({
+          gameId: schema.playerEvents.gameId,
+          playerClientId: schema.teamPlayers.clientId,
+        })
+        .from(schema.playerEvents)
+        .innerJoin(
+          schema.teamPlayers,
+          and(
+            eq(schema.teamPlayers.userId, schema.playerEvents.userId),
+            eq(schema.teamPlayers.id, schema.playerEvents.playerId),
+          ),
+        )
+        .where(
+          and(
+            eq(schema.playerEvents.userId, userId),
+            inArray(schema.playerEvents.gameId, gameIds),
+            eq(schema.playerEvents.eventType, "redCard"),
+          ),
+        );
+      for (const row of existingRedCards) {
+        let disqualified = disqualifiedByGameId.get(row.gameId);
+        if (!disqualified) {
+          disqualified = new Set<ClientId>();
+          disqualifiedByGameId.set(row.gameId, disqualified);
+        }
+        disqualified.add(parseClientId(row.playerClientId));
+      }
+    }
+
+    // Resolve and validate all player IDs and disqualification state upfront.
     const resolvedPlayerIdsByEvent = new Map<
       ClientId,
       {
@@ -213,24 +257,43 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
         });
       }
       const roster = rosterByGameId.get(game.id);
-      const actorInternalId = requireGamePlayerInternalId(
-        roster,
-        item.playerId,
-      );
-      const subInInternalId =
+      const actor = requireGamePlayerEntry(roster, item.playerId);
+      const subIn =
         item.eventType === "substitution"
-          ? requireGamePlayerInternalId(roster, item.event.playerInId)
+          ? requireGamePlayerEntry(roster, item.event.playerInId)
           : null;
-      const servedByInternalId =
+      const servedBy =
         item.eventType === "twoMinuteSuspension"
-          ? requireGamePlayerInternalId(roster, item.event.servedById)
+          ? requireGamePlayerEntry(roster, item.event.servedById)
           : null;
+
+      let disqualified = disqualifiedByGameId.get(game.id);
+      if (!disqualified) {
+        disqualified = new Set<ClientId>();
+        disqualifiedByGameId.set(game.id, disqualified);
+      }
+      const disqualifiedPlayerId = getDisqualifiedParticipantId(
+        item,
+        disqualified,
+      );
+      if (disqualifiedPlayerId !== null) {
+        const number = roster?.get(disqualifiedPlayerId)?.number;
+        throw new HTTPException(409, {
+          message:
+            number !== undefined
+              ? formatDisqualifiedPlayerMessage(number)
+              : "Player is disqualified with a red card",
+        });
+      }
+      if (item.eventType === "redCard") {
+        disqualified.add(item.playerId);
+      }
 
       resolvedPlayerIdsByEvent.set(item.id, {
         internal: {
-          playerId: actorInternalId,
-          substitutionPlayerInId: subInInternalId,
-          suspensionServedById: servedByInternalId,
+          playerId: actor.internalId,
+          substitutionPlayerInId: subIn?.internalId ?? null,
+          suspensionServedById: servedBy?.internalId ?? null,
         },
         external: {
           playerId: item.playerId,

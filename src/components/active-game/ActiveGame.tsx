@@ -40,6 +40,10 @@ import {
 } from "@/lib/activeMatchSync";
 import { createClientId } from "@/lib/clientId";
 import { countGoals } from "@/lib/display/countGoals";
+import {
+  formatDisqualifiedPlayerMessage,
+  getDisqualifiedParticipantId,
+} from "@/lib/disqualifiedPlayers";
 import { hasUnresolvedMatchMutation } from "@/matchSync";
 import { useAppCollections } from "@/useAppCollections";
 import type { DeepPartial } from "@/utils";
@@ -143,6 +147,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     activePlayerIds,
     activeSuspensions,
     currentHalfForStarting,
+    disqualifiedPlayerIds,
     firstHalfStartingPlayerIds,
     matchStatus,
     secondHalfStartingPlayerIds,
@@ -438,6 +443,12 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
   const handleQuickSubAttempt = useCallback(
     (playerOutId: ClientId, playerInId: ClientId) => {
+      if (
+        disqualifiedPlayerIds.has(playerOutId) ||
+        disqualifiedPlayerIds.has(playerInId)
+      ) {
+        return;
+      }
       const suspensions = suspensionsForPlayer(activeSuspensions, playerInId);
       if (suspensions.length > 0) {
         setPendingExternalSuspensionAction({
@@ -466,6 +477,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       eventElapsedSeconds,
       activeHalf,
       activeSuspensions,
+      disqualifiedPlayerIds,
       getPlayerLabel,
       handleQuickSub,
     ],
@@ -489,6 +501,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
   const handleStarting7Attempt = useCallback(
     (playerIds: ClientId[]) => {
+      if (playerIds.some((playerId) => disqualifiedPlayerIds.has(playerId))) {
+        return;
+      }
       const suspensions = activeSuspensions.filter(
         (suspension) =>
           playerIds.includes(suspension.offenderId) ||
@@ -508,7 +523,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       }
       void handleSaveStarting7(playerIds);
     },
-    [activeHalf, activeSuspensions, handleSaveStarting7],
+    [activeHalf, activeSuspensions, disqualifiedPlayerIds, handleSaveStarting7],
   );
 
   const handleEndExternalSuspensionAndContinue = useCallback(
@@ -607,6 +622,20 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       stamp,
       selectedTeamPlayers,
     );
+    const disqualifiedPlayerId = getDisqualifiedParticipantId(
+      playerEvent,
+      disqualifiedPlayerIds,
+    );
+    if (disqualifiedPlayerId !== null) {
+      const number = selectedTeamPlayers.find(
+        (player) => player.id === disqualifiedPlayerId,
+      )?.number;
+      throw new Error(
+        number !== undefined
+          ? formatDisqualifiedPlayerMessage(number)
+          : "Player is disqualified with a red card",
+      );
+    }
     // Once accepted the machine owns the write and retries with the same ID.
     send({
       type: "COMMIT",
@@ -634,6 +663,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           isUndoingLastEvent
         }
         activeSuspensions={activeSuspensions}
+        disqualifiedPlayerIds={disqualifiedPlayerIds}
         getPlayerLabel={getPlayerLabel}
         hasActiveGame={activeGameData != null}
         matchClock={{ minutes, seconds }}
@@ -670,6 +700,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       <ActiveGameEventDialogs
         activePlayerIds={activePlayerIds}
         activeSuspensions={activeSuspensions}
+        disqualifiedPlayerIds={disqualifiedPlayerIds}
         getPlayerLabel={getPlayerLabel}
         isSuspensionEndBlocked={hasUnresolvedMutation}
         isSavingQuickSub={isSavingQuickSub}

@@ -5,6 +5,10 @@ import type {
   PlayerEventDraft,
   TeamPlayer,
 } from "@/datamodel";
+import {
+  formatDisqualifiedPlayerMessage,
+  getDisqualifiedDraftParticipant,
+} from "@/lib/disqualifiedPlayers";
 import { validateDraftAgainstMatch } from "@/voice/buildVoiceDraft";
 import { useVoiceCapture } from "@/voice/useVoiceCapture";
 import { useVoicePreferences } from "@/voice/useVoicePreferences";
@@ -18,6 +22,7 @@ interface Input {
   players: TeamPlayer[];
   activePlayerIds: ReadonlySet<ClientId>;
   activeSuspensions: ActiveSuspension[];
+  disqualifiedPlayerIds: ReadonlySet<ClientId>;
   stamp: EventStamp | null;
   disabled: boolean;
   onEndSuspension: (
@@ -31,6 +36,7 @@ export function useVoiceInput({
   players,
   activePlayerIds,
   activeSuspensions,
+  disqualifiedPlayerIds,
   stamp,
   disabled,
   onEndSuspension,
@@ -47,6 +53,12 @@ export function useVoiceInput({
     const number = numberById.get(id);
     return number === undefined ? [] : [number];
   });
+  const disqualifiedPlayerNumbers = new Set(
+    [...disqualifiedPlayerIds].flatMap((id) => {
+      const number = numberById.get(id);
+      return number === undefined ? [] : [number];
+    }),
+  );
   const voiceSuspensions = activeSuspensions.flatMap((suspension) => {
     const offender = numberById.get(suspension.offenderId);
     const servedBy = numberById.get(suspension.servedById);
@@ -58,6 +70,7 @@ export function useVoiceInput({
   const context = {
     players: players.map(({ name, number }) => ({ name, number })),
     activePlayerNumbers,
+    disqualifiedPlayerNumbers: [...disqualifiedPlayerNumbers],
     activeSuspensions: voiceSuspensions,
   };
   const voice = useVoiceCapture({
@@ -72,6 +85,13 @@ export function useVoiceInput({
   );
   const [error, setError] = useState<string>();
   const match = state.phase === "review" ? state.match : null;
+  const disqualifiedParticipant = match?.ok
+    ? getDisqualifiedDraftParticipant(match.draft, disqualifiedPlayerNumbers)
+    : null;
+  const disqualificationError =
+    disqualifiedParticipant === null
+      ? null
+      : formatDisqualifiedPlayerMessage(disqualifiedParticipant);
   const participantNumber = match?.ok ? warningParticipant(match.draft) : null;
   const participantId =
     participantNumber === null
@@ -86,6 +106,10 @@ export function useVoiceInput({
     setStep("review");
     setError(undefined);
     if (state.phase !== "review" || !match?.ok || disabled) return;
+    if (disqualificationError) {
+      setError(disqualificationError);
+      return;
+    }
     const invalid = validateDraftAgainstMatch(match.draft, context);
     if (invalid) {
       setError(invalid.reason);
@@ -130,7 +154,10 @@ export function useVoiceInput({
           notes: match?.ok ? match.notes : [],
           reason: match && !match.ok ? match.reason : null,
           warning:
-            step === "warning" && participantId !== null && suspensions.length
+            !disqualificationError &&
+            step === "warning" &&
+            participantId !== null &&
+            suspensions.length
               ? {
                   participantId,
                   suspensions,
@@ -141,7 +168,8 @@ export function useVoiceInput({
               : null,
           waiting: step === "ending" || step === "ended",
           disabled,
-          error,
+          saveBlocked: disqualificationError !== null,
+          error: error ?? disqualificationError ?? undefined,
           discard,
           save: () => save(),
           retry: () => {

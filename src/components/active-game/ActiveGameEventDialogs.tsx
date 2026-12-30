@@ -33,6 +33,7 @@ type EventMachineSend = ActorRefFrom<typeof eventMachine>["send"];
 interface ActiveGameEventDialogsProps {
   activePlayerIds: Set<ClientId>;
   activeSuspensions: ActiveSuspension[];
+  disqualifiedPlayerIds: ReadonlySet<ClientId>;
   getPlayerLabel: (playerId: ClientId) => string;
   isSuspensionEndBlocked: boolean;
   isSavingQuickSub: boolean;
@@ -62,6 +63,7 @@ interface PendingPlayerSelection {
 export function ActiveGameEventDialogs({
   activePlayerIds,
   activeSuspensions,
+  disqualifiedPlayerIds,
   getPlayerLabel,
   isSuspensionEndBlocked,
   isSavingQuickSub,
@@ -120,6 +122,9 @@ export function ActiveGameEventDialogs({
     }
     if (pickedPlayerId === null) {
       cancel();
+      return;
+    }
+    if (disqualifiedPlayerIds.has(pickedPlayerId)) {
       return;
     }
 
@@ -200,6 +205,7 @@ export function ActiveGameEventDialogs({
           activePlayerIds={activePlayerIds}
           activeSuspensions={activeSuspensions}
           currentStartingIds={startingPlayerIds}
+          disqualifiedPlayerIds={disqualifiedPlayerIds}
           isSaving={isSavingStarting7}
           open={starting7DialogOpen}
           players={selectedTeamPlayers}
@@ -211,6 +217,7 @@ export function ActiveGameEventDialogs({
         <QuickSubDialog
           activePlayerIds={activePlayerIds}
           activeSuspensions={activeSuspensions}
+          disqualifiedPlayerIds={disqualifiedPlayerIds}
           isSaving={isSavingQuickSub}
           open={quickSubDialogOpen}
           pairs={quickSubPairs}
@@ -232,6 +239,7 @@ export function ActiveGameEventDialogs({
           <PickPlayerDialog
             activePlayerIds={activePlayerIds}
             activeSuspensions={activeSuspensions}
+            disqualifiedPlayerIds={disqualifiedPlayerIds}
             open={
               state.matches("pickingPlayer") && pendingPlayerSelection === null
             }
@@ -250,6 +258,7 @@ export function ActiveGameEventDialogs({
           <PickPlayerDialog
             activePlayerIds={activePlayerIds}
             activeSuspensions={activeSuspensions}
+            disqualifiedPlayerIds={disqualifiedPlayerIds}
             open={
               state.matches("pickingSubstitutionPlayerIn") &&
               pendingPlayerSelection === null
@@ -267,6 +276,7 @@ export function ActiveGameEventDialogs({
             <PickSuspensionServerDialog
               activePlayerIds={activePlayerIds}
               activeSuspensions={activeSuspensions}
+              disqualifiedPlayerIds={disqualifiedPlayerIds}
               offenderId={suspensionOffenderId}
               open
               players={selectedTeamPlayers}

@@ -14,6 +14,7 @@ interface PickStarting7DialogProps {
   currentStartingIds: ClientId[];
   activePlayerIds: Set<ClientId>;
   activeSuspensions?: ActiveSuspension[];
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
   isSaving?: boolean;
   onSave: (playerIds: ClientId[]) => void;
   onClose: () => void;
@@ -25,28 +26,46 @@ export function PickStarting7Dialog({
   currentStartingIds,
   activePlayerIds,
   activeSuspensions = [],
+  disqualifiedPlayerIds = new Set(),
   isSaving = false,
   onSave,
   onClose,
 }: PickStarting7DialogProps) {
+  const eligiblePlayers = players.filter(
+    (player) => !disqualifiedPlayerIds.has(player.id),
+  );
+  const targetCount = Math.min(7, eligiblePlayers.length);
+
   const [selected, setSelected] = useState<ClientId[]>(() =>
     resolveInitialStartingSelection(
       currentStartingIds,
       activePlayerIds,
       new Set(players.map((player) => player.id)),
-    ),
+      disqualifiedPlayerIds,
+    ).slice(0, targetCount),
   );
 
+  const validSelected = selected
+    .filter((id) => !disqualifiedPlayerIds.has(id))
+    .slice(0, targetCount);
+
   const handleToggle = (playerId: ClientId) => {
-    setSelected((prev) =>
-      prev.includes(playerId)
-        ? prev.filter((id) => id !== playerId)
-        : [...prev, playerId],
-    );
+    if (disqualifiedPlayerIds.has(playerId)) {
+      return;
+    }
+    setSelected((prev) => {
+      const cleaned = prev.filter((id) => !disqualifiedPlayerIds.has(id));
+      if (cleaned.includes(playerId)) {
+        return cleaned.filter((id) => id !== playerId);
+      }
+      if (cleaned.length >= targetCount) {
+        return cleaned;
+      }
+      return [...cleaned, playerId];
+    });
   };
 
-  const targetCount = Math.min(7, players.length);
-  const isValid = selected.length === targetCount;
+  const isValid = targetCount > 0 && validSelected.length === targetCount;
 
   return (
     <Picker
@@ -58,39 +77,51 @@ export function PickStarting7Dialog({
           variant="primary"
           isDisabled={!isValid || isSaving}
           isLoading={isSaving}
-          onClick={() => onSave(selected)}
+          onClick={() => onSave(validSelected)}
         >
           Save Lineup
         </Button>
       }
     >
       <strong>
-        {selected.length} of {targetCount}
+        {validSelected.length} of {targetCount}
       </strong>
       <Grid columns={3} gap={1}>
-        {players.map((p) => (
-          <Button
-            tile
-            key={p.id}
-            aria-label={formatPlayerLabelById(p.id, [p])}
-            aria-pressed={selected.includes(p.id)}
-            variant={selected.includes(p.id) ? "primary" : "secondary"}
-            isDisabled={isSaving}
-            onClick={() => handleToggle(p.id)}
-          >
-            <PlayerLabel
-              number={p.number}
-              name={
-                p.name +
-                (activeSuspensions.some(
-                  (s) => s.servedById === p.id || s.offenderId === p.id,
-                )
-                  ? " · 2 min"
-                  : "")
-              }
-            />
-          </Button>
-        ))}
+        {players.map((p) => {
+          const disqualified = disqualifiedPlayerIds.has(p.id);
+          const suspended = activeSuspensions.some(
+            (s) => s.servedById === p.id || s.offenderId === p.id,
+          );
+          const isSelected = validSelected.includes(p.id);
+          const statusSuffix = [
+            suspended ? "2 min" : null,
+            disqualified ? "Red card" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          const ariaLabel = [
+            formatPlayerLabelById(p.id, [p]),
+            disqualified ? "Red card" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <Button
+              tile
+              key={p.id}
+              aria-label={ariaLabel}
+              aria-pressed={isSelected}
+              variant={isSelected ? "primary" : "secondary"}
+              isDisabled={isSaving || disqualified}
+              onClick={() => handleToggle(p.id)}
+            >
+              <PlayerLabel
+                number={p.number}
+                name={statusSuffix ? `${p.name} · ${statusSuffix}` : p.name}
+              />
+            </Button>
+          );
+        })}
       </Grid>
     </Picker>
   );

@@ -14,6 +14,7 @@ interface QuickSubDialogProps {
   players: TeamPlayer[];
   activePlayerIds: Set<ClientId>;
   activeSuspensions?: ActiveSuspension[];
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
   isSaving?: boolean;
   onQuickSub: (playerOutId: ClientId, playerInId: ClientId) => void;
   onPickManually: () => void;
@@ -26,6 +27,7 @@ export function QuickSubDialog({
   players,
   activePlayerIds,
   activeSuspensions = [],
+  disqualifiedPlayerIds = new Set(),
   isSaving = false,
   onQuickSub,
   onPickManually,
@@ -41,14 +43,16 @@ export function QuickSubDialog({
     ).length;
   const renderPlayerLabel = (playerId: ClientId) => {
     const suspensionCount = getSuspensionCount(playerId);
+    const disqualified = disqualifiedPlayerIds.has(playerId);
     return (
       <span>
         {suspensionCount > 0 ? (
           <strong>
-            {suspensionCount > 1 ? `2 min ×${suspensionCount}` : "2 min"}
+            {suspensionCount > 1 ? `2 min ×${suspensionCount}` : "2 min"}{" "}
           </strong>
         ) : null}
         {getPlayerLabel(playerId)}
+        {disqualified ? " · Red card" : ""}
       </span>
     );
   };
@@ -61,6 +65,8 @@ export function QuickSubDialog({
           <p>Quick Substitutions</p>
           <Stack gap={2}>
             {rosteredPairs.map((pair) => {
+              const aDisqualified = disqualifiedPlayerIds.has(pair.playerAId);
+              const bDisqualified = disqualifiedPlayerIds.has(pair.playerBId);
               const aOnCourt = activePlayerIds.has(pair.playerAId);
               const bOnCourt = activePlayerIds.has(pair.playerBId);
 
@@ -68,7 +74,9 @@ export function QuickSubDialog({
               let playerInId: ClientId | null = null;
               let disabledReason: string | null = null;
 
-              if (aOnCourt && bOnCourt) {
+              if (aDisqualified || bDisqualified) {
+                disabledReason = "Disqualified (Red card)";
+              } else if (aOnCourt && bOnCourt) {
                 disabledReason = "Both on court";
               } else if (!aOnCourt && !bOnCourt) {
                 disabledReason = "Both on bench";

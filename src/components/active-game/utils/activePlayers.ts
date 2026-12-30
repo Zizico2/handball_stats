@@ -3,19 +3,27 @@ import { comparePlayerEventOrder } from "./playerEventOrder";
 
 export function getActivePlayers(events: PlayerEvent[]): Set<ClientId> {
   const active = new Set<ClientId>();
+  const disqualified = new Set<ClientId>();
   const sorted = [...events].sort(comparePlayerEventOrder);
   let clearedForSecondHalf = false;
 
   for (const event of sorted) {
-    if (event.eventType === "startingPlayer") {
+    if (event.eventType === "redCard") {
+      disqualified.add(event.playerId);
+      active.delete(event.playerId);
+    } else if (event.eventType === "startingPlayer") {
       if (event.half === "secondHalf" && !clearedForSecondHalf) {
         active.clear();
         clearedForSecondHalf = true;
       }
-      active.add(event.playerId);
+      if (!disqualified.has(event.playerId)) {
+        active.add(event.playerId);
+      }
     } else if (event.eventType === "substitution") {
       active.delete(event.playerId);
-      active.add(event.event.playerInId);
+      if (!disqualified.has(event.event.playerInId)) {
+        active.add(event.event.playerInId);
+      }
     }
   }
 

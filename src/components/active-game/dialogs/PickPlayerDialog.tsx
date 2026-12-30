@@ -9,6 +9,7 @@ interface PickPlayerDialogProps {
   players: TeamPlayer[];
   activePlayerIds: Set<ClientId>;
   activeSuspensions?: ActiveSuspension[];
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
   prioritizeActive?: boolean;
   selectionMode?: "all" | "onCourtOnly" | "benchOnly";
   open: boolean;
@@ -20,6 +21,7 @@ export function PickPlayerDialog({
   players,
   activePlayerIds,
   activeSuspensions = [],
+  disqualifiedPlayerIds = new Set(),
   prioritizeActive = true,
   selectionMode = "all",
   open,
@@ -29,6 +31,11 @@ export function PickPlayerDialog({
   const hasStartingLineup = activePlayerIds.size > 0;
 
   const sortedPlayers = [...players].sort((a, b) => {
+    const aDisqualified = disqualifiedPlayerIds.has(a.id);
+    const bDisqualified = disqualifiedPlayerIds.has(b.id);
+    if (aDisqualified !== bDisqualified) {
+      return aDisqualified ? 1 : -1;
+    }
     if (hasStartingLineup) {
       const aActive = activePlayerIds.has(a.id);
       const bActive = activePlayerIds.has(b.id);
@@ -44,27 +51,45 @@ export function PickPlayerDialog({
     <Grid columns={3} gap={1}>
       {group.map((player) => {
         const active = activePlayerIds.has(player.id);
+        const disqualified = disqualifiedPlayerIds.has(player.id);
         const suspended = activeSuspensions.some(
           (s) => s.offenderId === player.id || s.servedById === player.id,
         );
+        const statusSuffix = [
+          suspended ? "2 min" : null,
+          disqualified ? "Red card" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const ariaLabel = [
+          suspended ? "2 min" : null,
+          formatPlayerLabelById(player.id, [player]),
+          disqualified ? "Red card" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return (
           <Button
             key={player.id}
             tile
-            aria-label={
-              (suspended ? "2 min · " : "") +
-              formatPlayerLabelById(player.id, [player])
-            }
+            aria-label={ariaLabel}
             isDisabled={
-              selectionMode === "benchOnly"
+              disqualified ||
+              (selectionMode === "benchOnly"
                 ? active
-                : selectionMode === "onCourtOnly" && !active
+                : selectionMode === "onCourtOnly" && !active)
             }
-            onClick={() => onPickPlayer(player.id)}
+            onClick={() => {
+              if (!disqualified) {
+                onPickPlayer(player.id);
+              }
+            }}
           >
             <PlayerLabel
               number={player.number}
-              name={player.name + (suspended ? " · 2 min" : "")}
+              name={
+                statusSuffix ? `${player.name} · ${statusSuffix}` : player.name
+              }
             />
           </Button>
         );
@@ -73,13 +98,23 @@ export function PickPlayerDialog({
   );
   const onCourt = {
     label: "On court",
-    players: sortedPlayers.filter((p) => activePlayerIds.has(p.id)),
+    players: sortedPlayers.filter(
+      (p) => activePlayerIds.has(p.id) && !disqualifiedPlayerIds.has(p.id),
+    ),
   };
   const bench = {
     label: "Bench",
-    players: sortedPlayers.filter((p) => !activePlayerIds.has(p.id)),
+    players: sortedPlayers.filter(
+      (p) => !activePlayerIds.has(p.id) && !disqualifiedPlayerIds.has(p.id),
+    ),
   };
-  const groups = prioritizeActive ? [onCourt, bench] : [bench, onCourt];
+  const disqualified = {
+    label: "Disqualified",
+    players: sortedPlayers.filter((p) => disqualifiedPlayerIds.has(p.id)),
+  };
+  const groups = prioritizeActive
+    ? [onCourt, bench, disqualified]
+    : [bench, onCourt, disqualified];
 
   return (
     <Stack gap={2}>
