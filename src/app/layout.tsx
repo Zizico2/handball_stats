@@ -1,14 +1,7 @@
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
-import { Roboto } from "next/font/google";
 import AuthGatedShell from "@/components/AuthGatedShell";
 
-const roboto = Roboto({
-  weight: ["300", "400", "500", "700"],
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-roboto",
-});
 
 export default function RootLayout({
   children,
@@ -20,7 +13,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${roboto.variable} dark`}
+      className="dark"
       suppressHydrationWarning
     >
       <body className="bg-background font-sans text-foreground">

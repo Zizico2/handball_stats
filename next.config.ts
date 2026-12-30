@@ -4,8 +4,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   reactCompiler: true,
-  cacheComponents: false,
-  partialPrefetching: false,
+  cacheComponents: true,
+  partialPrefetching: true,
   typedRoutes: true,
   turbopack: { root: process.cwd() },
   experimental: {
