@@ -175,6 +175,10 @@ for (const width of [1366, 390, 360])
       await click("Close");
     }
     await click("Start halftime");
+    await page
+      .getByRole("alertdialog", { name: "Start halftime?" })
+      .getByRole("button", { name: "Start halftime", exact: true })
+      .click();
     await shot("halftime");
     await click("Set Starting Lineup");
     await shot("second-lineup");

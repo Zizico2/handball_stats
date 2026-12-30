@@ -1,14 +1,21 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
+  confirmStartHalftime,
   ensureBenchPlayer,
   startGameWithLineupAndFirstHalf,
 } from "./helpers/activeGame";
 
 const hasAuth = Boolean(process.env.CLERK_SECRET_KEY);
 async function substituteAlexForCasey(page: Page) {
-  await page.getByRole("button", { name: "Substitution" }).click();
-  await page.getByRole("button", { name: /Pick players manually/ }).click();
+  const pickManually = page.getByRole("button", {
+    name: /Pick players manually/,
+  });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Substitution" }).click();
+    await expect(pickManually).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  await pickManually.click();
 
   await expect(
     page.getByRole("heading", { name: "Pick Player Leaving" }),
@@ -55,7 +62,7 @@ test.describe("second-half starting lineup preselect", () => {
     test.setTimeout(90_000);
 
     await startGameWithLineupAndFirstHalf(page);
-    await page.getByRole("button", { name: "Start Halftime" }).click();
+    await confirmStartHalftime(page);
     await openStartingLineupDialog(page);
 
     const alex = lineupCheckbox(page, "#7 Alex");
@@ -95,7 +102,7 @@ test.describe("second-half starting lineup preselect", () => {
 
     await substituteAlexForCasey(page);
 
-    await page.getByRole("button", { name: "Start Halftime" }).click();
+    await confirmStartHalftime(page);
     await expect(
       page.getByRole("button", { name: "Set Starting Lineup" }),
     ).toBeVisible({ timeout: 15_000 });

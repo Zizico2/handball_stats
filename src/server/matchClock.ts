@@ -89,6 +89,14 @@ function transitionFor(
           clockRunningSinceMs: null,
         },
       };
+    case "returnToFirstHalf":
+      return {
+        from: ["halftime"],
+        set: {
+          clockPhase: "firstHalf",
+          clockRunningSinceMs: null,
+        },
+      };
     case "startSecondHalf":
       return {
         from: ["firstHalf", "halftime"],
@@ -125,26 +133,50 @@ export async function applyMatchClockCommand(
   nowMs: number,
 ): Promise<{ applied: boolean; activeGame: ActiveGame | null }> {
   const { from, when, set } = transitionFor(command, nowMs);
-  const [updated, current] = await db.batch([
-    db
-      .update(games)
-      .set({ ...set, clockVersion: sql`${games.clockVersion} + 1` })
-      .where(
-        and(
-          eq(games.userId, userId),
-          eq(games.clientId, gameId),
-          inArray(
-            games.id,
-            db
-              .select({ id: schema.activeGame.gameId })
-              .from(schema.activeGame)
-              .where(eq(schema.activeGame.userId, userId)),
+  const whereTargetGame = () =>
+    and(
+      eq(games.userId, userId),
+      eq(games.clientId, gameId),
+      inArray(
+        games.id,
+        db
+          .select({ id: schema.activeGame.gameId })
+          .from(schema.activeGame)
+          .where(eq(schema.activeGame.userId, userId)),
+      ),
+      inArray(games.clockPhase, from),
+      when,
+    );
+
+  const updateGame = db
+    .update(games)
+    .set({ ...set, clockVersion: sql`${games.clockVersion} + 1` })
+    .where(whereTargetGame())
+    .returning({ id: games.id });
+
+  if (command.type === "returnToFirstHalf") {
+    const [, updated, current] = await db.batch([
+      db
+        .delete(schema.playerEvents)
+        .where(
+          and(
+            eq(schema.playerEvents.userId, userId),
+            eq(schema.playerEvents.half, "secondHalf"),
+            eq(schema.playerEvents.eventType, "startingPlayer"),
+            inArray(
+              schema.playerEvents.gameId,
+              db.select({ id: games.id }).from(games).where(whereTargetGame()),
+            ),
           ),
-          inArray(games.clockPhase, from),
-          when,
         ),
-      )
-      .returning({ id: games.id }),
+      updateGame,
+      selectActiveGame(db, userId),
+    ]);
+    return { applied: updated.length > 0, activeGame: toActiveGame(current) };
+  }
+
+  const [updated, current] = await db.batch([
+    updateGame,
     selectActiveGame(db, userId),
   ]);
   return { applied: updated.length > 0, activeGame: toActiveGame(current) };

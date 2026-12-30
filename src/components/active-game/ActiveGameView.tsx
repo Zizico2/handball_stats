@@ -82,7 +82,7 @@ function runPrimaryClockAction(
       controls.onStartFirstHalf();
       break;
     case "start-halftime":
-      controls.onStartHalftime();
+      void controls.onStartHalftime();
       break;
     case "start-second-half":
       controls.onStartSecondHalf();
@@ -156,6 +156,11 @@ export function ActiveGameView({
         halftimeDisabled={
           inGameControls.isClockMutationPending || hasUnresolvedMutation
         }
+        halftimePending={inGameControls.isClockMutationPending}
+        showReturnToFirstHalfAction={inGameControls.matchStatus === "halftime"}
+        returnToFirstHalfDisabled={
+          inGameControls.isClockMutationPending || hasUnresolvedMutation
+        }
         onPrimaryAction={() => {
           runPrimaryClockAction(
             inGameControls.primaryClockAction,
@@ -163,6 +168,7 @@ export function ActiveGameView({
           );
         }}
         onStartHalftime={inGameControls.onStartHalftime}
+        onReturnToFirstHalf={inGameControls.onReturnToFirstHalf}
       />
       <MatchSyncFailureCallout />
     </Stack>

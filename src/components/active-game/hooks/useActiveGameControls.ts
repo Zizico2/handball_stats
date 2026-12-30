@@ -45,21 +45,27 @@ export function useActiveGameControls({
     activeGameData?.gameId ?? null,
   );
 
-  const startFirstHalf = useCallback(
-    () => sendCommand({ type: "startFirstHalf" }),
-    [sendCommand],
-  );
+  const startFirstHalf = useCallback(() => {
+    void sendCommand({ type: "startFirstHalf" });
+  }, [sendCommand]);
   const startHalftime = useCallback(
     () => sendCommand({ type: "startHalftime" }),
     [sendCommand],
   );
-  const startSecondHalf = useCallback(
-    () => sendCommand({ type: "startSecondHalf" }),
+  const returnToFirstHalf = useCallback(
+    () => sendCommand({ type: "returnToFirstHalf" }),
     [sendCommand],
   );
+  const startSecondHalf = useCallback(() => {
+    void sendCommand({ type: "startSecondHalf" });
+  }, [sendCommand]);
   const togglePause = useCallback(() => {
-    if (activeHalf)
-      sendCommand({ type: isRunning ? "pause" : "resume", half: activeHalf });
+    if (activeHalf) {
+      void sendCommand({
+        type: isRunning ? "pause" : "resume",
+        half: activeHalf,
+      });
+    }
   }, [activeHalf, isRunning, sendCommand]);
 
   // Another device may have set a lineup or recorded events before the change.
@@ -145,6 +151,7 @@ export function useActiveGameControls({
       onStartFirstHalf: startFirstHalf,
       onStartSecondHalf: startSecondHalf,
       onStartHalftime: startHalftime,
+      onReturnToFirstHalf: returnToFirstHalf,
       onTogglePause: togglePause,
     });
 
@@ -161,6 +168,7 @@ export function useActiveGameControls({
     matchStatus,
     minutes,
     firstHalfStartingPlayerIds.length,
+    returnToFirstHalf,
     secondHalfStartingPlayerIds.length,
     seconds,
     setActiveGameControls,
