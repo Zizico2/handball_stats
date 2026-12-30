@@ -30,7 +30,9 @@ export function createServerDbClient(userId: string): DbClient {
 
   return new DbClient({
     collectionQueries,
-    queryClient: new QueryClient(),
+    queryClient: new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    }),
   });
 }
 
@@ -42,8 +44,13 @@ export async function preloadDbState(
 
   try {
     await Promise.all(queries.map((query) => client.preloadLiveQuery(query)));
-    return client.dehydrate();
+    return client.dehydrate({ shouldDehydrateCollection: () => false });
   } finally {
-    await client.cleanup();
+    const queryClient = client.requireDependency<QueryClient>("queryClient");
+    try {
+      await client.cleanup();
+    } finally {
+      queryClient.clear();
+    }
   }
 }

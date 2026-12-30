@@ -83,7 +83,7 @@ export function useActiveGameControls({
     try {
       const transaction = activeGameCollection.delete(activeGameData.id);
       try {
-        await transaction.isPersisted.promise;
+        await transaction.when("settled");
       } catch (error) {
         await activeGameCollection.utils.refetch();
         if (activeGameCollection.get(activeGameData.id) !== undefined) {

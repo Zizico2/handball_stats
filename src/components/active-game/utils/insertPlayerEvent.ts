@@ -10,7 +10,7 @@ type PlayerEventCollections = Pick<AppCollections, "playerEventsCollection">;
 
 export type PersistableWrite = {
   event: PlayerEvent;
-  isPersisted: { promise: Promise<unknown> };
+  when: (state: "settled") => Promise<unknown>;
 };
 
 export function insertPlayerEvent(
@@ -22,7 +22,7 @@ export function insertPlayerEvent(
     const transaction = collections.playerEventsCollection.insert(parsedEvent);
     return {
       event: parsedEvent,
-      isPersisted: transaction.isPersisted,
+      when: (state) => transaction.when(state),
     };
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -39,7 +39,7 @@ export async function awaitPlayerEventPersistence(
   tx: PersistableWrite,
 ): Promise<void> {
   try {
-    await tx.isPersisted.promise;
+    await tx.when("settled");
   } catch (error) {
     try {
       await collections.playerEventsCollection.utils.refetch();
@@ -59,11 +59,11 @@ export async function awaitPlayerEventPersistence(
 
 export async function awaitPlayerEventDeletionPersistence(
   collections: PlayerEventCollections,
-  tx: { isPersisted: { promise: Promise<unknown> } },
+  tx: { when: (state: "settled") => Promise<unknown> },
   eventId: ClientId,
 ): Promise<void> {
   try {
-    await tx.isPersisted.promise;
+    await tx.when("settled");
   } catch (error) {
     try {
       await collections.playerEventsCollection.utils.refetch();

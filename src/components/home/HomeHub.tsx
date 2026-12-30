@@ -202,7 +202,7 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
             Recent:{" "}
             <AppNextLink
               className="link"
-              href={`/past-games/${hub.recentGame.id}`}
+              href={`/past-games/${hub.recentGame.id}` as import("next").Route}
             >
               {hub.recentGame.homeTeamName} (game #{hub.recentGame.id})
             </AppNextLink>

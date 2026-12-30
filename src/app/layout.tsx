@@ -2,7 +2,6 @@ import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Roboto } from "next/font/google";
 import AuthGatedShell from "@/components/AuthGatedShell";
-import { Providers } from "./providers";
 
 const roboto = Roboto({
   weight: ["300", "400", "500", "700"],
@@ -25,13 +24,11 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="bg-background font-sans text-foreground">
-        <Providers>
-          <ClerkProvider>
-            <AuthGatedShell trailingActions={trailingActions}>
-              {children}
-            </AuthGatedShell>
-          </ClerkProvider>
-        </Providers>
+        <ClerkProvider>
+          <AuthGatedShell trailingActions={trailingActions}>
+            {children}
+          </AuthGatedShell>
+        </ClerkProvider>
       </body>
     </html>
   );
