@@ -8,8 +8,14 @@ import {
 
 const hasAuth = Boolean(process.env.CLERK_SECRET_KEY);
 async function substituteAlexForCasey(page: Page) {
-  await page.getByRole("button", { name: "Substitution" }).click();
-  await page.getByRole("button", { name: /Pick players manually/ }).click();
+  const pickManually = page.getByRole("button", {
+    name: /Pick players manually/,
+  });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Substitution" }).click();
+    await expect(pickManually).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  await pickManually.click();
 
   await expect(
     page.getByRole("heading", { name: "Pick Player Leaving" }),
