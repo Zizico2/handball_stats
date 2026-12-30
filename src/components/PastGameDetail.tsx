@@ -1,11 +1,9 @@
-import { Typography } from "@heroui/react";
+import { Stack } from "@astryxdesign/core/Stack";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
-import { AppNextLink } from "@/components/AppNextLink";
-import { GameMetaLine } from "@/components/game/GameMetaLine";
-import { GameStatChips } from "@/components/game/GameStatChips";
 import { PastGameCsvDownloadButton } from "@/components/PastGameCsvDownloadButton";
 import { PastGameEventLog } from "@/components/PastGameEventLog";
+import { Action } from "@/components/ui/Court";
 import { clientIdSchema } from "@/datamodel";
 import { countGoals } from "@/lib/display/countGoals";
 import {
@@ -39,34 +37,18 @@ export async function PastGameDetailContent({
 
   return (
     <>
-      <div>
-        <Typography.Heading level={3}>
-          {gameLog.game.homeTeamName}
-        </Typography.Heading>
-        <GameMetaLine
-          className="mt-2"
-          createdAt={gameLog.game.createdAt}
-          dateStyle="full"
-          gameId={gameLog.game.id}
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <GameStatChips
-          eventCount={gameLog.events.length}
-          eventLabel="logged events"
-          playerCount={gameLog.players.length}
-          score={score}
-        />
-      </div>
-
+      <h1>{gameLog.game.homeTeamName}</h1>
+      <p>
+        {gameLog.game.createdAt.slice(0, 10)} · {score}{" "}
+        {score === 1 ? "goal" : "goals"} · {gameLog.events.length} logged events
+        · {gameLog.players.length} players
+      </p>
       <PastGameCsvDownloadButton
         csv={csvPayload?.csv ?? ""}
         fileName={
           csvPayload?.fileName ?? `game-${gameLog.game.id}-player-events.csv`
         }
       />
-
       <PastGameEventLog events={gameLog.events} players={gameLog.players} />
     </>
   );
@@ -74,12 +56,14 @@ export async function PastGameDetailContent({
 
 export function PastGameDetailShell() {
   return (
-    <AppNextLink
-      className="link inline-flex items-center gap-2 self-start"
-      href="/past-games"
-    >
-      <ArrowLeft className="size-4" />
-      Back to past games
-    </AppNextLink>
+    <Stack align="start">
+      <Action
+        variant="ghost"
+        href="/past-games"
+        icon={<ArrowLeft size={20} aria-hidden />}
+      >
+        Back to past games
+      </Action>
+    </Stack>
   );
 }

@@ -120,7 +120,7 @@ export function createVoiceCapture(update: (state: VoiceState) => void) {
 export function useVoiceCapture(options: Options) {
   const [state, setState] = useState<VoiceState>({ phase: "idle" });
   const [capture] = useState(() => createVoiceCapture(setState));
-  useEffect(() => capture.dispose, [capture]);
+  useEffect(() => capture.cancel, [capture]);
   return {
     state,
     enabled: options.enabled,

@@ -1,38 +1,16 @@
 "use client";
-
-import { CloseButton, Modal } from "@heroui/react";
-import type { ReactNode } from "react";
-
-export function FullscreenModal({
-  isOpen,
-  onClose,
-  title,
-  children,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <Modal.Backdrop
-      isOpen={isOpen}
-      isDismissable={false}
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose();
-        }
-      }}
-    >
-      <Modal.Container size="full">
-        <Modal.Dialog>
-          <Modal.Header className="flex items-center gap-2">
-            <CloseButton aria-label="Close" onPress={onClose} />
-            <Modal.Heading>{title}</Modal.Heading>
-          </Modal.Header>
-          <Modal.Body className="flex flex-col gap-4">{children}</Modal.Body>
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+import { type ComponentProps, createContext, useContext } from "react";
+import { Picker } from "./Court";
+export const EventStep = createContext(false);
+export function FullscreenModal(props: ComponentProps<typeof Picker>) {
+  const step = useContext(EventStep);
+  if (!props.isOpen) return null;
+  return step ? (
+    <>
+      <h3>{props.title}</h3>
+      {props.children}
+    </>
+  ) : (
+    <Picker {...props} />
   );
 }

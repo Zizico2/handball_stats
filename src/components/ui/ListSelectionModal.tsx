@@ -1,7 +1,8 @@
 "use client";
 
-import { Button, Typography } from "@heroui/react";
+import { Grid } from "@astryxdesign/core/Grid";
 import type { ReactNode } from "react";
+import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "./FullscreenModal";
 
 export interface ListSelectionOption<T> {
@@ -27,48 +28,21 @@ export function ListSelectionModal<T>({
   return (
     <FullscreenModal
       isOpen={isOpen}
-      onClose={() => onPickOption(null)}
       title={title}
+      onClose={() => onPickOption(null)}
     >
-      {options.every((option) => !option.group)
-        ? options.map((option) => (
-            <Button
-              key={option.key}
-              isDisabled={option.disabled}
-              variant="primary"
-              onPress={() => onPickOption(option.value)}
-            >
-              {option.label ?? option.text}
-            </Button>
-          ))
-        : Array.from(new Set(options.map((option) => option.group || ""))).map(
-            (groupName) => (
-              <div key={groupName} className="flex flex-col gap-2">
-                {groupName ? (
-                  <Typography.Paragraph
-                    color="muted"
-                    className="mt-1 font-bold"
-                  >
-                    {groupName}
-                  </Typography.Paragraph>
-                ) : null}
-                <div className="flex flex-col gap-3">
-                  {options
-                    .filter((option) => (option.group || "") === groupName)
-                    .map((option) => (
-                      <Button
-                        key={option.key}
-                        isDisabled={option.disabled}
-                        variant="primary"
-                        onPress={() => onPickOption(option.value)}
-                      >
-                        {option.label ?? option.text}
-                      </Button>
-                    ))}
-                </div>
-              </div>
-            ),
-          )}
+      <Grid columns={2} gap={2}>
+        {options.map((option) => (
+          <Button
+            tile
+            key={option.key}
+            isDisabled={option.disabled}
+            onClick={() => onPickOption(option.value)}
+          >
+            {option.label ?? option.text}
+          </Button>
+        ))}
+      </Grid>
     </FullscreenModal>
   );
 }

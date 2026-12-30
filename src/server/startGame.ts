@@ -10,6 +10,7 @@ import {
 } from "@/db";
 import * as schema from "@/db/schema";
 import { MIN_ROSTER_SIZE } from "@/lib/roster/minRosterSize";
+import { isUniqueConstraintError } from "@/server/sqliteErrors";
 
 export class StartGameConflictError extends Error {
   constructor(message = "An active game already exists") {
@@ -80,24 +81,6 @@ export async function insertGameAndActiveMarkerAtomic(
   ]);
 
   return { game: gamesRows[0], activeGame: activeRows[0] };
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const code =
-    "code" in error && typeof error.code === "string" ? error.code : "";
-  if (
-    code === "SQLITE_CONSTRAINT_UNIQUE" ||
-    code === "SQLITE_CONSTRAINT" ||
-    code.includes("CONSTRAINT_UNIQUE")
-  ) {
-    return true;
-  }
-  const message =
-    "message" in error && typeof error.message === "string"
-      ? error.message
-      : String(error);
-  return /unique constraint failed/i.test(message);
 }
 
 async function loadActiveGame(db: AppDb, userId: string) {

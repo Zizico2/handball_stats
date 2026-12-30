@@ -1,5 +1,6 @@
-import { Button, Typography } from "@heroui/react";
-import { FullscreenModal } from "@/components/ui/FullscreenModal";
+import { Grid } from "@astryxdesign/core/Grid";
+import { Stack } from "@astryxdesign/core/Stack";
+import { Action as Button } from "@/components/ui/Court";
 import type { ShotAim, ShotDirectionFields } from "@/datamodel";
 import { shotAimSchema } from "@/datamodel";
 
@@ -24,65 +25,27 @@ export function PickShotDirectionDialog({
   open,
   onPick,
 }: PickShotDirectionDialogProps) {
+  if (!open) return null;
   return (
-    <FullscreenModal
-      isOpen={open}
-      onClose={() => onPick(null)}
-      title="Shot target"
-    >
-      <Typography.Paragraph color="muted" className="text-center">
-        Tap the zone on the goal. Handball goals are wider than they are
-        tall—this frame matches that shape.
-      </Typography.Paragraph>
-      <div className="w-full max-w-[380px] self-center">
-        <div className="mb-1 flex justify-end">
+    <Stack gap={2}>
+      <h3>Shot target</h3>
+      <Grid columns={3} gap={1}>
+        {shotAimSchema.options.map((aim) => (
           <Button
-            size="sm"
-            variant="outline"
-            onPress={() => onPick({ direction: "OnTarget" })}
+            key={aim}
+            tile
+            aria-label={SHOT_AIM_LABELS[aim]}
+            onClick={() => onPick({ direction: "OnTarget", aim })}
           >
-            On target
+            {SHOT_AIM_LABELS[aim]}
           </Button>
-        </div>
-        <div className="aspect-[3/2] w-full rounded-lg border-[3px] border-accent bg-surface-secondary p-1.5">
-          <div className="grid h-full grid-cols-3 gap-1">
-            {shotAimSchema.options.map((aim) => (
-              <Button
-                key={aim}
-                aria-label={SHOT_AIM_LABELS[aim]}
-                className="h-full min-h-[52px] text-[0.7rem] leading-tight shadow-none"
-                variant="secondary"
-                onPress={() => onPick({ direction: "OnTarget", aim })}
-              >
-                {SHOT_AIM_LABELS[aim]}
-              </Button>
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="flex w-full max-w-[380px] flex-col gap-2 self-center sm:flex-row">
-        <Button
-          className="flex-1"
-          variant="outline"
-          onPress={() => onPick({ direction: "OffTarget" })}
-        >
-          Off target
+        ))}
+      </Grid>
+      {(["OffTarget", "Blocked", "Post"] as const).map((direction) => (
+        <Button tile key={direction} onClick={() => onPick({ direction })}>
+          {direction === "OffTarget" ? "Off target" : direction}
         </Button>
-        <Button
-          className="flex-1"
-          variant="outline"
-          onPress={() => onPick({ direction: "Blocked" })}
-        >
-          Blocked
-        </Button>
-        <Button
-          className="flex-1"
-          variant="outline"
-          onPress={() => onPick({ direction: "Post" })}
-        >
-          Post
-        </Button>
-      </div>
-    </FullscreenModal>
+      ))}
+    </Stack>
   );
 }

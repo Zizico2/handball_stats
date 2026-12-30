@@ -1,4 +1,4 @@
-import { Chip, Typography } from "@heroui/react";
+import { Stack } from "@astryxdesign/core/Stack";
 import { AlertCallout, AlertCalloutButton } from "@/components/ui/AlertCallout";
 import type { TeamPlayer } from "@/datamodel";
 
@@ -12,26 +12,20 @@ export function OnCourtChips({
   selectedTeamPlayers,
 }: OnCourtChipsProps) {
   return (
-    <div className="my-2 w-full">
-      <Typography.Paragraph color="muted" className="mb-2 font-bold">
-        On Court ({activePlayerNumbers.size})
-      </Typography.Paragraph>
-      <div className="flex flex-wrap gap-2">
-        {Array.from(activePlayerNumbers).map((num) => {
-          const player = selectedTeamPlayers.find(
-            (teamPlayer) => teamPlayer.number === num,
-          );
-          return (
-            <Chip key={num} color="accent" size="sm" variant="secondary">
-              #{num} {player ? player.name.split(" ")[0] : ""}
-            </Chip>
-          );
-        })}
-      </div>
-    </div>
+    <Stack gap={2}>
+      <strong>On Court ({activePlayerNumbers.size})</strong>
+      <Stack direction="horizontal" wrap="wrap" gap={2}>
+        {selectedTeamPlayers
+          .filter((p) => activePlayerNumbers.has(p.number))
+          .map((p) => (
+            <span data-player={p.number} key={p.id}>
+              #{p.number} {p.name.split(" ")[0]}
+            </span>
+          ))}
+      </Stack>
+    </Stack>
   );
 }
-
 interface StartingLineupPromptProps {
   onSetStartingLineup: () => void;
 }
@@ -40,9 +34,8 @@ export function StartingLineupPrompt({
   onSetStartingLineup,
 }: StartingLineupPromptProps) {
   return (
-    <div className="w-full" data-testid="starting-lineup-prompt">
+    <Stack gap={2} data-testid="starting-lineup-prompt">
       <AlertCallout
-        className="w-full"
         variant="warning"
         action={
           <AlertCalloutButton onPress={onSetStartingLineup}>
@@ -53,6 +46,6 @@ export function StartingLineupPrompt({
         Starting lineup is not defined yet. Set the starting players to enable
         accurate tracking of who is on court.
       </AlertCallout>
-    </div>
+    </Stack>
   );
 }

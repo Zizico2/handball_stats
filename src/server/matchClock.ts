@@ -1,15 +1,15 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { ClientId } from "@/datamodel";
 import * as schema from "@/db/schema";
-import { getDb } from "@/server/db";
 import {
   buildMatchClockSnapshot,
   type MatchClockPauseToggle,
   type MatchClockSnapshot,
-} from "@/server/matchClockLogic";
+} from "@/lib/matchClockLogic";
+import { getDb } from "@/server/db";
 
-export type { MatchClockSnapshot } from "@/server/matchClockLogic";
-export { buildMatchClockSnapshot } from "@/server/matchClockLogic";
+export type { MatchClockSnapshot } from "@/lib/matchClockLogic";
+export { buildMatchClockSnapshot } from "@/lib/matchClockLogic";
 
 export async function getMatchClockSnapshot(
   userId: string,

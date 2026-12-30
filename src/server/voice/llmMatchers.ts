@@ -1,3 +1,4 @@
+import "server-only";
 export const llmMatchers = {
   luna: { label: "Luna", model: "gpt-6-luna" },
 } as const;

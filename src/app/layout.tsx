@@ -1,15 +1,13 @@
+import { Appearance } from "./providers";
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
-import { Roboto } from "next/font/google";
 import AuthGatedShell from "@/components/AuthGatedShell";
-import { Providers } from "./providers";
-
-const roboto = Roboto({
-  weight: ["300", "400", "500", "700"],
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-roboto",
-});
 
 export default function RootLayout({
   children,
@@ -21,17 +19,18 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${roboto.variable} dark`}
+      data-theme="dark"
+      data-astryx-theme="arcazzi"
       suppressHydrationWarning
     >
-      <body className="bg-background font-sans text-foreground">
-        <Providers>
+      <body>
+        <Appearance>
           <ClerkProvider>
             <AuthGatedShell trailingActions={trailingActions}>
               {children}
             </AuthGatedShell>
           </ClerkProvider>
-        </Providers>
+        </Appearance>
       </body>
     </html>
   );

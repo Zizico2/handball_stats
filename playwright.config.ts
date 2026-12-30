@@ -1,143 +1,76 @@
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
-const authFile = "playwright/.auth/user.json";
-const port = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${port}`;
-
+const prod = process.env.E2E_PRODUCTION === "1";
+const port = prod ? 3472 : 3471;
+const baseURL = `http://localhost:${port}`;
+const storageState = prod
+  ? "playwright/.auth/production.json"
+  : "playwright/.auth/user.json";
+const dependencies = ["setup"];
+process.env.E2E_RESET_TOKEN ||= randomUUID();
+const desktop = { ...devices["Desktop Chrome"], storageState };
 export default defineConfig({
-  testDir: "./e2e",
-  fullyParallel: true,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  testDir: "tests",
+  outputDir: prod ? "test-results-production" : "test-results",
   workers: 1,
-  reporter: process.env.CI ? [["github"], ["list"]] : "list",
-  use: {
-    baseURL,
-    trace: "on-first-retry",
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  use: { baseURL, trace: "retain-on-failure", actionTimeout: 7000 },
+  webServer: {
+    command: `node --import tsx scripts/test-server.ts ${port}`,
+    url: baseURL,
+    timeout: 180000,
+    env: {
+      NEXT_DIST_DIR: prod ? "build/production" : "build/e2e",
+      OPENAI_API_KEY: "",
+      EXPOSE_TESTING_API: prod ? "1" : "0",
+    },
   },
   projects: [
-    {
-      name: "setup",
-      testMatch: /auth\.setup\.ts/,
-    },
-    {
-      name: "instant-nav",
-      testMatch: /instant-nav\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
-    {
-      name: "voice-api",
-      testMatch: /voice-api\.spec\.ts/,
-      dependencies: ["setup"],
-      use: { ...devices["Desktop Chrome"], storageState: authFile },
-    },
-    {
-      name: "voice-input",
-      testMatch: /voice-input\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-        launchOptions: {
-          args: [
-            "--use-fake-device-for-media-stream",
-            "--use-fake-ui-for-media-stream",
-            `--use-file-for-fake-audio-capture=${process.cwd()}/e2e/fixtures/seven-goal.wav`,
-          ],
-        },
-      },
-    },
-    {
-      name: "shot-event",
-      testMatch: /shot-event\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
-    {
-      name: "active-game-empty-state",
-      testMatch: /active-game-empty-state\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
-    {
-      name: "ssr-routes",
-      testMatch: /ssr-routes\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
-    {
-      name: "match-mutation-sync",
-      testMatch: /match-mutation-sync\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
-    {
-      name: "undo-last-event",
-      testMatch: /undo-last-event\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
-    {
-      name: "match-lifecycle-ux",
-      testMatch: /match-lifecycle-ux\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
-    {
-      name: "second-half-lineup",
-      testMatch: /second-half-lineup\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
-    {
-      name: "suspension-lifecycle",
-      testMatch: /suspension-lifecycle\.spec\.ts/,
-      dependencies: ["setup"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: authFile,
-      },
-    },
+    { name: "setup", testMatch: /e2e\/auth.setup.ts/ },
+    ...(prod
+      ? [
+          {
+            name: "production",
+            dependencies,
+            testMatch: /production\/.*spec.ts/,
+            use: desktop,
+          },
+        ]
+      : [
+          ...["desktop", "pixel"].map((name) => ({
+            name,
+            dependencies,
+            testMatch: /e2e\/.*spec.ts/,
+            testIgnore: /voice-input|review.spec/,
+            use:
+              name === "pixel"
+                ? { ...devices["Pixel 7"], storageState }
+                : desktop,
+          })),
+          {
+            name: "microphone",
+            dependencies,
+            testMatch: /voice-input.spec.ts/,
+            use: {
+              ...desktop,
+              launchOptions: {
+                args: [
+                  "--use-fake-device-for-media-stream",
+                  "--use-fake-ui-for-media-stream",
+                  `--use-file-for-fake-audio-capture=${process.cwd()}/tests/fixtures/seven-goal.wav`,
+                ],
+              },
+            },
+          },
+          {
+            name: "visual",
+            dependencies,
+            testMatch: /review.spec.ts/,
+            use: desktop,
+          },
+        ]),
   ],
-  webServer: process.env.PLAYWRIGHT_BASE_URL
-    ? undefined
-    : process.env.E2E_CLOUDFLARE_LOCAL === "1"
-      ? {
-          command: "bun scripts/start-e2e-worker.ts",
-          url: baseURL,
-          reuseExistingServer: false,
-          timeout: 120_000,
-        }
-      : {
-          command: "node node_modules/next/dist/bin/next dev",
-          url: baseURL,
-          reuseExistingServer: !process.env.CI,
-          timeout: 120_000,
-        },
 });

@@ -1,6 +1,5 @@
 "use client";
 
-import { useSetAtom } from "jotai";
 import {
   type Dispatch,
   type SetStateAction,
@@ -8,18 +7,14 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { useMatch } from "@/components/MatchProvider";
 import type { ActiveGame, Game } from "@/datamodel";
 import {
-  inGameControlsAtom,
   initialActiveGameControlsState,
   type MatchStatus,
   resolvePrimaryClockAction,
-} from "@/inGameControlsAtoms";
-import {
-  beginMatchSaving,
-  markMatchFailed,
-  markMatchSaved,
-} from "@/matchSyncAtom";
+} from "@/lib/matchControls";
+
 import { useAppCollections } from "@/useAppCollections";
 import { useServerMatchClock } from "@/useServerMatchClock";
 
@@ -48,7 +43,9 @@ export function useActiveGameControls({
   teamName,
   initialNowMs,
 }: UseActiveGameControlsParams) {
-  const setActiveGameControls = useSetAtom(inGameControlsAtom);
+  const { beginMatchSaving, markMatchSaved, markMatchFailed } =
+    useMatch().actions;
+  const setActiveGameControls = useMatch().setControls;
   const endMatchPendingRef = useRef(false);
   const { activeGameCollection } = useAppCollections();
 
@@ -83,7 +80,7 @@ export function useActiveGameControls({
     try {
       const transaction = activeGameCollection.delete(activeGameData.id);
       try {
-        await transaction.isPersisted.promise;
+        await transaction.when("settled");
       } catch (error) {
         await activeGameCollection.utils.refetch();
         if (activeGameCollection.get(activeGameData.id) !== undefined) {
@@ -106,7 +103,14 @@ export function useActiveGameControls({
     } finally {
       endMatchPendingRef.current = false;
     }
-  }, [activeGameCollection, activeGameData, clearClockState]);
+  }, [
+    activeGameCollection,
+    activeGameData,
+    clearClockState,
+    markMatchSaved,
+    markMatchFailed,
+    beginMatchSaving,
+  ]);
 
   useEffect(() => {
     const disableStartFirstHalf = firstHalfStartingPlayerNumbers.length === 0;

@@ -1,3 +1,4 @@
+import { Stack } from "@astryxdesign/core/Stack";
 import { Suspense } from "react";
 import { PastGamesList } from "@/components/PastGamesList";
 import {
@@ -7,11 +8,11 @@ import {
 
 export default function PastGamesPage() {
   return (
-    <div className="px-4 py-6 sm:px-6">
+    <Stack gap={3} padding={4}>
       <PastGamesHeader />
       <Suspense fallback={<PastGamesListSkeleton />}>
         <PastGamesList />
       </Suspense>
-    </div>
+    </Stack>
   );
 }

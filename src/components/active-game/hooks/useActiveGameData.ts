@@ -12,7 +12,7 @@ import {
 } from "@/collections";
 import { getActivePlayers } from "@/components/active-game/utils/activePlayers";
 import { getActiveSuspensions } from "@/components/active-game/utils/activeSuspensions";
-import type { MatchStatus } from "@/inGameControlsAtoms";
+import type { MatchStatus } from "@/lib/matchControls";
 
 export function useActiveGameData(matchStatus: MatchStatus | null) {
   const playerEvents = useLiveSuspenseQuery(playerEventsLiveQuery);

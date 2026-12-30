@@ -11,7 +11,7 @@ import {
 import type { ClientId, QuickSubPair, Team, TeamPlayer } from "@/datamodel";
 import { createClientId } from "@/lib/clientId";
 import { quickSubPairReferencesPlayer } from "@/lib/quickSubPairs";
-import { TeamHasGamesError } from "@/server/api/teamDeletionErrors";
+import { TeamHasGamesError } from "@/lib/teamDeletionErrors";
 import { useAppCollections } from "@/useAppCollections";
 
 export type TeamDeletionStatus = "confirm" | "pending" | "blocked" | "error";
@@ -24,10 +24,10 @@ export interface TeamDeletionState {
 function evictDeletedTeamSetup(collections: AppCollections, teamId: ClientId) {
   // The API deletes these rows atomically; writeDelete also updates cached queries.
   const playerIds = collections.teamPlayersCollection.toArray
-    .filter((player) => player.teamId === teamId && player.$synced)
+    .filter((player) => player.teamId === teamId && !player.$hasPendingWrites)
     .map((player) => player.id);
   const pairIds = collections.quickSubPairsCollection.toArray
-    .filter((pair) => pair.teamId === teamId && pair.$synced)
+    .filter((pair) => pair.teamId === teamId && !pair.$hasPendingWrites)
     .map((pair) => pair.id);
 
   if (playerIds.length > 0) {
@@ -129,7 +129,7 @@ export function useTeamManagement() {
 
     try {
       const transaction = collections.teamsCollection.delete(team.id);
-      await transaction.isPersisted.promise;
+      await transaction.when("settled");
       evictDeletedTeamSetup(collections, team.id);
       setTeamDeletion(null);
     } catch (error) {

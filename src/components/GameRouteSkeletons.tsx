@@ -1,49 +1,31 @@
-import { Skeleton, Typography } from "@heroui/react";
-
-export function NewGamePageSkeleton() {
-  return (
-    <div className="flex justify-center p-6">
-      <div className="flex w-full max-w-[560px] flex-col gap-4">
-        <Typography.Heading level={3}>New Game</Typography.Heading>
-        <Skeleton className="h-12 w-full rounded-xl" />
-        <Skeleton className="h-11 w-full rounded-xl" />
-      </div>
-    </div>
-  );
-}
-
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Stack } from "@astryxdesign/core/Stack";
 export function ActiveGamePageSkeleton() {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 sm:p-6">
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-6 w-32 rounded-lg" />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {Array.from({ length: 6 }, (_, index) => `player-${index}`).map(
-              (id) => (
-                <Skeleton key={id} className="h-20 rounded-xl" />
-              ),
-            )}
-          </div>
-        </div>
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-6 w-28 rounded-lg" />
-          <Skeleton className="h-48 w-full rounded-xl" />
-        </div>
-      </div>
-    </div>
+    <Stack padding={4} gap={3} role="region" aria-label="Loading active match">
+      <Skeleton width="45%" height={64} />
+      <Skeleton height={56} />
+      <Skeleton height={228} />
+      <Skeleton height={128} />
+    </Stack>
   );
 }
-
+export function NewGamePageSkeleton() {
+  return (
+    <Stack padding={4} gap={3}>
+      <Skeleton width="40%" height={36} />
+      <Skeleton height={48} />
+      <Skeleton height={48} />
+    </Stack>
+  );
+}
 export function CreateTeamsPageSkeleton() {
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6">
-      <Typography.Heading level={3}>Create Teams</Typography.Heading>
-      <div className="flex flex-col gap-4">
-        {Array.from({ length: 2 }, (_, index) => `team-${index}`).map((id) => (
-          <Skeleton key={id} className="h-36 w-full max-w-2xl rounded-xl" />
-        ))}
-      </div>
-    </div>
+    <Stack padding={4} gap={3}>
+      <Skeleton width="45%" height={36} />
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Skeleton key={i} height={56} />
+      ))}
+    </Stack>
   );
 }

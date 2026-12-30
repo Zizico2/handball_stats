@@ -1,6 +1,7 @@
 "use client";
 
-import { ScrollShadow, Typography } from "@heroui/react";
+import { List } from "@astryxdesign/core/List";
+import { Stack } from "@astryxdesign/core/Stack";
 import { useMemo } from "react";
 import { EventLogTimeline } from "@/components/event-log/EventLogTimeline";
 import { UndoLastEventControl } from "@/components/event-log/UndoLastEventControl";
@@ -33,7 +34,7 @@ export function EventLog({
   }, [getPlayerLabel, playerLabels]);
 
   return (
-    <div className="mt-4 w-full">
+    <Stack gap={2}>
       {onUndoLastEvent ? (
         <UndoLastEventControl
           disabled={undoDisabled}
@@ -41,13 +42,11 @@ export function EventLog({
           onConfirmUndo={onUndoLastEvent}
         />
       ) : (
-        <Typography.Heading level={4} className="mb-4 font-bold">
-          Match Log
-        </Typography.Heading>
+        <h2>Match Log</h2>
       )}
-      <ScrollShadow className="max-h-[400px] pr-2" orientation="vertical">
+      <List>
         <EventLogTimeline events={events} getPlayerLabel={resolvePlayerLabel} />
-      </ScrollShadow>
-    </div>
+      </List>
+    </Stack>
   );
 }

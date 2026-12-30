@@ -1,6 +1,8 @@
 import { Show } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { Providers } from "@/app/providers";
 import AppShellSkeleton from "@/components/AppShellSkeleton";
 import ResponsiveDrawer from "@/components/ResponsiveDrawer";
 import SignedOutEntry from "@/components/SignedOutEntry";
@@ -13,15 +15,16 @@ async function AuthenticatedApp({
   trailingActions: React.ReactNode;
 }) {
   await connection();
+  const { userId } = await auth();
 
   return (
     <>
       <Show when="signed-in">
-        <div className="flex h-dvh w-dvw flex-col overflow-hidden">
+        <Providers userId={userId}>
           <ResponsiveDrawer trailingActions={trailingActions}>
             {children}
           </ResponsiveDrawer>
-        </div>
+        </Providers>
       </Show>
       <Show when="signed-out">
         <SignedOutEntry />

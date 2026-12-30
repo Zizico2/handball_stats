@@ -36,30 +36,13 @@ import {
   deleteQuickSubPairsMutation,
   deleteTeamPlayersMutation,
   deleteTeamsMutation,
-  listActiveGameQuery,
-  listGamesQuery,
-  listPauseTogglesQuery,
-  listPlayerEventsQuery,
-  listQuickSubPairsQuery,
-  listTeamPlayersQuery,
-  listTeamsQuery,
   upsertActiveGameMutation,
   upsertGamesMutation,
   upsertPauseToggleMutation,
-} from "@/server/api/client";
+} from "@/sdk/client";
 
 function queryFnsFor(client: DbClient): CollectionQueryFns {
-  return (
-    client.getDependency<CollectionQueryFns>("collectionQueries") ?? {
-      listActiveGameQuery,
-      listGamesQuery,
-      listPauseTogglesQuery,
-      listPlayerEventsQuery,
-      listQuickSubPairsQuery,
-      listTeamPlayersQuery,
-      listTeamsQuery,
-    }
-  );
+  return client.requireDependency<CollectionQueryFns>("collectionQueries");
 }
 
 export const playerEventsCollection = collectionOptions(
@@ -73,7 +56,7 @@ export const playerEventsCollection = collectionOptions(
       schema: playerEventSchema,
       getKey: (item: PlayerEvent) => item.id,
       queryFn: queryFns.listPlayerEventsQuery,
-      onInsert: async ({ transaction }) => {
+      onInsert: async ({ transaction, collection }) => {
         const newItems = transaction.mutations.map((m) => m.modified);
         const persistedItems = await createPlayerEventsMutation(newItems);
         const persistedById = new Map(
@@ -86,10 +69,12 @@ export const playerEventsCollection = collectionOptions(
           }
           mutation.modified = persisted;
         });
+        await collection.utils.refetch();
       },
-      onDelete: async ({ transaction }) => {
+      onDelete: async ({ transaction, collection }) => {
         const ids = transaction.mutations.map((m) => m.key);
         await deletePlayerEventsMutation(ids);
+        await collection.utils.refetch();
       },
     });
   },
@@ -104,13 +89,15 @@ export const teamsCollection = collectionOptions("teams", (client) => {
     schema: teamSchema,
     getKey: (item: Team) => item.id,
     queryFn: queryFns.listTeamsQuery,
-    onInsert: async ({ transaction }) => {
+    onInsert: async ({ transaction, collection }) => {
       const newItems = transaction.mutations.map((m) => m.modified);
       await createTeamsMutation(newItems);
+      await collection.utils.refetch();
     },
-    onDelete: async ({ transaction }) => {
+    onDelete: async ({ transaction, collection }) => {
       const ids = transaction.mutations.map((m) => m.key);
       await deleteTeamsMutation(ids);
+      await collection.utils.refetch();
     },
   });
 });
@@ -126,13 +113,15 @@ export const teamPlayersCollection = collectionOptions(
       schema: teamPlayerSchema,
       getKey: (item: TeamPlayer) => item.id,
       queryFn: queryFns.listTeamPlayersQuery,
-      onInsert: async ({ transaction }) => {
+      onInsert: async ({ transaction, collection }) => {
         const newItems = transaction.mutations.map((m) => m.modified);
         await createTeamPlayersMutation(newItems);
+        await collection.utils.refetch();
       },
-      onDelete: async ({ transaction }) => {
+      onDelete: async ({ transaction, collection }) => {
         const ids = transaction.mutations.map((m) => m.key);
         await deleteTeamPlayersMutation(ids);
+        await collection.utils.refetch();
       },
     });
   },
@@ -149,13 +138,15 @@ export const quickSubPairsCollection = collectionOptions(
       schema: quickSubPairSchema,
       getKey: (item: QuickSubPair) => item.id,
       queryFn: queryFns.listQuickSubPairsQuery,
-      onInsert: async ({ transaction }) => {
+      onInsert: async ({ transaction, collection }) => {
         const newItems = transaction.mutations.map((m) => m.modified);
         await createQuickSubPairsMutation(newItems);
+        await collection.utils.refetch();
       },
-      onDelete: async ({ transaction }) => {
+      onDelete: async ({ transaction, collection }) => {
         const ids = transaction.mutations.map((m) => m.key);
         await deleteQuickSubPairsMutation(ids);
+        await collection.utils.refetch();
       },
     });
   },
@@ -170,13 +161,15 @@ export const gamesCollection = collectionOptions("games", (client) => {
     schema: gameSchema,
     getKey: (item: Game) => item.id,
     queryFn: queryFns.listGamesQuery,
-    onInsert: async ({ transaction }) => {
+    onInsert: async ({ transaction, collection }) => {
       const newItems = transaction.mutations.map((m) => m.modified);
       await createGamesMutation(newItems);
+      await collection.utils.refetch();
     },
-    onUpdate: async ({ transaction }) => {
+    onUpdate: async ({ transaction, collection }) => {
       const updatedItems = transaction.mutations.map((m) => m.modified);
       await upsertGamesMutation(updatedItems);
+      await collection.utils.refetch();
     },
   });
 });
@@ -192,7 +185,7 @@ export const pauseTogglesCollection = collectionOptions(
       schema: pauseToggleSchema,
       getKey: (item: PauseToggle) => item.id,
       queryFn: queryFns.listPauseTogglesQuery,
-      onInsert: async ({ transaction }) => {
+      onInsert: async ({ transaction, collection }) => {
         const newItems = transaction.mutations.map((m) => m.modified);
         const results = await Promise.all(
           newItems.map((item) => upsertPauseToggleMutation(item)),
@@ -200,10 +193,12 @@ export const pauseTogglesCollection = collectionOptions(
         results.forEach((result, index) => {
           transaction.mutations[index].modified = result;
         });
+        await collection.utils.refetch();
       },
-      onDelete: async ({ transaction }) => {
+      onDelete: async ({ transaction, collection }) => {
         const ids = transaction.mutations.map((m) => m.key);
         await Promise.all(ids.map((id) => deletePauseToggleMutation(id)));
+        await collection.utils.refetch();
       },
     });
   },
@@ -220,13 +215,15 @@ export const activeGameCollection = collectionOptions(
       schema: activeGameSchema,
       getKey: (item: ActiveGame) => item.id,
       queryFn: queryFns.listActiveGameQuery,
-      onInsert: async ({ transaction }) => {
+      onInsert: async ({ transaction, collection }) => {
         const newItems = transaction.mutations.map((m) => m.modified);
         await upsertActiveGameMutation(newItems);
+        await collection.utils.refetch();
       },
-      onDelete: async ({ transaction }) => {
+      onDelete: async ({ transaction, collection }) => {
         const ids = transaction.mutations.map((m) => m.key);
         await deleteActiveGameMutation(ids);
+        await collection.utils.refetch();
       },
     });
   },

@@ -1,11 +1,9 @@
 "use client";
-
-import { Chip } from "@heroui/react";
-import { useAtomValue } from "jotai";
-import { isMatchSyncChipVisible, matchSyncAtom } from "@/matchSyncAtom";
+import { useMatchSync } from "@/components/MatchProvider";
+import { isMatchSyncChipVisible } from "@/matchSync";
 
 export function MatchSyncStatus() {
-  const sync = useAtomValue(matchSyncAtom);
+  const sync = useMatchSync();
 
   if (!isMatchSyncChipVisible(sync)) {
     return null;
@@ -18,23 +16,13 @@ export function MatchSyncStatus() {
         ? "Saved"
         : "Failed";
 
-  const color =
-    sync.status === "saving"
-      ? "accent"
-      : sync.status === "saved"
-        ? "success"
-        : "danger";
-
   return (
-    <Chip
+    <span
       aria-live="polite"
-      color={color}
-      size="sm"
-      variant="secondary"
       data-testid="match-sync-status"
       data-status={sync.status}
     >
       {label}
-    </Chip>
+    </span>
   );
 }

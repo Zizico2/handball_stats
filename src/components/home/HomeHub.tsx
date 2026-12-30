@@ -1,6 +1,7 @@
 "use client";
-
-import { Button, Chip, Typography } from "@heroui/react";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { Section } from "@astryxdesign/core/Section";
+import { Stack } from "@astryxdesign/core/Stack";
 import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -11,16 +12,16 @@ import {
   teamPlayersLiveQuery,
   teamsLiveQuery,
 } from "@/collections";
-import { AppNextLink } from "@/components/AppNextLink";
 import { resolveHomeHubState } from "@/components/home/resolveHomeHubState";
+import { Action as Button, Page } from "@/components/ui/Court";
 import type { ClientId } from "@/datamodel";
-import type { MatchStatus } from "@/inGameControlsAtoms";
 import {
   formatClockRunningState,
   formatMatchPhase,
 } from "@/lib/display/formatMatchPhase";
 import { formatClockDigits } from "@/lib/display/formatMatchTime";
-import { buildMatchClockSnapshot } from "@/server/matchClockLogic";
+import { buildMatchClockSnapshot } from "@/lib/matchClockLogic";
+import type { MatchStatus } from "@/lib/matchControls";
 import { useNow } from "@/useNow";
 
 function matchStatusFromGame(game: {
@@ -129,12 +130,16 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
     return Math.max(0, ...teams.data.map((team) => counts.get(team.id) ?? 0));
   }, [teamPlayers.data, teams.data]);
 
+  const recentGames = useMemo(
+    () =>
+      games.data
+        .filter((game) => game.id !== activeGameData?.gameId)
+        .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [activeGameData?.gameId, games.data],
+  );
+
   const recentGame = useMemo(() => {
-    const activeId = activeGameData?.gameId;
-    const past = games.data
-      .filter((game) => game.id !== activeId)
-      .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const latest = past[0];
+    const latest = recentGames[0];
     if (!latest) {
       return null;
     }
@@ -142,7 +147,7 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
       teams.data.find((team) => team.id === latest.homeTeamId)?.name ??
       `Team #${latest.homeTeamId.slice(-8)}`;
     return { id: latest.id, homeTeamName };
-  }, [activeGameData?.gameId, games.data, teams.data]);
+  }, [recentGames, teams.data]);
 
   const hub = resolveHomeHubState({
     teamCount: teams.data.length,
@@ -153,64 +158,41 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
   });
 
   return (
-    <main
-      className="px-4 py-6 sm:px-6"
-      data-hub-kind={hub.kind}
-      data-testid="home-hub"
-    >
-      <div className="mx-auto flex w-full max-w-[560px] flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <Typography.Heading level={2}>{hub.title}</Typography.Heading>
-          <Typography.Paragraph color="muted">
-            {hub.description}
-          </Typography.Paragraph>
-        </div>
-
-        {hub.kind === "resume-match" ? (
-          <div
-            className="flex flex-wrap items-center gap-2"
-            data-testid="home-hub-match-status"
-          >
-            <Chip size="sm" variant="secondary">
-              {formatMatchPhase(matchStatus)}
-            </Chip>
-            <Chip
-              color={isRunning ? "success" : "warning"}
-              size="sm"
-              variant="secondary"
-            >
-              {formatClockRunningState(matchStatus, isRunning)}
-            </Chip>
-            <Typography.Paragraph className="font-mono text-lg">
-              {clockDigits}
-            </Typography.Paragraph>
-          </div>
-        ) : null}
-
-        <Button
-          className="min-h-11 w-full sm:w-auto sm:self-start"
-          variant="primary"
-          onPress={() => {
-            router.push(hub.ctaHref);
-          }}
-        >
-          {hub.ctaLabel}
-        </Button>
-
-        {hub.recentGame ? (
-          <Typography.Paragraph color="muted" className="text-sm">
-            Recent:{" "}
-            <AppNextLink
-              className="link"
-              href={`/past-games/${hub.recentGame.id}`}
-            >
-              {hub.recentGame.homeTeamName} (game #{hub.recentGame.id})
-            </AppNextLink>
-          </Typography.Paragraph>
-        ) : null}
-      </div>
-    </main>
+    <Page title="Home">
+      <section data-hub-kind={hub.kind} data-testid="home-hub">
+        <Section variant="section" padding={5}>
+          <Stack gap={3} align="start">
+            <h2>{hub.title}</h2>
+            <p>{hub.description}</p>
+            {hub.kind === "resume-match" && (
+              <p data-testid="home-hub-match-status">
+                {formatMatchPhase(matchStatus)} ·{" "}
+                {formatClockRunningState(matchStatus, isRunning)} ·{" "}
+                {clockDigits}
+              </p>
+            )}
+            <Button variant="primary" onClick={() => router.push(hub.ctaHref)}>
+              {hub.ctaLabel}
+            </Button>
+          </Stack>
+        </Section>
+      </section>
+      <h2>Recent games</h2>
+      {recentGames.length === 0 && <p>No finished games yet.</p>}
+      <List>
+        {recentGames.slice(0, 4).map((game) => (
+          <ListItem
+            key={game.id}
+            label={
+              teams.data.find((t) => t.id === game.homeTeamId)?.name ??
+              "Previous team"
+            }
+            description={game.createdAt.slice(0, 10)}
+            href={`/past-games/${game.id}`}
+          />
+        ))}
+      </List>
+    </Page>
   );
 }
-
 export default HomeHub;

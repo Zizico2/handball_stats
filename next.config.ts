@@ -1,13 +1,22 @@
-import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+import withStylex from "@stylexswc/nextjs-plugin/turbopack";
 import type { NextConfig } from "next";
 
-initOpenNextCloudflareForDev();
-
-const nextConfig: NextConfig = {
+const config: NextConfig = {
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   reactCompiler: true,
-  cacheComponents: false,
-  partialPrefetching: false,
-  deploymentId: process.env.DEPLOYMENT_VERSION,
+  devIndicators: false,
+  cacheComponents: true,
+  partialPrefetching: true,
+  typedRoutes: true,
+  turbopack: { root: process.cwd() },
+  experimental: {
+    exposeTestingApiInProductionBuild: process.env.EXPOSE_TESTING_API === "1",
+  },
 };
 
-export default nextConfig;
+export default withStylex({
+  rsOptions: {
+    dev: process.env.NODE_ENV === "development",
+    unstable_moduleResolution: { type: "commonJS" },
+  },
+})(config);

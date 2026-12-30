@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  Button,
-  Label,
-  ListBox,
-  Select,
-  Tooltip,
-  Typography,
-} from "@heroui/react";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Stack } from "@astryxdesign/core/Stack";
 import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -16,9 +10,9 @@ import {
   teamPlayersLiveQuery,
   teamsLiveQuery,
 } from "@/collections";
-import { AppNextLink } from "@/components/AppNextLink";
+import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
 import { useNewGameForm } from "@/components/new-game/hooks/useNewGameForm";
-import { AlertCallout, AlertCalloutButton } from "@/components/ui/AlertCallout";
+import { Action as Button, Page } from "@/components/ui/Court";
 import { type ClientId, clientIdSchema } from "@/datamodel";
 import { MIN_ROSTER_SIZE } from "@/lib/roster/minRosterSize";
 
@@ -79,142 +73,49 @@ function NewGame() {
     });
 
   return (
-    <div className="flex justify-center p-6">
-      <div className="flex w-full max-w-[560px] flex-col gap-4">
-        <Typography.Heading level={3}>New Game</Typography.Heading>
-        {!hasTeams ? (
-          <AlertCallout
-            variant="warning"
-            action={
-              <AppNextLink className="link" href="/create-teams">
-                Create team
-              </AppNextLink>
-            }
-          >
-            You need a team before you can start a match.
-          </AlertCallout>
-        ) : null}
+    <Page title="New Game">
+      <Stack gap={3} maxWidth={520}>
         {activeGame.data ? (
-          <AlertCallout
-            variant="danger"
-            action={
-              <AppNextLink className="link text-danger" href="/active-game">
-                Go to Active Game
-              </AppNextLink>
-            }
-          >
-            Active game #{activeGame.data.gameId.slice(-8)}
-            {activeTeamName ? ` (${activeTeamName})` : ""} is currently in
-            progress. You must end it before you can start a new game.
-          </AlertCallout>
-        ) : null}
-        {startError ? (
-          <div data-testid="match-sync-failure">
-            <AlertCallout
-              variant="danger"
-              action={
-                <AlertCalloutButton
-                  onPress={() => {
-                    void handleStartNewGame();
-                  }}
-                >
-                  Retry
-                </AlertCalloutButton>
-              }
+          <>
+            <p>Match in progress · {activeTeamName}</p>
+            <Button href="/active-game">Resume match</Button>
+          </>
+        ) : !hasTeams ? (
+          <>
+            <p>You need a team before you can start a match.</p>
+            <Button href="/create-teams">Create team</Button>
+          </>
+        ) : (
+          <>
+            <Selector
+              label="Home team"
+              value={selectedTeamId ?? ""}
+              options={teams.data.map((t) => ({ label: t.name, value: t.id }))}
+              onChange={(v) => {
+                clearStartError();
+                setSelectedTeamId(clientIdSchema.parse(v));
+              }}
+            />
+            <p>
+              {selectedRosterCount} players · A team needs at least{" "}
+              {MIN_ROSTER_SIZE} player
+            </p>
+            {!selectedRosterReady && (
+              <Button href="/create-teams">Add players</Button>
+            )}
+            <Button
+              variant="primary"
+              isLoading={isStarting}
+              isDisabled={!selectedRosterReady || isStarting}
+              onClick={() => void handleStartNewGame()}
             >
-              {startError}
-            </AlertCallout>
-          </div>
-        ) : null}
-        <Select
-          fullWidth
-          isDisabled={!hasTeams || isStarting}
-          placeholder="Select a team"
-          value={selectedTeamId ?? null}
-          onChange={(value) => {
-            clearStartError();
-            const parsed = clientIdSchema.safeParse(value);
-            setSelectedTeamId(parsed.success ? parsed.data : null);
-          }}
-        >
-          <Label>Home Team</Label>
-          <Select.Trigger>
-            <Select.Value />
-            <Select.Indicator />
-          </Select.Trigger>
-          <Select.Popover>
-            <ListBox>
-              {!hasTeams ? (
-                <ListBox.Item
-                  id="none"
-                  isDisabled
-                  textValue="No teams available"
-                >
-                  No teams available
-                </ListBox.Item>
-              ) : (
-                teams.data.map((team) => {
-                  const rosterCount = rosterCountByTeamId.get(team.id) ?? 0;
-                  const label = `${team.name} (${rosterCount} player${rosterCount === 1 ? "" : "s"})`;
-                  return (
-                    <ListBox.Item
-                      key={team.id}
-                      id={team.id.toString()}
-                      textValue={label}
-                    >
-                      {label}
-                    </ListBox.Item>
-                  );
-                })
-              )}
-            </ListBox>
-          </Select.Popover>
-        </Select>
-        {hasTeams && selectedTeamId != null && !selectedRosterReady ? (
-          <AlertCallout
-            variant="warning"
-            action={
-              <AppNextLink className="link" href="/create-teams">
-                Add players
-              </AppNextLink>
-            }
-          >
-            This team needs at least {MIN_ROSTER_SIZE} player
-            {MIN_ROSTER_SIZE === 1 ? "" : "s"} before you can start a game.
-          </AlertCallout>
-        ) : null}
-        <Tooltip
-          isDisabled={
-            !activeGame.data && selectedRosterReady && selectedTeamId != null
-          }
-        >
-          <Button
-            className="w-full"
-            isDisabled={
-              selectedTeamId === null ||
-              !!activeGame.data ||
-              !selectedRosterReady ||
-              isStarting
-            }
-            isPending={isStarting}
-            variant="primary"
-            onPress={() => {
-              void handleStartNewGame();
-            }}
-          >
-            {({ isPending }) => (isPending ? "Starting…" : "Start Game")}
-          </Button>
-          <Tooltip.Content>
-            {activeGame.data
-              ? "Cannot start a new game while an active game exists. End the active match first."
-              : !selectedRosterReady
-                ? `Add at least ${MIN_ROSTER_SIZE} player${MIN_ROSTER_SIZE === 1 ? "" : "s"} to this team before starting.`
-                : "Select a home team to start."}
-          </Tooltip.Content>
-        </Tooltip>
-      </div>
-    </div>
+              Start Game
+            </Button>
+          </>
+        )}
+        {startError && <MatchSyncFailureCallout />}
+      </Stack>
+    </Page>
   );
 }
-
 export default NewGame;

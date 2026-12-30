@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import "server-only";
 
 import {
@@ -7,12 +8,9 @@ import {
 } from "@tanstack/db";
 import { QueryClient } from "@tanstack/query-core";
 import { hc } from "hono/client";
+import { type CollectionQueryFns, createCollectionQueries } from "@/sdk/client";
 import type { ApiApp } from "@/server/api/app";
 import { apiApp } from "@/server/api/app";
-import {
-  type CollectionQueryFns,
-  createCollectionQueries,
-} from "@/server/api/client";
 
 function createServerApiClient(userId: string) {
   const fetchForUser = async (request: RequestInfo | URL, init?: RequestInit) =>
@@ -33,7 +31,9 @@ export function createServerDbClient(userId: string): DbClient {
 
   return new DbClient({
     collectionQueries,
-    queryClient: new QueryClient(),
+    queryClient: new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    }),
   });
 }
 
@@ -41,12 +41,18 @@ export async function preloadDbState(
   userId: string,
   queries: LiveQueryOptions[],
 ): Promise<DehydratedDbState> {
+  await connection();
   const client = createServerDbClient(userId);
 
   try {
     await Promise.all(queries.map((query) => client.preloadLiveQuery(query)));
-    return client.dehydrate();
+    return client.dehydrate({ shouldDehydrateCollection: () => false });
   } finally {
-    await client.cleanup();
+    const queryClient = client.requireDependency<QueryClient>("queryClient");
+    try {
+      await client.cleanup();
+    } finally {
+      queryClient.clear();
+    }
   }
 }

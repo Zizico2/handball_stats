@@ -1,6 +1,7 @@
-import { Chip } from "@heroui/react";
+import { Grid } from "@astryxdesign/core/Grid";
+import { Stack } from "@astryxdesign/core/Stack";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
-import { ListSelectionModal } from "@/components/ui/ListSelectionModal";
+import { Action as Button, PlayerLabel } from "@/components/ui/Court";
 import type { TeamPlayer } from "@/datamodel";
 import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
 
@@ -37,44 +38,62 @@ export function PickPlayerDialog({
     return a.number - b.number;
   });
 
+  if (!open) return null;
+
+  const renderTiles = (group: TeamPlayer[]) => (
+    <Grid columns={3} gap={1}>
+      {group.map((player) => {
+        const active = activePlayerNumbers.has(player.number);
+        const suspended = activeSuspensions.some(
+          (s) => s.offender === player.number || s.servedBy === player.number,
+        );
+        return (
+          <Button
+            key={player.id}
+            tile
+            aria-label={
+              (suspended ? "2 min · " : "") +
+              formatPlayerLabel(player.number, [player])
+            }
+            isDisabled={
+              selectionMode === "benchOnly"
+                ? active
+                : selectionMode === "onCourtOnly" && !active
+            }
+            onClick={() => onPickPlayer(player.number)}
+          >
+            <PlayerLabel
+              number={player.number}
+              name={player.name + (suspended ? " · 2 min" : "")}
+            />
+          </Button>
+        );
+      })}
+    </Grid>
+  );
+  const onCourt = {
+    label: "On court",
+    players: sortedPlayers.filter((p) => activePlayerNumbers.has(p.number)),
+  };
+  const bench = {
+    label: "Bench",
+    players: sortedPlayers.filter((p) => !activePlayerNumbers.has(p.number)),
+  };
+  const groups = prioritizeActive ? [onCourt, bench] : [bench, onCourt];
+
   return (
-    <ListSelectionModal
-      isOpen={open}
-      options={sortedPlayers.map((player) => ({
-        text: formatPlayerLabel(player.number, [player]),
-        label: (
-          <span className="flex items-center gap-2">
-            {(() => {
-              const suspensionCount = activeSuspensions.filter(
-                (suspension) =>
-                  suspension.offender === player.number ||
-                  suspension.servedBy === player.number,
-              ).length;
-              return suspensionCount > 0 ? (
-                <Chip color="warning" size="sm" variant="soft">
-                  {suspensionCount > 1 ? `2 min ×${suspensionCount}` : "2 min"}
-                </Chip>
-              ) : null;
-            })()}
-            <span>{formatPlayerLabel(player.number, [player])}</span>
-          </span>
-        ),
-        key: `${player.number}`,
-        value: player.number,
-        disabled:
-          selectionMode === "onCourtOnly"
-            ? !activePlayerNumbers.has(player.number)
-            : selectionMode === "benchOnly"
-              ? activePlayerNumbers.has(player.number)
-              : false,
-        group: hasStartingLineup
-          ? activePlayerNumbers.has(player.number)
-            ? "On Court"
-            : "Bench"
-          : undefined,
-      }))}
-      title={title}
-      onPickOption={onPickPlayer}
-    />
+    <Stack gap={2}>
+      <h3>{title}</h3>
+      {hasStartingLineup
+        ? groups
+            .filter((group) => group.players.length > 0)
+            .map((group) => (
+              <Stack key={group.label} gap={1}>
+                <small>{group.label}</small>
+                {renderTiles(group.players)}
+              </Stack>
+            ))
+        : renderTiles(sortedPlayers)}
+    </Stack>
   );
 }

@@ -1,3 +1,4 @@
+import { openAsBlob } from "node:fs";
 // Explicit, paid integration check using synthetic audio and a test roster.
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import type { PlayerEventDraft } from "@/datamodel";
@@ -95,7 +96,7 @@ for (const [filename, language, expected] of cases) {
     const { text, languages } = await transcribeWithOpenAi({
       apiKey,
       filename: filename.split("/").at(-1) ?? filename,
-      audio: Bun.file(`e2e/fixtures/${filename}`),
+      audio: await openAsBlob(`tests/fixtures/${filename}`),
       keywords: voiceKeywords(context.players),
     });
     const codes = languages?.map((item) => item.code) ?? [];

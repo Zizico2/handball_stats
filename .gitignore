@@ -46,10 +46,19 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+certificates
+/test-results-production/
+
+# Local output from the retired Cloudflare and HeroUI setup, which may remain
+# in existing checkouts
 .open-next
 .wrangler
 cloudflare-env.d.ts
 drizzle_flat
-certificates
-# heroui-agents-md
 .heroui-docs/
+
+# local libSQL databases
+*.db
+*.db-journal
+*.db-shm
+*.db-wal

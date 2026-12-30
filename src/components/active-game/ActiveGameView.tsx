@@ -1,8 +1,23 @@
 "use client";
 
-import { Typography } from "@heroui/react";
-import { useAtomValue } from "jotai";
-import { AppNextLink } from "@/components/AppNextLink";
+import { LayoutContent } from "@astryxdesign/core/Layout";
+import * as stylex from "@stylexjs/stylex";
+import { useMatch, useMatchSync } from "@/components/MatchProvider";
+
+const styles = stylex.create({
+  score: { whiteSpace: "nowrap" },
+  columns: {
+    display: "grid",
+    height: "100%",
+    gap: 16,
+    gridTemplateColumns: "repeat(2,minmax(0,1fr))",
+    gridTemplateRows: "minmax(0,1fr)",
+  },
+});
+
+import { Layout } from "@astryxdesign/core/Layout";
+import { Stack } from "@astryxdesign/core/Stack";
+
 import { EventGroupButtons } from "@/components/active-game/EventGroupButtons";
 import { MatchClock } from "@/components/active-game/MatchClock";
 import {
@@ -13,6 +28,12 @@ import type { ActiveSuspension } from "@/components/active-game/utils/activeSusp
 import { VoiceInput } from "@/components/active-game/VoiceInput";
 import { EventLog } from "@/components/event-log/EventLog";
 import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
+import {
+  Action as Button,
+  Footer,
+  Page,
+  useDesktop,
+} from "@/components/ui/Court";
 import type {
   EventGroup,
   EventStamp,
@@ -20,12 +41,11 @@ import type {
   PlayerEventDraft,
   TeamPlayer,
 } from "@/datamodel";
-import {
-  type ActiveGameControlsState,
-  inGameControlsAtom,
-  type PrimaryClockAction,
-} from "@/inGameControlsAtoms";
-import { matchSyncAtom } from "@/matchSyncAtom";
+import type {
+  ActiveGameControlsState,
+  PrimaryClockAction,
+} from "@/lib/matchControls";
+
 import { useVoiceInput } from "./hooks/useVoiceInput";
 
 interface ActiveGameViewProps {
@@ -100,67 +120,103 @@ export function ActiveGameView({
     onCommit: onCommitVoiceEvent,
     onEndSuspension,
   });
-  const inGameControls = useAtomValue(inGameControlsAtom);
-  const matchSync = useAtomValue(matchSyncAtom);
+  const inGameControls = useMatch().controls;
+  const matchSync = useMatchSync();
   const hasUnresolvedMutation =
     matchSync.status === "saving" || matchSync.status === "failed";
 
-  return (
-    <div className="h-full w-full px-4 py-4 sm:px-6">
-      <div className="mx-auto flex w-full max-w-[600px] flex-col gap-4">
-        <MatchClock
-          hasActiveGame={hasActiveGame}
-          isRunning={inGameControls.isRunning}
-          matchStatus={inGameControls.matchStatus}
-          minutes={matchClock.minutes}
-          seconds={matchClock.seconds}
-          primaryActionDisabled={
-            inGameControls.primaryClockActionDisabled || hasUnresolvedMutation
-          }
-          primaryActionLabel={inGameControls.primaryClockActionLabel}
-          showHalftimeAction={inGameControls.matchStatus === "firstHalf"}
-          halftimeDisabled={
-            inGameControls.isClockMutationPending || hasUnresolvedMutation
-          }
-          onPrimaryAction={() => {
-            runPrimaryClockAction(
-              inGameControls.primaryClockAction,
-              inGameControls,
-            );
-          }}
-          onStartHalftime={inGameControls.onStartHalftime}
+  const desktop = useDesktop();
+  if (!hasActiveGame)
+    return (
+      <Page title="Active Game">
+        <p>No active game. Choose a home team first.</p>
+        <Button href="/new-game">Go to New Game</Button>
+      </Page>
+    );
+  const header = (
+    <Stack gap={2} padding={4}>
+      <Stack direction="horizontal" justify="between" align="center">
+        <h2>{inGameControls.teamName}</h2>
+        <strong {...stylex.props(styles.score)}>
+          {inGameControls.goals} {inGameControls.goals === 1 ? "goal" : "goals"}
+        </strong>
+      </Stack>
+      <MatchClock
+        hasActiveGame={hasActiveGame}
+        isRunning={inGameControls.isRunning}
+        matchStatus={inGameControls.matchStatus}
+        minutes={matchClock.minutes}
+        seconds={matchClock.seconds}
+        primaryActionDisabled={
+          inGameControls.primaryClockActionDisabled || hasUnresolvedMutation
+        }
+        primaryActionLabel={inGameControls.primaryClockActionLabel}
+        showHalftimeAction={inGameControls.matchStatus === "firstHalf"}
+        halftimeDisabled={
+          inGameControls.isClockMutationPending || hasUnresolvedMutation
+        }
+        onPrimaryAction={() => {
+          runPrimaryClockAction(
+            inGameControls.primaryClockAction,
+            inGameControls,
+          );
+        }}
+        onStartHalftime={inGameControls.onStartHalftime}
+      />
+      <MatchSyncFailureCallout />
+    </Stack>
+  );
+  const players = (
+    <Stack padding={4}>
+      {startingPlayerNumbers.length === 0 ? (
+        <StartingLineupPrompt onSetStartingLineup={onSetStartingLineup} />
+      ) : (
+        <OnCourtChips
+          activePlayerNumbers={activePlayerNumbers}
+          selectedTeamPlayers={selectedTeamPlayers}
         />
-        <MatchSyncFailureCallout />
-        {!hasActiveGame ? (
-          <div className="flex flex-col gap-2">
-            <Typography.Paragraph color="muted">
-              No active game. Choose a home team first.
-            </Typography.Paragraph>
-            <AppNextLink className="link" href="/new-game">
-              Go to New Game
-            </AppNextLink>
-          </div>
-        ) : startingPlayerNumbers.length === 0 ? (
-          <StartingLineupPrompt onSetStartingLineup={onSetStartingLineup} />
-        ) : (
-          <OnCourtChips
-            activePlayerNumbers={activePlayerNumbers}
-            selectedTeamPlayers={selectedTeamPlayers}
-          />
-        )}
-        <VoiceInput {...voice} getPlayerLabel={getPlayerLabel} />
-        <EventGroupButtons
-          disabled={eventButtonsDisabled || voice.busy}
-          onRecordEvent={onRecordEvent}
-        />
-        <EventLog
-          events={activeGameEvents}
-          getPlayerLabel={getPlayerLabel}
-          undoDisabled={undoDisabled || voice.busy}
-          undoEventLabel={undoEventLabel}
-          onUndoLastEvent={onUndoLastEvent}
-        />
-      </div>
-    </div>
+      )}
+    </Stack>
+  );
+  const actions = (
+    <Footer>
+      <EventGroupButtons
+        disabled={eventButtonsDisabled || voice.busy}
+        onRecordEvent={onRecordEvent}
+      />
+      <VoiceInput {...voice} getPlayerLabel={getPlayerLabel} />
+    </Footer>
+  );
+  const log = (
+    <Stack padding={4}>
+      <EventLog
+        events={activeGameEvents}
+        getPlayerLabel={getPlayerLabel}
+        undoDisabled={undoDisabled || voice.busy}
+        undoEventLabel={undoEventLabel}
+        onUndoLastEvent={onUndoLastEvent}
+      />
+    </Stack>
+  );
+  return desktop ? (
+    <section {...stylex.props(styles.columns)}>
+      <Layout height="fill" header={header} footer={actions}>
+        <LayoutContent padding={0} label="Players">
+          {players}
+        </LayoutContent>
+      </Layout>
+      <Layout height="fill">
+        <LayoutContent padding={0} role="region" label="Match events">
+          {log}
+        </LayoutContent>
+      </Layout>
+    </section>
+  ) : (
+    <Layout height="fill" header={header} footer={actions}>
+      <LayoutContent padding={0} role="region" label="Match events">
+        {players}
+        {log}
+      </LayoutContent>
+    </Layout>
   );
 }
