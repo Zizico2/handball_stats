@@ -88,6 +88,7 @@ async function appTableSnapshot() {
     db.select().from(schema.teamPlayers),
     db.select().from(schema.quickSubPairs),
     db.select().from(schema.games),
+    db.select().from(schema.gamePlayers),
     db.select().from(schema.activeGame),
     db.select().from(schema.playerEvents),
   ]);

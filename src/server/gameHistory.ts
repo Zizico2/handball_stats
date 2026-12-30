@@ -1,14 +1,25 @@
 import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { and, asc, desc, eq } from "drizzle-orm";
-import type { ClientId } from "@/datamodel";
-import { dbRowToPlayerEvent } from "@/db";
+import type { ClientId, PlayerEvent } from "@/datamodel";
+import { type AppDb, dbRowToPlayerEvent } from "@/db";
 import { PLAYER_EVENTS_CSV_COLUMN_KEYS } from "@/db/playerEventCsv";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
 import { getDb } from "@/server/db";
 
 export { PLAYER_EVENTS_CSV_COLUMN_KEYS };
+
+const PAST_GAME_CSV_PLAYER_NAME_COLUMNS = [
+  "playerName",
+  "substitutionPlayerInName",
+  "suspensionServedByName",
+] as const;
+
+export const PAST_GAME_EVENTS_CSV_COLUMN_KEYS = [
+  ...PLAYER_EVENTS_CSV_COLUMN_KEYS,
+  ...PAST_GAME_CSV_PLAYER_NAME_COLUMNS,
+] as const;
 
 function toCsvCell(value: unknown) {
   if (value === null || value === undefined) return "";
@@ -28,6 +39,8 @@ export interface PastGameLog {
   game: { id: ClientId; createdAt: string; homeTeamName: string };
   players: Array<{ name: string; number: number }>;
   events: ReturnType<typeof dbRowToPlayerEvent>[];
+  hasRosterSnapshot: boolean;
+  unresolvedPlayerNumbers: number[];
 }
 
 export async function listPastGames(): Promise<PastGameSummary[]> {
@@ -106,6 +119,83 @@ async function loadGame(userId: string, gameId: ClientId) {
     .get();
 }
 
+async function loadGameRoster(
+  db: AppDb,
+  userId: string,
+  game: Pick<typeof schema.games.$inferSelect, "id" | "homeTeamId">,
+): Promise<{
+  players: Array<{ name: string; number: number }>;
+  hasRosterSnapshot: boolean;
+}> {
+  const snapshotPlayers = await db
+    .select({
+      name: schema.gamePlayers.name,
+      number: schema.gamePlayers.number,
+    })
+    .from(schema.gamePlayers)
+    .where(
+      and(
+        eq(schema.gamePlayers.userId, userId),
+        eq(schema.gamePlayers.gameId, game.id),
+      ),
+    )
+    .orderBy(asc(schema.gamePlayers.number), asc(schema.gamePlayers.id));
+
+  if (snapshotPlayers.length > 0) {
+    return {
+      players: snapshotPlayers,
+      hasRosterSnapshot: true,
+    };
+  }
+
+  const fallbackPlayers = await db
+    .select({
+      name: schema.teamPlayers.name,
+      number: schema.teamPlayers.number,
+    })
+    .from(schema.teamPlayers)
+    .where(
+      and(
+        eq(schema.teamPlayers.userId, userId),
+        eq(schema.teamPlayers.teamId, game.homeTeamId),
+      ),
+    )
+    .orderBy(asc(schema.teamPlayers.number), asc(schema.teamPlayers.id));
+
+  return {
+    players: fallbackPlayers,
+    hasRosterSnapshot: false,
+  };
+}
+
+function collectUnresolvedPlayerNumbers(
+  events: PlayerEvent[],
+  players: Array<{ number: number }>,
+): number[] {
+  const knownNumbers = new Set(players.map((player) => player.number));
+  const unresolved = new Set<number>();
+
+  for (const event of events) {
+    if (!knownNumbers.has(event.player)) {
+      unresolved.add(event.player);
+    }
+    if (
+      event.eventType === "substitution" &&
+      !knownNumbers.has(event.event.playerIn)
+    ) {
+      unresolved.add(event.event.playerIn);
+    }
+    if (
+      event.eventType === "twoMinuteSuspension" &&
+      !knownNumbers.has(event.event.servedBy)
+    ) {
+      unresolved.add(event.event.servedBy);
+    }
+  }
+
+  return [...unresolved].toSorted((a, b) => a - b);
+}
+
 export async function getPastGameLog(
   gameId: ClientId,
 ): Promise<PastGameLog | null> {
@@ -116,19 +206,8 @@ export async function getPastGameLog(
   if (!loaded) return null;
   const { game, homeTeamName } = loaded;
   const db = await getDb();
-  const [players, eventRows] = await Promise.all([
-    db
-      .select({
-        name: schema.teamPlayers.name,
-        number: schema.teamPlayers.number,
-      })
-      .from(schema.teamPlayers)
-      .where(
-        and(
-          eq(schema.teamPlayers.userId, userId),
-          eq(schema.teamPlayers.teamId, game.homeTeamId),
-        ),
-      ),
+  const [roster, eventRows] = await Promise.all([
+    loadGameRoster(db, userId, game),
     db
       .select()
       .from(schema.playerEvents)
@@ -141,14 +220,21 @@ export async function getPastGameLog(
       .orderBy(asc(schema.playerEvents.id)),
   ]);
 
+  const events = eventRows.map((row) => dbRowToPlayerEvent(row, game.clientId));
+
   return {
     game: {
       id: parseClientId(game.clientId),
       createdAt: game.createdAt,
       homeTeamName,
     },
-    players,
-    events: eventRows.map((row) => dbRowToPlayerEvent(row, game.clientId)),
+    players: roster.players,
+    events,
+    hasRosterSnapshot: roster.hasRosterSnapshot,
+    unresolvedPlayerNumbers: collectUnresolvedPlayerNumbers(
+      events,
+      roster.players,
+    ),
   };
 }
 
@@ -175,13 +261,46 @@ export async function getPastGamePlayerEventsTableRows(
 export async function getPastGamePlayerEventsCsv(
   gameId: ClientId,
 ): Promise<{ fileName: string; csv: string } | null> {
-  const rows = await getPastGamePlayerEventsTableRows(gameId);
-  if (rows === null) return null;
-  const csvRows = [PLAYER_EVENTS_CSV_COLUMN_KEYS.join(",")];
+  const { userId } = await auth();
+  if (!userId) return null;
+  const loaded = await loadGame(userId, gameId);
+  if (!loaded) return null;
+  const db = await getDb();
+  const [{ players }, rows] = await Promise.all([
+    loadGameRoster(db, userId, loaded.game),
+    db
+      .select()
+      .from(schema.playerEvents)
+      .where(
+        and(
+          eq(schema.playerEvents.userId, userId),
+          eq(schema.playerEvents.gameId, loaded.game.id),
+        ),
+      )
+      .orderBy(asc(schema.playerEvents.id)),
+  ]);
+  const playerNameByNumber = new Map(
+    players.map((player) => [player.number, player.name]),
+  );
+  const csvRows = [PAST_GAME_EVENTS_CSV_COLUMN_KEYS.join(",")];
   for (const row of rows) {
-    csvRows.push(
-      PLAYER_EVENTS_CSV_COLUMN_KEYS.map((key) => toCsvCell(row[key])).join(","),
+    const baseCells = PLAYER_EVENTS_CSV_COLUMN_KEYS.map((key) =>
+      toCsvCell(row[key]),
     );
+    const nameCells = [
+      toCsvCell(playerNameByNumber.get(row.player)),
+      toCsvCell(
+        row.substitutionPlayerIn === null
+          ? null
+          : playerNameByNumber.get(row.substitutionPlayerIn),
+      ),
+      toCsvCell(
+        row.suspensionServedBy === null
+          ? null
+          : playerNameByNumber.get(row.suspensionServedBy),
+      ),
+    ];
+    csvRows.push([...baseCells, ...nameCells].join(","));
   }
   return {
     fileName: `game-${gameId}-player-events.csv`,

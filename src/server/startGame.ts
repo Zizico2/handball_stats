@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { ActiveGame, ClientId, Game } from "@/datamodel";
 import {
   type AppDb,
@@ -57,7 +57,11 @@ function gameInsertRow(
   };
 }
 
-/** Inserts the game and active marker atomically while resolving the new row ID. */
+function gameIdSubquery(userId: string, gameClientId: ClientId) {
+  return sql<number>`(SELECT ${schema.games.id} FROM ${schema.games} WHERE ${schema.games.userId} = ${userId} AND ${schema.games.clientId} = ${gameClientId})`;
+}
+
+/** Inserts the game, match-day roster snapshot, and active marker atomically. */
 export async function insertGameAndActiveMarkerAtomic(
   db: AppDb,
   gameRow: DbGameInsert,
@@ -65,13 +69,31 @@ export async function insertGameAndActiveMarkerAtomic(
   gameClientId: ClientId,
   homeTeamId: number,
 ): Promise<{ game: DbGame; activeGame: DbActiveGame }> {
-  const [gamesRows, activeRows] = await db.batch([
+  const [gamesRows, , activeRows] = await db.batch([
     db.insert(schema.games).values(gameRow).returning(),
+    db.insert(schema.gamePlayers).select((qb) =>
+      qb
+        .select({
+          userId: schema.teamPlayers.userId,
+          gameId: gameIdSubquery(userId, gameClientId).as("game_id"),
+          teamPlayerClientId: schema.teamPlayers.clientId,
+          name: schema.teamPlayers.name,
+          number: schema.teamPlayers.number,
+        })
+        .from(schema.teamPlayers)
+        .where(
+          and(
+            eq(schema.teamPlayers.userId, userId),
+            eq(schema.teamPlayers.teamId, gameRow.homeTeamId),
+          ),
+        )
+        .orderBy(asc(schema.teamPlayers.number), asc(schema.teamPlayers.id)),
+    ),
     db
       .insert(schema.activeGame)
       .values({
         userId,
-        gameId: sql`(SELECT ${schema.games.id} FROM ${schema.games} WHERE ${schema.games.userId} = ${userId} AND ${schema.games.clientId} = ${gameClientId})`,
+        gameId: gameIdSubquery(userId, gameClientId),
         homeTeamId,
       })
       .returning(),

@@ -28,6 +28,8 @@ export type DbQuickSubPair = typeof schema.quickSubPairs.$inferSelect;
 export type DbQuickSubPairInsert = typeof schema.quickSubPairs.$inferInsert;
 export type DbGame = typeof schema.games.$inferSelect;
 export type DbGameInsert = typeof schema.games.$inferInsert;
+export type DbGamePlayer = typeof schema.gamePlayers.$inferSelect;
+export type DbGamePlayerInsert = typeof schema.gamePlayers.$inferInsert;
 export type DbActiveGame = typeof schema.activeGame.$inferSelect;
 export type DbActiveGameInsert = typeof schema.activeGame.$inferInsert;
 

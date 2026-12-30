@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   foreignKey,
+  index,
   integer,
   sqliteTable,
   text,
@@ -93,6 +94,25 @@ export const games = sqliteTable(
     foreignKey({
       columns: [table.userId, table.homeTeamId],
       foreignColumns: [teams.userId, teams.id],
+    }),
+  ],
+);
+
+export const gamePlayers = sqliteTable(
+  "game_players",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    gameId: integer("game_id").notNull(),
+    teamPlayerClientId: text("team_player_client_id"),
+    name: text().notNull(),
+    number: integer().notNull(),
+  },
+  (table) => [
+    index("game_players_user_id_game_id_idx").on(table.userId, table.gameId),
+    foreignKey({
+      columns: [table.userId, table.gameId],
+      foreignColumns: [games.userId, games.id],
     }),
   ],
 );
