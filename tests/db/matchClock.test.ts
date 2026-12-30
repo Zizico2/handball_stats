@@ -111,6 +111,174 @@ describe("match clock commands (libSQL)", () => {
     });
   });
 
+  test("returns from halftime to first half paused with accumulated time preserved", async () => {
+    await send({ type: "startFirstHalf" }, 0);
+    await send(pause, 20);
+    await send(resume, 30);
+    await send({ type: "startHalftime" }, 56);
+
+    const returned = await send({ type: "returnToFirstHalf" }, 70);
+    expect(returned.applied).toBe(true);
+    expect(clockOf(returned)).toEqual({
+      phase: "firstHalf",
+      accumulatedMs: 46_000,
+      runningSinceMs: null,
+      version: 5,
+    });
+
+    const resumed = await send(resume, 80);
+    expect(resumed.applied).toBe(true);
+    expect(clockOf(resumed)).toEqual({
+      phase: "firstHalf",
+      accumulatedMs: 46_000,
+      runningSinceMs: START + 80_000,
+      version: 6,
+    });
+  });
+
+  test("returnToFirstHalf atomically removes draft second-half starting players", async () => {
+    const db = getTestDb();
+    await send({ type: "startFirstHalf" }, 0);
+
+    const userGame = await db
+      .select({ id: schema.games.id })
+      .from(schema.games)
+      .where(
+        and(
+          eq(schema.games.userId, USER_ID),
+          eq(schema.games.clientId, GAME_ID),
+        ),
+      )
+      .get();
+    const otherGame = await db
+      .select({ id: schema.games.id })
+      .from(schema.games)
+      .where(
+        and(
+          eq(schema.games.userId, OTHER_USER_ID),
+          eq(schema.games.clientId, GAME_ID),
+        ),
+      )
+      .get();
+    if (!userGame || !otherGame) throw new Error("Expected seeded games");
+
+    await db.insert(schema.playerEvents).values([
+      {
+        userId: USER_ID,
+        clientId: testClientId(101),
+        player: 7,
+        gameId: userGame.id,
+        ellapsedSeconds: 0,
+        eventType: "startingPlayer",
+        eventGroup: "substitution",
+        half: "firstHalf",
+      },
+      {
+        userId: USER_ID,
+        clientId: testClientId(102),
+        player: 7,
+        gameId: userGame.id,
+        ellapsedSeconds: 15,
+        eventType: "interception",
+        eventGroup: "defense",
+        half: "firstHalf",
+      },
+    ]);
+
+    await send({ type: "startHalftime" }, 30);
+
+    await db.insert(schema.playerEvents).values([
+      {
+        userId: USER_ID,
+        clientId: testClientId(103),
+        player: 9,
+        gameId: userGame.id,
+        ellapsedSeconds: 0,
+        eventType: "startingPlayer",
+        eventGroup: "substitution",
+        half: "secondHalf",
+      },
+      {
+        userId: OTHER_USER_ID,
+        clientId: testClientId(104),
+        player: 12,
+        gameId: otherGame.id,
+        ellapsedSeconds: 0,
+        eventType: "startingPlayer",
+        eventGroup: "substitution",
+        half: "secondHalf",
+      },
+    ]);
+
+    const returned = await send({ type: "returnToFirstHalf" }, 45);
+    expect(returned.applied).toBe(true);
+    expect(clockOf(returned)).toMatchObject({
+      phase: "firstHalf",
+      accumulatedMs: 30_000,
+      runningSinceMs: null,
+    });
+
+    const remainingUserEvents = await db
+      .select()
+      .from(schema.playerEvents)
+      .where(eq(schema.playerEvents.userId, USER_ID));
+    expect(remainingUserEvents.map((row) => row.clientId)).toEqual([
+      testClientId(101),
+      testClientId(102),
+    ]);
+
+    const remainingOtherEvents = await db
+      .select()
+      .from(schema.playerEvents)
+      .where(eq(schema.playerEvents.userId, OTHER_USER_ID));
+    expect(remainingOtherEvents.map((row) => row.clientId)).toEqual([
+      testClientId(104),
+    ]);
+  });
+
+  test("returnToFirstHalf in secondHalf is a no-op and preserves second-half starters", async () => {
+    const db = getTestDb();
+    await send({ type: "startFirstHalf" }, 0);
+    await send({ type: "startHalftime" }, 30);
+
+    const userGame = await db
+      .select({ id: schema.games.id })
+      .from(schema.games)
+      .where(
+        and(
+          eq(schema.games.userId, USER_ID),
+          eq(schema.games.clientId, GAME_ID),
+        ),
+      )
+      .get();
+    if (!userGame) throw new Error("Expected seeded game");
+
+    await db.insert(schema.playerEvents).values({
+      userId: USER_ID,
+      clientId: testClientId(201),
+      player: 7,
+      gameId: userGame.id,
+      ellapsedSeconds: 0,
+      eventType: "startingPlayer",
+      eventGroup: "substitution",
+      half: "secondHalf",
+    });
+
+    await send({ type: "startSecondHalf" }, 60);
+    const result = await send({ type: "returnToFirstHalf" }, 90);
+    expect(result.applied).toBe(false);
+    expect(clockOf(result)).toMatchObject({
+      phase: "secondHalf",
+      version: 3,
+    });
+
+    const remaining = await db
+      .select()
+      .from(schema.playerEvents)
+      .where(eq(schema.playerEvents.userId, USER_ID));
+    expect(remaining.map((row) => row.clientId)).toEqual([testClientId(201)]);
+  });
+
   test("never subtracts time when servers disagree on the clock", async () => {
     await send({ type: "startFirstHalf" }, 10);
     expect(clockOf(await send(pause, 9)).accumulatedMs).toBe(0);
@@ -138,6 +306,30 @@ describe("match clock commands (libSQL)", () => {
       "return to halftime from the second half",
       [{ type: "startFirstHalf" }, { type: "startSecondHalf" }],
       { type: "startHalftime" },
+    ],
+    [
+      "return to first half before the match starts",
+      [],
+      { type: "returnToFirstHalf" },
+    ],
+    [
+      "return to first half during the first half",
+      [{ type: "startFirstHalf" }],
+      { type: "returnToFirstHalf" },
+    ],
+    [
+      "return to first half during the second half",
+      [{ type: "startFirstHalf" }, { type: "startSecondHalf" }],
+      { type: "returnToFirstHalf" },
+    ],
+    [
+      "return to first half twice",
+      [
+        { type: "startFirstHalf" },
+        { type: "startHalftime" },
+        { type: "returnToFirstHalf" },
+      ],
+      { type: "returnToFirstHalf" },
     ],
   ] as [string, MatchClockCommand[], MatchClockCommand][])(
     "an outdated command changes nothing: %s",
@@ -201,5 +393,16 @@ describe("match clock commands (libSQL)", () => {
     expect(body.applied).toBe(true);
     expect(body.serverNowMs).toBeGreaterThanOrEqual(before);
     expect(clockOf(body).runningSinceMs).toBeGreaterThanOrEqual(before);
+
+    const halftimeResponse = await request({ type: "startHalftime" });
+    expect(halftimeResponse.status).toBe(200);
+    const returnResponse = await request({ type: "returnToFirstHalf" });
+    expect(returnResponse.status).toBe(200);
+    const returnBody = (await returnResponse.json()) as MatchClockCommandResult;
+    expect(returnBody.applied).toBe(true);
+    expect(clockOf(returnBody)).toMatchObject({
+      phase: "firstHalf",
+      runningSinceMs: null,
+    });
   });
 });

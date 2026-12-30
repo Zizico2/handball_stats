@@ -332,6 +332,7 @@ export type MatchClock = z.infer<typeof matchClockSchema>;
 export const matchClockCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("startFirstHalf") }),
   z.object({ type: z.literal("startHalftime") }),
+  z.object({ type: z.literal("returnToFirstHalf") }),
   z.object({ type: z.literal("startSecondHalf") }),
   z.object({ type: z.literal("pause"), half: matchHalfSchema }),
   z.object({ type: z.literal("resume"), half: matchHalfSchema }),

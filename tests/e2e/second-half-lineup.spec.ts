@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
+  confirmStartHalftime,
   ensureBenchPlayer,
   startGameWithLineupAndFirstHalf,
 } from "./helpers/activeGame";
@@ -55,7 +56,7 @@ test.describe("second-half starting lineup preselect", () => {
     test.setTimeout(90_000);
 
     await startGameWithLineupAndFirstHalf(page);
-    await page.getByRole("button", { name: "Start Halftime" }).click();
+    await confirmStartHalftime(page);
     await openStartingLineupDialog(page);
 
     const alex = lineupCheckbox(page, "#7 Alex");
@@ -95,7 +96,7 @@ test.describe("second-half starting lineup preselect", () => {
 
     await substituteAlexForCasey(page);
 
-    await page.getByRole("button", { name: "Start Halftime" }).click();
+    await confirmStartHalftime(page);
     await expect(
       page.getByRole("button", { name: "Set Starting Lineup" }),
     ).toBeVisible({ timeout: 15_000 });
