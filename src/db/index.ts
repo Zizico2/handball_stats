@@ -4,14 +4,17 @@ import { createSelectSchema } from "drizzle-orm/zod";
 import type {
   ActiveGame,
   Game,
-  MatchHalf,
-  PauseToggle,
+  MatchClock,
   PlayerEvent,
   QuickSubPair,
   Team,
   TeamPlayer,
 } from "@/datamodel";
-import { clientIdSchema, playerEventSchema } from "@/datamodel";
+import {
+  clientIdSchema,
+  matchClockSchema,
+  playerEventSchema,
+} from "@/datamodel";
 import { parseClientId } from "@/lib/clientId";
 import * as schema from "./schema";
 
@@ -27,8 +30,6 @@ export type DbGame = typeof schema.games.$inferSelect;
 export type DbGameInsert = typeof schema.games.$inferInsert;
 export type DbActiveGame = typeof schema.activeGame.$inferSelect;
 export type DbActiveGameInsert = typeof schema.activeGame.$inferInsert;
-export type DbPauseToggle = typeof schema.pauseToggles.$inferSelect;
-export type DbPauseToggleInsert = typeof schema.pauseToggles.$inferInsert;
 
 export const dbPlayerEventSchema = createSelectSchema(schema.playerEvents);
 
@@ -261,10 +262,16 @@ export function dbRowToGame(row: DbGame, homeTeamClientId: string): Game {
     id: parseClientId(row.clientId),
     homeTeamId: parseClientId(homeTeamClientId),
     createdAt: row.createdAt,
-    firstHalfStartedAtMs: row.firstHalfStartedAtMs,
-    halftimeStartedAtMs: row.halftimeStartedAtMs,
-    secondHalfStartedAtMs: row.secondHalfStartedAtMs,
   };
+}
+
+export function dbRowToMatchClock(row: DbGame): MatchClock {
+  return matchClockSchema.parse({
+    phase: row.clockPhase,
+    accumulatedMs: row.clockAccumulatedMs,
+    runningSinceMs: row.clockRunningSinceMs,
+    version: row.clockVersion,
+  });
 }
 
 export function gameToDbRow(
@@ -277,52 +284,22 @@ export function gameToDbRow(
     clientId: game.id,
     homeTeamId,
     createdAt: game.createdAt,
-    firstHalfStartedAtMs: game.firstHalfStartedAtMs ?? null,
-    halftimeStartedAtMs: game.halftimeStartedAtMs ?? null,
-    secondHalfStartedAtMs: game.secondHalfStartedAtMs ?? null,
-  };
-}
-
-export function dbRowToPauseToggle(
-  row: DbPauseToggle,
-  gameClientId: string,
-): PauseToggle {
-  return {
-    id: parseClientId(row.clientId),
-    gameId: parseClientId(gameClientId),
-    half: row.half as MatchHalf,
-    toggledAtMs: row.toggledAtMs,
-  };
-}
-
-export function pauseToggleToDbRow(
-  pauseToggle: PauseToggle,
-  userId: string,
-  gameId: number,
-): DbPauseToggleInsert {
-  return {
-    userId,
-    clientId: pauseToggle.id,
-    gameId,
-    half: pauseToggle.half,
-    toggledAtMs: pauseToggle.toggledAtMs,
   };
 }
 
 export function dbRowToActiveGame(
-  _row: DbActiveGame,
-  gameClientId: string,
+  game: DbGame,
   homeTeamClientId: string,
 ): ActiveGame {
   return {
     id: 1,
-    gameId: parseClientId(gameClientId),
+    gameId: parseClientId(game.clientId),
     homeTeamId: parseClientId(homeTeamClientId),
+    clock: dbRowToMatchClock(game),
   };
 }
 
 export function activeGameToDbRow(
-  _activeGame: ActiveGame,
   userId: string,
   gameId: number,
   homeTeamId: number,

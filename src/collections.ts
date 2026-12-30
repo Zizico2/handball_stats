@@ -8,7 +8,6 @@ import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type {
   ActiveGame,
   Game,
-  PauseToggle,
   PlayerEvent,
   QuickSubPair,
   Team,
@@ -17,7 +16,6 @@ import type {
 import {
   activeGameSchema,
   gameSchema,
-  pauseToggleSchema,
   playerEventSchema,
   quickSubPairSchema,
   teamPlayerSchema,
@@ -31,14 +29,12 @@ import {
   createTeamPlayersMutation,
   createTeamsMutation,
   deleteActiveGameMutation,
-  deletePauseToggleMutation,
   deletePlayerEventsMutation,
   deleteQuickSubPairsMutation,
   deleteTeamPlayersMutation,
   deleteTeamsMutation,
   upsertActiveGameMutation,
   upsertGamesMutation,
-  upsertPauseToggleMutation,
 } from "@/sdk/client";
 
 function queryFnsFor(client: DbClient): CollectionQueryFns {
@@ -174,47 +170,41 @@ export const gamesCollection = collectionOptions("games", (client) => {
   });
 });
 
-export const pauseTogglesCollection = collectionOptions(
-  "pause-toggles",
-  (client) => {
-    const queryFns = queryFnsFor(client);
-    return queryCollectionOptions({
-      id: "pause-toggles",
-      queryKey: ["pause-toggles"],
-      queryClient: client.requireDependency<QueryClient>("queryClient"),
-      schema: pauseToggleSchema,
-      getKey: (item: PauseToggle) => item.id,
-      queryFn: queryFns.listPauseTogglesQuery,
-      onInsert: async ({ transaction, collection }) => {
-        const newItems = transaction.mutations.map((m) => m.modified);
-        const results = await Promise.all(
-          newItems.map((item) => upsertPauseToggleMutation(item)),
-        );
-        results.forEach((result, index) => {
-          transaction.mutations[index].modified = result;
-        });
-        await collection.utils.refetch();
-      },
-      onDelete: async ({ transaction, collection }) => {
-        const ids = transaction.mutations.map((m) => m.key);
-        await Promise.all(ids.map((id) => deletePauseToggleMutation(id)));
-        await collection.utils.refetch();
-      },
-    });
-  },
-);
+/** How soon other tabs and devices see a clock change. */
+export const ACTIVE_GAME_POLL_MS = 2000;
+
+/** Discards a response that was overtaken by a newer clock change. */
+export function keepNewestClock(
+  current: ActiveGame | undefined,
+  incoming: ActiveGame[],
+): ActiveGame[] {
+  return incoming.map((next) =>
+    current?.gameId === next.gameId &&
+    current.clock.version > next.clock.version
+      ? current
+      : next,
+  );
+}
 
 export const activeGameCollection = collectionOptions(
   "active-game",
   (client) => {
     const queryFns = queryFnsFor(client);
+    const queryClient = client.requireDependency<QueryClient>("queryClient");
+    const queryKey = ["active-game"];
     return queryCollectionOptions({
       id: "active-game",
-      queryKey: ["active-game"],
-      queryClient: client.requireDependency<QueryClient>("queryClient"),
+      queryKey,
+      queryClient,
       schema: activeGameSchema,
       getKey: (item: ActiveGame) => item.id,
-      queryFn: queryFns.listActiveGameQuery,
+      queryFn: async () => {
+        const incoming = await queryFns.listActiveGameQuery();
+        const current = queryClient.getQueryData<ActiveGame[]>(queryKey);
+        return keepNewestClock(current?.at(0), incoming);
+      },
+      refetchInterval: (query) =>
+        query.state.data?.length ? ACTIVE_GAME_POLL_MS : false,
       onInsert: async ({ transaction, collection }) => {
         const newItems = transaction.mutations.map((m) => m.modified);
         await upsertActiveGameMutation(newItems);
@@ -249,11 +239,6 @@ export const gamesLiveQuery = {
   query: (q: InitialQueryBuilder) => q.from({ game: gamesCollection }),
 };
 
-export const pauseTogglesLiveQuery = {
-  query: (q: InitialQueryBuilder) =>
-    q.from({ pauseToggle: pauseTogglesCollection }),
-};
-
 export const activeGameLiveQuery = {
   query: (q: InitialQueryBuilder) =>
     q.from({ activeGame: activeGameCollection }).findOne(),
@@ -263,7 +248,6 @@ export function materializeCollections(client: DbClient) {
   return {
     activeGameCollection: client.collection(activeGameCollection),
     gamesCollection: client.collection(gamesCollection),
-    pauseTogglesCollection: client.collection(pauseTogglesCollection),
     playerEventsCollection: client.collection(playerEventsCollection),
     quickSubPairsCollection: client.collection(quickSubPairsCollection),
     teamPlayersCollection: client.collection(teamPlayersCollection),

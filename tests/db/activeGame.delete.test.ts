@@ -46,7 +46,6 @@ async function seedMatch(
       clientId: testClientId(gameId),
       homeTeamId: team.id,
       createdAt: "2026-01-02T00:00:00.000Z",
-      firstHalfStartedAtMs: 1_000,
     })
     .returning();
   gameInternalIds.set(gameKey(userId, gameId), game.id);
@@ -59,13 +58,6 @@ async function seedMatch(
     eventType: "starting-player",
     eventGroup: "starting-lineup",
     half: "firstHalf",
-  });
-  await db.insert(schema.pauseToggles).values({
-    userId,
-    clientId: `pause-${userId}-${gameId}`,
-    gameId: game.id,
-    half: "firstHalf",
-    toggledAtMs: 2_000,
   });
   if (isActive) {
     await db.insert(schema.activeGame).values({
@@ -88,21 +80,6 @@ function deleteRequest(ids: number[]) {
   );
 }
 
-async function pauseTogglesForUserAndGame(userId: string, gameId: number) {
-  const internalGameId = gameInternalIds.get(gameKey(userId, gameId));
-  if (internalGameId === undefined)
-    throw new Error("Game must be seeded first");
-  return getTestDb()
-    .select()
-    .from(schema.pauseToggles)
-    .where(
-      and(
-        eq(schema.pauseToggles.userId, userId),
-        eq(schema.pauseToggles.gameId, internalGameId),
-      ),
-    );
-}
-
 describe("active-game DELETE API (libSQL)", () => {
   beforeEach(async () => {
     await resetAppTables();
@@ -116,7 +93,7 @@ describe("active-game DELETE API (libSQL)", () => {
     });
   });
 
-  test("removes targeted active markers and their pause toggles", async () => {
+  test("removes the active marker", async () => {
     const response = await deleteRequest([1]);
 
     expect(response.status).toBe(204);
@@ -126,20 +103,17 @@ describe("active-game DELETE API (libSQL)", () => {
         .from(schema.activeGame)
         .where(eq(schema.activeGame.userId, USER_ID)),
     ).toHaveLength(0);
-    expect(await pauseTogglesForUserAndGame(USER_ID, 10)).toHaveLength(0);
   });
 
-  test("preserves non-target matches and other users' rows", async () => {
+  test("preserves other users' active matches", async () => {
     await deleteRequest([1]);
 
-    expect(await pauseTogglesForUserAndGame(USER_ID, 20)).toHaveLength(1);
     expect(
       await getTestDb()
         .select()
         .from(schema.activeGame)
         .where(eq(schema.activeGame.userId, OTHER_USER_ID)),
     ).toHaveLength(1);
-    expect(await pauseTogglesForUserAndGame(OTHER_USER_ID, 10)).toHaveLength(1);
   });
 
   test("retains the completed game's record and player events", async () => {
@@ -176,7 +150,6 @@ describe("active-game DELETE API (libSQL)", () => {
     const db = getTestDb();
     const before = await Promise.all([
       db.select().from(schema.activeGame),
-      db.select().from(schema.pauseToggles),
       db.select().from(schema.games),
       db.select().from(schema.playerEvents),
     ]);
@@ -186,7 +159,6 @@ describe("active-game DELETE API (libSQL)", () => {
     expect(response.status).toBe(204);
     const after = await Promise.all([
       db.select().from(schema.activeGame),
-      db.select().from(schema.pauseToggles),
       db.select().from(schema.games),
       db.select().from(schema.playerEvents),
     ]);

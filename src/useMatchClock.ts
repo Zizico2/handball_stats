@@ -1,0 +1,107 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { keepNewestClock } from "@/collections";
+import { useMatch } from "@/components/MatchProvider";
+import type { ClientId, MatchClock, MatchClockCommand } from "@/datamodel";
+import { activeHalf, elapsedMs, elapsedSeconds } from "@/lib/matchClock";
+import { getServerNowMs } from "@/lib/serverTime";
+import { sendMatchClockCommandMutation } from "@/sdk/client";
+import { useAppCollections } from "@/useAppCollections";
+
+const STOPPED: MatchClock = {
+  phase: "notStarted",
+  accumulatedMs: 0,
+  runningSinceMs: null,
+  version: 0,
+};
+
+/** Displays a server clock, updating as each second of play completes. */
+export function useMatchClock(clock: MatchClock | null, initialNowMs: number) {
+  const current = clock ?? STOPPED;
+  const { accumulatedMs, runningSinceMs } = current;
+  const [nowMs, setNowMs] = useState(initialNowMs);
+
+  useEffect(() => {
+    if (runningSinceMs === null) return;
+    let timeoutId: number;
+    const tick = () => {
+      const now = getServerNowMs();
+      setNowMs(now);
+      const elapsed = elapsedMs({ accumulatedMs, runningSinceMs }, now);
+      timeoutId = window.setTimeout(tick, 1000 - (elapsed % 1000));
+    };
+    tick();
+    return () => window.clearTimeout(timeoutId);
+  }, [accumulatedMs, runningSinceMs]);
+
+  const totalSeconds = elapsedSeconds(current, nowMs);
+  return {
+    activeHalf: activeHalf(current),
+    elapsedSeconds: totalSeconds,
+    isRunning: runningSinceMs !== null,
+    minutes: Math.floor(totalSeconds / 60),
+    seconds: totalSeconds % 60,
+  };
+}
+
+const FAILURE_MESSAGES: Record<MatchClockCommand["type"], string> = {
+  startFirstHalf: "Could not start the first half. Retry, or reload the match.",
+  startHalftime: "Could not start halftime. Retry, or reload the match.",
+  startSecondHalf:
+    "Could not start the second half. Retry, or reload the match.",
+  pause: "Could not pause the clock. Retry, or reload the match.",
+  resume: "Could not resume the clock. Retry, or reload the match.",
+};
+
+/** Sends clock commands one at a time and adopts the state each one returns. */
+export function useMatchClockCommands(gameId: ClientId | null) {
+  const { beginMatchSaving, markMatchSaved, markMatchFailed } =
+    useMatch().actions;
+  const { activeGameCollection } = useAppCollections();
+  const [isClockMutationPending, setIsClockMutationPending] = useState(false);
+  const pendingRef = useRef(false);
+
+  const sendCommand = useCallback(
+    (command: MatchClockCommand) => {
+      if (!gameId || pendingRef.current) return;
+      pendingRef.current = true;
+      setIsClockMutationPending(true);
+      beginMatchSaving();
+
+      void (async () => {
+        try {
+          const { activeGame } = await sendMatchClockCommandMutation(
+            gameId,
+            command,
+          );
+          if (activeGame) {
+            await activeGameCollection.utils.writeUpsert(
+              keepNewestClock(activeGameCollection.get(1), [activeGame]),
+            );
+          } else {
+            await activeGameCollection.utils.refetch();
+          }
+          markMatchSaved();
+        } catch (error) {
+          console.error(`Match clock command failed: ${command.type}`, error);
+          markMatchFailed(FAILURE_MESSAGES[command.type], () =>
+            sendCommand(command),
+          );
+        } finally {
+          pendingRef.current = false;
+          setIsClockMutationPending(false);
+        }
+      })();
+    },
+    [
+      activeGameCollection,
+      beginMatchSaving,
+      gameId,
+      markMatchFailed,
+      markMatchSaved,
+    ],
+  );
+
+  return { isClockMutationPending, sendCommand };
+}

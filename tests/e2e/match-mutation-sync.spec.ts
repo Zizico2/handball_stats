@@ -124,20 +124,17 @@ test.describe("match mutation sync states", () => {
       page.getByRole("heading", { name: "Define Starting Lineup" }),
     ).toBeHidden({ timeout: 15_000 });
 
-    await page.route(
-      "**/api/collections/games/*/transitions",
-      async (route) => {
-        if (route.request().method() === "POST") {
-          await route.fulfill({
-            status: 500,
-            contentType: "application/json",
-            body: JSON.stringify({ error: "simulated clock failure" }),
-          });
-          return;
-        }
-        await route.continue();
-      },
-    );
+    await page.route("**/api/collections/match-clock/*", async (route) => {
+      if (route.request().method() === "POST") {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "simulated clock failure" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
 
     await page.getByRole("button", { name: "Start First Half" }).click();
 

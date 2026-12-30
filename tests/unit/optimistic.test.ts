@@ -60,11 +60,11 @@ test("optimistic event insertion adopts server values and failed deletes and upd
     expect(events.has(draft.id)).toBe(true);
     vi.mocked(api.upsertGamesMutation).mockRejectedValueOnce(Error("conflict"));
     const updating = games.update(game.id, (row) => {
-      row.firstHalfStartedAtMs = 123;
+      row.createdAt = "2026-02-01T10:00:00.000Z";
     });
-    expect(games.get(game.id)?.firstHalfStartedAtMs).toBe(123);
+    expect(games.get(game.id)?.createdAt).toBe("2026-02-01T10:00:00.000Z");
     await expect(updating.when("settled")).rejects.toThrow("conflict");
-    expect(games.get(game.id)?.firstHalfStartedAtMs).toBeUndefined();
+    expect(games.get(game.id)?.createdAt).toBe(game.createdAt);
   } finally {
     await db.cleanup();
     queryClient.clear();

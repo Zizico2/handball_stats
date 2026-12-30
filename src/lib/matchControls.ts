@@ -1,6 +1,13 @@
-import type { ClientId } from "@/datamodel";
+import type { ClientId, MatchClock } from "@/datamodel";
 
 export type MatchStatus = "firstHalf" | "halftime" | "secondHalf";
+
+/** Null means the match has not started. */
+export function matchStatusFromClock(
+  clock: MatchClock | null,
+): MatchStatus | null {
+  return !clock || clock.phase === "notStarted" ? null : clock.phase;
+}
 
 export type PrimaryClockAction =
   | "start-first-half"

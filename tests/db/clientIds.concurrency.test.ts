@@ -70,7 +70,8 @@ describe("client UUID concurrency (libSQL)", () => {
       clientId: game_id,
       homeTeamId: team.id,
       createdAt: new Date(now).toISOString(),
-      firstHalfStartedAtMs: now - 60000,
+      clockPhase: "firstHalf",
+      clockRunningSinceMs: now - 60000,
     });
     const event = {
       id: testClientId(3),
@@ -96,8 +97,8 @@ describe("client UUID concurrency (libSQL)", () => {
     await db
       .update(schema.games)
       .set({
-        halftimeStartedAtMs: now - 30000,
-        secondHalfStartedAtMs: now - 20000,
+        clockPhase: "secondHalf",
+        clockRunningSinceMs: now - 20000,
       })
       .where(eq(schema.games.clientId, game_id));
     expect(
@@ -116,22 +117,13 @@ describe("client UUID concurrency (libSQL)", () => {
       .values({ userId: USER_ID, clientId: testClientId(1), name: "Home" })
       .returning();
     const now = Date.now();
-    const [game] = await db
-      .insert(schema.games)
-      .values({
-        userId: USER_ID,
-        clientId: testClientId(2),
-        homeTeamId: team.id,
-        createdAt: new Date(now).toISOString(),
-        firstHalfStartedAtMs: now - 90_000,
-      })
-      .returning();
-    await db.insert(schema.pauseToggles).values({
+    await db.insert(schema.games).values({
       userId: USER_ID,
-      clientId: testClientId(3),
-      gameId: game.id,
-      half: "firstHalf",
-      toggledAtMs: now - 30_000,
+      clientId: testClientId(2),
+      homeTeamId: team.id,
+      createdAt: new Date(now).toISOString(),
+      clockPhase: "firstHalf",
+      clockAccumulatedMs: 60_000,
     });
     const send = (id: ClientId, ellapsed_seconds: number) =>
       post(playerEventsRoutes, [
@@ -359,7 +351,8 @@ describe("client UUID concurrency (libSQL)", () => {
       clientId: gameClientId,
       homeTeamId: team.id,
       createdAt: "2026-08-01T00:00:00.000Z",
-      firstHalfStartedAtMs: Date.now() - 1_000,
+      clockPhase: "firstHalf",
+      clockRunningSinceMs: Date.now() - 1_000,
     });
 
     const suspensionResponse = await post(playerEventsRoutes, [
@@ -463,7 +456,8 @@ describe("client UUID concurrency (libSQL)", () => {
       clientId: gameClientId,
       homeTeamId: team.id,
       createdAt: "2026-08-01T00:00:00.000Z",
-      firstHalfStartedAtMs: Date.now() - 1_000,
+      clockPhase: "firstHalf",
+      clockRunningSinceMs: Date.now() - 1_000,
     });
 
     const response = await post(playerEventsRoutes, [
@@ -521,7 +515,8 @@ describe("client UUID concurrency (libSQL)", () => {
       clientId: gameClientId,
       homeTeamId: team.id,
       createdAt: "2026-08-01T00:00:00.000Z",
-      firstHalfStartedAtMs: Date.now() - 1_000,
+      clockPhase: "firstHalf",
+      clockRunningSinceMs: Date.now() - 1_000,
     });
 
     const suspensionResponse = await post(playerEventsRoutes, [

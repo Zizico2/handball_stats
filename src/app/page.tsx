@@ -3,7 +3,6 @@ import { HydrationBoundary } from "@tanstack/react-db";
 import {
   activeGameLiveQuery,
   gamesLiveQuery,
-  pauseTogglesLiveQuery,
   teamPlayersLiveQuery,
   teamsLiveQuery,
 } from "@/collections";
@@ -21,7 +20,6 @@ export default async function Home() {
     teamPlayersLiveQuery,
     gamesLiveQuery,
     activeGameLiveQuery,
-    pauseTogglesLiveQuery,
   ]);
 
   return (

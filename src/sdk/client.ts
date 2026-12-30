@@ -2,15 +2,14 @@ import { hc, parseResponse } from "hono/client";
 import {
   type ActiveGame,
   activeGameSchema,
+  activeGameStateSchema,
   type ClientId,
   type Game,
-  gamePauseStateResultSchema,
-  gamePhaseTransitionResultSchema,
   gameSchema,
-  matchClockSnapshotSchema,
-  type PauseToggle,
+  type MatchClockCommand,
+  type MatchClockCommandResult,
+  matchClockCommandResultSchema,
   type PlayerEvent,
-  pauseToggleSchema,
   playerEventSchema,
   type QuickSubPair,
   quickSubPairSchema,
@@ -21,6 +20,7 @@ import {
   teamPlayerSchema,
   teamSchema,
 } from "@/datamodel";
+import { recordServerTime, sampleServerTime } from "@/lib/serverTime";
 import {
   isTeamHasGamesConflict,
   TeamHasGamesError,
@@ -29,6 +29,18 @@ import type { ApiApp } from "@/server/api/app";
 
 type ApiClient = ReturnType<typeof hc<ApiApp>>;
 
+/** Measures the server clock from any response that reports its time. */
+async function withServerTime<T extends { serverNowMs: number }>(
+  request: () => Promise<T>,
+): Promise<T> {
+  const requestedAtMs = Date.now();
+  const result = await request();
+  recordServerTime(
+    sampleServerTime(result.serverNowMs, requestedAtMs, Date.now()),
+  );
+  return result;
+}
+
 export type CollectionQueryFns = {
   listPlayerEventsQuery: () => Promise<PlayerEvent[]>;
   listTeamsQuery: () => Promise<Team[]>;
@@ -36,7 +48,6 @@ export type CollectionQueryFns = {
   listGamesQuery: () => Promise<Game[]>;
   listActiveGameQuery: () => Promise<ActiveGame[]>;
   listQuickSubPairsQuery: () => Promise<QuickSubPair[]>;
-  listPauseTogglesQuery: () => Promise<PauseToggle[]>;
 };
 
 export function createCollectionQueries(client: ApiClient): CollectionQueryFns {
@@ -66,24 +77,18 @@ export function createCollectionQueries(client: ApiClient): CollectionQueryFns {
         .parse(await parseResponse(client.api.collections.games.$get()));
     },
     async listActiveGameQuery() {
-      return activeGameSchema
-        .array()
-        .parse(
+      const { activeGame } = await withServerTime(async () =>
+        activeGameStateSchema.parse(
           await parseResponse(client.api.collections["active-game"].$get()),
-        );
+        ),
+      );
+      return activeGame ? [activeGame] : [];
     },
     async listQuickSubPairsQuery() {
       return quickSubPairSchema
         .array()
         .parse(
           await parseResponse(client.api.collections["quick-sub-pairs"].$get()),
-        );
-    },
-    async listPauseTogglesQuery() {
-      return pauseToggleSchema
-        .array()
-        .parse(
-          await parseResponse(client.api.collections["pause-toggles"].$get()),
         );
     },
   };
@@ -95,7 +100,6 @@ export const collectionQueries = createCollectionQueries(apiClient);
 export const {
   listActiveGameQuery,
   listGamesQuery,
-  listPauseTogglesQuery,
   listPlayerEventsQuery,
   listQuickSubPairsQuery,
   listTeamPlayersQuery,
@@ -199,38 +203,6 @@ export async function upsertGamesMutation(items: Game[]) {
     );
 }
 
-export async function transitionGamePhaseMutation(
-  gameId: ClientId,
-  to: "firstHalf" | "halftime" | "secondHalf",
-) {
-  return gamePhaseTransitionResultSchema.parse(
-    await parseResponse(
-      apiClient.api.collections.games[":gameId"].transitions.$post({
-        param: { gameId: String(gameId) },
-        json: { to },
-      }),
-    ),
-  );
-}
-
-export async function setGamePauseStateMutation(
-  gameId: ClientId,
-  body: {
-    half: "firstHalf" | "secondHalf";
-    paused: boolean;
-    clientId?: ClientId;
-  },
-) {
-  return gamePauseStateResultSchema.parse(
-    await parseResponse(
-      apiClient.api.collections.games[":gameId"]["pause-state"].$post({
-        param: { gameId: String(gameId) },
-        json: body,
-      }),
-    ),
-  );
-}
-
 export async function upsertActiveGameMutation(items: ActiveGame[]) {
   return activeGameSchema
     .array()
@@ -247,34 +219,18 @@ export async function deleteActiveGameMutation(ids: 1[]) {
   );
 }
 
-export async function upsertPauseToggleMutation(item: PauseToggle) {
-  return pauseToggleSchema.parse(
-    await parseResponse(
-      apiClient.api.collections["pause-toggles"][":pauseToggleId"].$put({
-        param: { pauseToggleId: item.id },
-        json: {
-          gameId: item.gameId,
-          half: item.half,
-        },
-      }),
-    ),
-  );
-}
-
-export async function deletePauseToggleMutation(id: ClientId) {
-  await parseResponse(
-    apiClient.api.collections["pause-toggles"][":pauseToggleId"].$delete({
-      param: { pauseToggleId: id },
-    }),
-  );
-}
-
-export async function getMatchClockSnapshotQuery(gameId: ClientId) {
-  return matchClockSnapshotSchema.parse(
-    await parseResponse(
-      apiClient.api.collections["match-clock"][":gameId"].$get({
-        param: { gameId: String(gameId) },
-      }),
+export async function sendMatchClockCommandMutation(
+  gameId: ClientId,
+  command: MatchClockCommand,
+): Promise<MatchClockCommandResult> {
+  return withServerTime(async () =>
+    matchClockCommandResultSchema.parse(
+      await parseResponse(
+        apiClient.api.collections["match-clock"][":gameId"].$post({
+          param: { gameId },
+          json: command,
+        }),
+      ),
     ),
   );
 }

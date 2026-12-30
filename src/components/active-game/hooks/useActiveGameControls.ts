@@ -1,14 +1,8 @@
 "use client";
 
-import {
-  type Dispatch,
-  type SetStateAction,
-  useCallback,
-  useEffect,
-  useRef,
-} from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useMatch } from "@/components/MatchProvider";
-import type { ActiveGame, Game } from "@/datamodel";
+import type { ActiveGame } from "@/datamodel";
 import {
   initialActiveGameControlsState,
   type MatchStatus,
@@ -16,30 +10,26 @@ import {
 } from "@/lib/matchControls";
 
 import { useAppCollections } from "@/useAppCollections";
-import { useServerMatchClock } from "@/useServerMatchClock";
+import { useMatchClock, useMatchClockCommands } from "@/useMatchClock";
 
 interface UseActiveGameControlsParams {
   activeGameData: ActiveGame | null;
-  activeGameRecord: Game | null;
   eventCount: number;
   firstHalfStartingPlayerNumbers: number[];
   goals: number;
   secondHalfStartingPlayerNumbers: number[];
   matchStatus: MatchStatus | null;
-  setMatchStatus: Dispatch<SetStateAction<MatchStatus | null>>;
   teamName: string | null;
   initialNowMs: number;
 }
 
 export function useActiveGameControls({
   activeGameData,
-  activeGameRecord,
   eventCount,
   firstHalfStartingPlayerNumbers,
   goals,
   secondHalfStartingPlayerNumbers,
   matchStatus,
-  setMatchStatus,
   teamName,
   initialNowMs,
 }: UseActiveGameControlsParams) {
@@ -47,27 +37,40 @@ export function useActiveGameControls({
     useMatch().actions;
   const setActiveGameControls = useMatch().setControls;
   const endMatchPendingRef = useRef(false);
-  const { activeGameCollection } = useAppCollections();
+  const { activeGameCollection, playerEventsCollection } = useAppCollections();
 
-  const {
-    activeHalf,
-    clearClockState,
-    eventElapsedSeconds,
-    isClockMutationPending,
-    isRunning,
-    minutes,
-    seconds,
-    startFirstHalf,
-    startHalftime,
-    startSecondHalf,
-    togglePause,
-  } = useServerMatchClock({
-    activeGameData,
-    activeGameRecord,
-    initialNowMs,
-    matchStatus,
-    setMatchStatus,
-  });
+  const { activeHalf, elapsedSeconds, isRunning, minutes, seconds } =
+    useMatchClock(activeGameData?.clock ?? null, initialNowMs);
+  const { isClockMutationPending, sendCommand } = useMatchClockCommands(
+    activeGameData?.gameId ?? null,
+  );
+
+  const startFirstHalf = useCallback(
+    () => sendCommand({ type: "startFirstHalf" }),
+    [sendCommand],
+  );
+  const startHalftime = useCallback(
+    () => sendCommand({ type: "startHalftime" }),
+    [sendCommand],
+  );
+  const startSecondHalf = useCallback(
+    () => sendCommand({ type: "startSecondHalf" }),
+    [sendCommand],
+  );
+  const togglePause = useCallback(() => {
+    if (activeHalf)
+      sendCommand({ type: isRunning ? "pause" : "resume", half: activeHalf });
+  }, [activeHalf, isRunning, sendCommand]);
+
+  // Another device may have set a lineup or recorded events before the change.
+  const previousStatus = useRef(matchStatus);
+  useEffect(() => {
+    if (previousStatus.current === matchStatus) return;
+    previousStatus.current = matchStatus;
+    playerEventsCollection.utils.refetch().catch((error: unknown) => {
+      console.error("Failed to refresh events after a phase change", error);
+    });
+  }, [matchStatus, playerEventsCollection]);
 
   const handleEndMatch = useCallback(async () => {
     if (!activeGameData || endMatchPendingRef.current) {
@@ -88,7 +91,6 @@ export function useActiveGameControls({
         }
       }
 
-      clearClockState();
       markMatchSaved();
       return true;
     } catch (error) {
@@ -106,7 +108,6 @@ export function useActiveGameControls({
   }, [
     activeGameCollection,
     activeGameData,
-    clearClockState,
     markMatchSaved,
     markMatchFailed,
     beginMatchSaving,
@@ -172,7 +173,7 @@ export function useActiveGameControls({
 
   return {
     activeHalf,
-    eventElapsedSeconds,
+    eventElapsedSeconds: elapsedSeconds,
     handleEndMatch,
     isRunning,
     minutes,

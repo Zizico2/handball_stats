@@ -54,9 +54,6 @@ function gameInsertRow(
     clientId: input.id,
     homeTeamId,
     createdAt: input.createdAt,
-    firstHalfStartedAtMs: null,
-    halftimeStartedAtMs: null,
-    secondHalfStartedAtMs: null,
   };
 }
 
@@ -126,7 +123,7 @@ export async function startGame(
   }
 
   try {
-    const { game, activeGame } = await insertGameAndActiveMarkerAtomic(
+    const { game } = await insertGameAndActiveMarkerAtomic(
       db,
       gameInsertRow(input, userId, team.id),
       userId,
@@ -135,7 +132,7 @@ export async function startGame(
     );
     return {
       game: dbRowToGame(game, input.homeTeamId),
-      activeGame: dbRowToActiveGame(activeGame, input.id, input.homeTeamId),
+      activeGame: dbRowToActiveGame(game, input.homeTeamId),
     };
   } catch (error) {
     if (isUniqueConstraintError(error) && (await loadActiveGame(db, userId))) {
