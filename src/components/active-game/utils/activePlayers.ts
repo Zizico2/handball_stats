@@ -1,8 +1,8 @@
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 import { comparePlayerEventOrder } from "./playerEventOrder";
 
-export function getActivePlayers(events: PlayerEvent[]): Set<number> {
-  const active = new Set<number>();
+export function getActivePlayers(events: PlayerEvent[]): Set<ClientId> {
+  const active = new Set<ClientId>();
   const sorted = [...events].sort(comparePlayerEventOrder);
   let clearedForSecondHalf = false;
 
@@ -12,10 +12,10 @@ export function getActivePlayers(events: PlayerEvent[]): Set<number> {
         active.clear();
         clearedForSecondHalf = true;
       }
-      active.add(event.player);
+      active.add(event.playerId);
     } else if (event.eventType === "substitution") {
-      active.delete(event.player);
-      active.add(event.event.playerIn);
+      active.delete(event.playerId);
+      active.add(event.event.playerInId);
     }
   }
 

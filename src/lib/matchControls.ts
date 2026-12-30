@@ -20,7 +20,8 @@ interface ActiveGameControlActions {
   onEndMatch: () => Promise<boolean>;
   onStartFirstHalf: () => void;
   onStartSecondHalf: () => void;
-  onStartHalftime: () => void;
+  onStartHalftime: () => Promise<boolean>;
+  onReturnToFirstHalf: () => Promise<boolean>;
   onTogglePause: () => void;
 }
 
@@ -113,6 +114,7 @@ export const initialActiveGameControlsState: ActiveGameControlsState = {
   onEndMatch: asyncNoop,
   onStartFirstHalf: noop,
   onStartSecondHalf: noop,
-  onStartHalftime: noop,
+  onStartHalftime: asyncNoop,
+  onReturnToFirstHalf: asyncNoop,
   onTogglePause: noop,
 };

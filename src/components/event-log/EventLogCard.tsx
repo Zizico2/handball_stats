@@ -1,12 +1,12 @@
 import { ListItem } from "@astryxdesign/core/List";
 import { formatHalfLabel } from "@/components/event-log/eventDisplay";
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 import { eventLabels } from "@/lib/display/eventLabels";
 import { formatMatchTime } from "@/lib/display/formatMatchTime";
 
 interface EventLogCardProps {
   event: PlayerEvent;
-  getPlayerLabel: (number: number) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
 }
 
 export function EventLogCard({ event, getPlayerLabel }: EventLogCardProps) {
@@ -23,15 +23,15 @@ export function EventLogCard({ event, getPlayerLabel }: EventLogCardProps) {
           .filter(Boolean)
           .join(" · ")
       : event.eventType === "substitution"
-        ? `In ${getPlayerLabel(event.event.playerIn)}`
+        ? `In ${getPlayerLabel(event.event.playerInId)}`
         : event.eventType === "twoMinuteSuspension"
-          ? `Served by ${getPlayerLabel(event.event.servedBy)}`
+          ? `Served by ${getPlayerLabel(event.event.servedById)}`
           : "";
   return (
     <ListItem
       startContent={<strong>{formatMatchTime(event.ellapsed_seconds)}</strong>}
       label={
-        <span>{`${getPlayerLabel(event.player)} · ${event.eventType === "startingPlayer" ? "Starting lineup" : eventLabels[event.eventType]}`}</span>
+        <span>{`${getPlayerLabel(event.playerId)} · ${event.eventType === "startingPlayer" ? "Starting lineup" : eventLabels[event.eventType]}`}</span>
       }
       description={
         <small>

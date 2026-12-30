@@ -5,12 +5,12 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { useMemo } from "react";
 import { EventLogTimeline } from "@/components/event-log/EventLogTimeline";
 import { UndoLastEventControl } from "@/components/event-log/UndoLastEventControl";
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 
 interface EventLogProps {
   events: PlayerEvent[];
-  getPlayerLabel?: (number: number) => string;
-  playerLabels?: Record<number, string>;
+  getPlayerLabel?: (playerId: ClientId) => string;
+  playerLabels?: Record<ClientId, string>;
   undoDisabled?: boolean;
   undoEventLabel?: string | null;
   onUndoLastEvent?: () => void;
@@ -29,8 +29,8 @@ export function EventLog({
       return getPlayerLabel;
     }
 
-    const labels = playerLabels ?? {};
-    return (number: number) => labels[number] ?? `#${number}`;
+    const labels = playerLabels ?? ({} as Record<ClientId, string>);
+    return (playerId: ClientId) => labels[playerId] ?? playerId;
   }, [getPlayerLabel, playerLabels]);
 
   return (

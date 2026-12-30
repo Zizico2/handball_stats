@@ -79,7 +79,7 @@ export type Player = z.infer<typeof playerSchema>;
 export const basePlayerEventSchema = z.object({
   id: clientIdSchema,
   sequence: z.int().positive().nullable().default(null),
-  player: playerSchema,
+  playerId: clientIdSchema,
   game_id: clientIdSchema,
   ellapsed_seconds: z.number(),
   half: matchHalfSchema,
@@ -90,7 +90,7 @@ export type EventStamp = Pick<
 >;
 export type BasePlayerEvent = z.infer<typeof basePlayerEventSchema>;
 
-function simpleDraft<T extends string, G extends string>(
+function simpleVoiceDraft<T extends string, G extends string>(
   eventType: T,
   eventGroup: G,
 ) {
@@ -101,58 +101,77 @@ function simpleDraft<T extends string, G extends string>(
   });
 }
 
-const interceptionDraft = simpleDraft("interception", "defense");
-export const interceptionEventSchema = withBase(interceptionDraft);
+function simpleEvent<T extends string, G extends string>(
+  eventType: T,
+  eventGroup: G,
+) {
+  return basePlayerEventSchema.extend({
+    eventType: z.literal(eventType),
+    eventGroup: z.literal(eventGroup),
+  });
+}
+
+const interceptionDraft = simpleVoiceDraft("interception", "defense");
+export const interceptionEventSchema = simpleEvent("interception", "defense");
 export type InterceptionEvent = z.infer<typeof interceptionEventSchema>;
 
-const sevenMeterConcededDraft = simpleDraft("sevenMeterConceded", "defense");
-export const sevenMeterConcededEventSchema = withBase(sevenMeterConcededDraft);
+const sevenMeterConcededDraft = simpleVoiceDraft(
+  "sevenMeterConceded",
+  "defense",
+);
+export const sevenMeterConcededEventSchema = simpleEvent(
+  "sevenMeterConceded",
+  "defense",
+);
 export type SevenMeterConcededEvent = z.infer<
   typeof sevenMeterConcededEventSchema
 >;
 
-const oneOnOneLostDraft = simpleDraft("oneOnOneLost", "defense");
-export const oneOnOneLostEventSchema = withBase(oneOnOneLostDraft);
+const oneOnOneLostDraft = simpleVoiceDraft("oneOnOneLost", "defense");
+export const oneOnOneLostEventSchema = simpleEvent("oneOnOneLost", "defense");
 export type OneOnOneLostEvent = z.infer<typeof oneOnOneLostEventSchema>;
 
-const blockedShotDraft = simpleDraft("blockedShot", "defense");
-export const blockedShotEventSchema = withBase(blockedShotDraft);
+const blockedShotDraft = simpleVoiceDraft("blockedShot", "defense");
+export const blockedShotEventSchema = simpleEvent("blockedShot", "defense");
 export type BlockedShotEvent = z.infer<typeof blockedShotEventSchema>;
 
-const offensiveFoulDraft = simpleDraft("offensiveFoul", "defense");
-export const offensiveFoulEventSchema = withBase(offensiveFoulDraft);
+const offensiveFoulDraft = simpleVoiceDraft("offensiveFoul", "defense");
+export const offensiveFoulEventSchema = simpleEvent("offensiveFoul", "defense");
 export type OffensiveFoulEvent = z.infer<typeof offensiveFoulEventSchema>;
 
-const provoked7meterDraft = simpleDraft("provoked7meter", "attack");
-export const provoked7meterEventSchema = withBase(provoked7meterDraft);
+const provoked7meterDraft = simpleVoiceDraft("provoked7meter", "attack");
+export const provoked7meterEventSchema = simpleEvent(
+  "provoked7meter",
+  "attack",
+);
 export type Provoked7meterEvent = z.infer<typeof provoked7meterEventSchema>;
 
-const provoked2minDraft = simpleDraft("provoked2min", "attack");
-export const provoked2minEventSchema = withBase(provoked2minDraft);
+const provoked2minDraft = simpleVoiceDraft("provoked2min", "attack");
+export const provoked2minEventSchema = simpleEvent("provoked2min", "attack");
 export type Provoked2minEvent = z.infer<typeof provoked2minEventSchema>;
 
-const travellingDraft = simpleDraft("travelling", "attack");
-export const travellingEventSchema = withBase(travellingDraft);
+const travellingDraft = simpleVoiceDraft("travelling", "attack");
+export const travellingEventSchema = simpleEvent("travelling", "attack");
 export type TravellingEvent = z.infer<typeof travellingEventSchema>;
 
-const dribbleFaultDraft = simpleDraft("dribbleFault", "attack");
-export const dribbleFaultEventSchema = withBase(dribbleFaultDraft);
+const dribbleFaultDraft = simpleVoiceDraft("dribbleFault", "attack");
+export const dribbleFaultEventSchema = simpleEvent("dribbleFault", "attack");
 export type DribbleFaultEvent = z.infer<typeof dribbleFaultEventSchema>;
 
-const forcingDraft = simpleDraft("forcing", "attack");
-export const forcingEventSchema = withBase(forcingDraft);
+const forcingDraft = simpleVoiceDraft("forcing", "attack");
+export const forcingEventSchema = simpleEvent("forcing", "attack");
 export type ForcingEvent = z.infer<typeof forcingEventSchema>;
 
-const lostBallDraft = simpleDraft("lostBall", "attack");
-export const lostBallEventSchema = withBase(lostBallDraft);
+const lostBallDraft = simpleVoiceDraft("lostBall", "attack");
+export const lostBallEventSchema = simpleEvent("lostBall", "attack");
 export type LostBallEvent = z.infer<typeof lostBallEventSchema>;
 
-const redCardDraft = simpleDraft("redCard", "sanction");
-export const redCardEventSchema = withBase(redCardDraft);
+const redCardDraft = simpleVoiceDraft("redCard", "sanction");
+export const redCardEventSchema = simpleEvent("redCard", "sanction");
 export type RedCardEvent = z.infer<typeof redCardEventSchema>;
 
-const yellowCardDraft = simpleDraft("yellowCard", "sanction");
-export const yellowCardEventSchema = withBase(yellowCardDraft);
+const yellowCardDraft = simpleVoiceDraft("yellowCard", "sanction");
+export const yellowCardEventSchema = simpleEvent("yellowCard", "sanction");
 export type YellowCardEvent = z.infer<typeof yellowCardEventSchema>;
 
 const twoMinuteSuspensionDraft = z.strictObject({
@@ -163,9 +182,13 @@ const twoMinuteSuspensionDraft = z.strictObject({
     servedBy: playerSchema,
   }),
 });
-export const twoMinuteSuspensionEventSchema = withBase(
-  twoMinuteSuspensionDraft,
-);
+export const twoMinuteSuspensionEventSchema = basePlayerEventSchema.extend({
+  eventType: z.literal("twoMinuteSuspension"),
+  eventGroup: z.literal("sanction"),
+  event: z.object({
+    servedById: clientIdSchema,
+  }),
+});
 export type TwoMinuteSuspensionEvent = z.infer<
   typeof twoMinuteSuspensionEventSchema
 >;
@@ -178,8 +201,14 @@ const twoMinuteSuspensionEndedDraft = z.strictObject({
     suspensionId: clientIdSchema,
   }),
 });
-export const twoMinuteSuspensionEndedEventSchema = withBase(
-  twoMinuteSuspensionEndedDraft,
+export const twoMinuteSuspensionEndedEventSchema = basePlayerEventSchema.extend(
+  {
+    eventType: z.literal("twoMinuteSuspensionEnded"),
+    eventGroup: z.literal("sanction"),
+    event: z.object({
+      suspensionId: clientIdSchema,
+    }),
+  },
 );
 export type TwoMinuteSuspensionEndedEvent = z.infer<
   typeof twoMinuteSuspensionEndedEventSchema
@@ -191,7 +220,11 @@ const shotDraft = z.strictObject({
   eventGroup: z.literal("attack"),
   event: shotSchema,
 });
-export const shotEventSchema = withBase(shotDraft);
+export const shotEventSchema = basePlayerEventSchema.extend({
+  eventType: z.literal("shot"),
+  eventGroup: z.literal("attack"),
+  event: shotSchema,
+});
 export type ShotEvent = z.infer<typeof shotEventSchema>;
 
 const substitutionDraft = z.strictObject({
@@ -202,11 +235,19 @@ const substitutionDraft = z.strictObject({
     playerIn: playerSchema,
   }),
 });
-export const substitutionEventSchema = withBase(substitutionDraft);
+export const substitutionEventSchema = basePlayerEventSchema.extend({
+  eventType: z.literal("substitution"),
+  eventGroup: z.literal("substitution"),
+  event: z.object({
+    playerInId: clientIdSchema,
+  }),
+});
 export type SubstitutionEvent = z.infer<typeof substitutionEventSchema>;
 
-const startingPlayerDraft = simpleDraft("startingPlayer", "substitution");
-export const startingPlayerEventSchema = withBase(startingPlayerDraft);
+export const startingPlayerEventSchema = simpleEvent(
+  "startingPlayer",
+  "substitution",
+);
 export type StartingPlayerEvent = z.infer<typeof startingPlayerEventSchema>;
 
 // Starting players are set during lineup selection, outside live event entry.
@@ -273,12 +314,6 @@ export const eventGroupSchema = z.enum(
 );
 export type EventGroup = z.infer<typeof eventGroupSchema>;
 
-function withBase<T extends z.core.$ZodShape>(
-  schema: z.ZodObject<T, z.core.$strict>,
-) {
-  return basePlayerEventSchema.extend(schema.shape);
-}
-
 export const teamSchema = z.object({
   id: clientIdSchema,
   name: z.string(),
@@ -296,10 +331,18 @@ export type TeamPlayer = z.infer<typeof teamPlayerSchema>;
 export const quickSubPairSchema = z.object({
   id: clientIdSchema,
   teamId: clientIdSchema,
-  playerNumberA: z.number(),
-  playerNumberB: z.number(),
+  playerAId: clientIdSchema,
+  playerBId: clientIdSchema,
 });
 export type QuickSubPair = z.infer<typeof quickSubPairSchema>;
+
+export const gamePlayerSchema = z.object({
+  id: clientIdSchema,
+  gameId: clientIdSchema,
+  name: z.string(),
+  number: playerSchema,
+});
+export type GamePlayer = z.infer<typeof gamePlayerSchema>;
 
 export const gameSchema = z.object({
   id: clientIdSchema,
@@ -332,6 +375,7 @@ export type MatchClock = z.infer<typeof matchClockSchema>;
 export const matchClockCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("startFirstHalf") }),
   z.object({ type: z.literal("startHalftime") }),
+  z.object({ type: z.literal("returnToFirstHalf") }),
   z.object({ type: z.literal("startSecondHalf") }),
   z.object({ type: z.literal("pause"), half: matchHalfSchema }),
   z.object({ type: z.literal("resume"), half: matchHalfSchema }),

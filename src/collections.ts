@@ -8,6 +8,7 @@ import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type {
   ActiveGame,
   Game,
+  GamePlayer,
   PlayerEvent,
   QuickSubPair,
   Team,
@@ -15,6 +16,7 @@ import type {
 } from "@/datamodel";
 import {
   activeGameSchema,
+  gamePlayerSchema,
   gameSchema,
   playerEventSchema,
   quickSubPairSchema,
@@ -253,13 +255,31 @@ export const teamPlayersCollection = collectionOptions(
       onInsert: async ({ transaction, collection }) => {
         const newItems = transaction.mutations.map((m) => m.modified);
         await createTeamPlayersMutation(newItems);
-        await collection.utils.refetch();
+        await Promise.all([
+          collection.utils.refetch(),
+          client.collection(gamePlayersCollection).utils.refetch(),
+        ]);
       },
       onDelete: async ({ transaction, collection }) => {
         const ids = transaction.mutations.map((m) => m.key);
         await deleteTeamPlayersMutation(ids);
         await collection.utils.refetch();
       },
+    });
+  },
+);
+
+export const gamePlayersCollection = collectionOptions(
+  "game-players",
+  (client) => {
+    const queryFns = queryFnsFor(client);
+    return queryCollectionOptions({
+      id: "game-players",
+      queryKey: ["game-players"],
+      queryClient: client.requireDependency<QueryClient>("queryClient"),
+      schema: gamePlayerSchema,
+      getKey: (item: GamePlayer) => `${item.gameId}:${item.id}`,
+      queryFn: queryFns.listGamePlayersQuery,
     });
   },
 );
@@ -370,6 +390,10 @@ export const teamPlayersLiveQuery = {
   query: (q: InitialQueryBuilder) => q.from({ player: teamPlayersCollection }),
 };
 
+export const gamePlayersLiveQuery = {
+  query: (q: InitialQueryBuilder) => q.from({ player: gamePlayersCollection }),
+};
+
 export const quickSubPairsLiveQuery = {
   query: (q: InitialQueryBuilder) => q.from({ pair: quickSubPairsCollection }),
 };
@@ -386,6 +410,7 @@ export const activeGameLiveQuery = {
 export function materializeCollections(client: DbClient) {
   return {
     activeGameCollection: client.collection(activeGameCollection),
+    gamePlayersCollection: client.collection(gamePlayersCollection),
     gamesCollection: client.collection(gamesCollection),
     playerEventsCollection: client.collection(playerEventsCollection),
     quickSubPairsCollection: client.collection(quickSubPairsCollection),

@@ -20,7 +20,7 @@ const GAME = {
 const STARTING_EVENTS = [
   {
     id: testClientId(21),
-    player: 7,
+    playerId: PLAYERS[0].id,
     game_id: E2E_GAME_ID,
     ellapsed_seconds: 0,
     half: "firstHalf" as const,
@@ -29,7 +29,7 @@ const STARTING_EVENTS = [
   },
   {
     id: testClientId(22),
-    player: 12,
+    playerId: PLAYERS[1].id,
     game_id: E2E_GAME_ID,
     ellapsed_seconds: 0,
     half: "firstHalf" as const,

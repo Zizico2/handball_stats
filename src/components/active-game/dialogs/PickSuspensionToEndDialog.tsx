@@ -6,10 +6,10 @@ import type { ClientId } from "@/datamodel";
 
 interface PickSuspensionToEndDialogProps {
   activeSuspensions: ActiveSuspension[];
-  getPlayerLabel: (number: number) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
   open: boolean;
   onPick: (
-    selection: { player: number; suspensionId: ClientId } | null,
+    selection: { playerId: ClientId; suspensionId: ClientId } | null,
   ) => void;
 }
 
@@ -23,9 +23,9 @@ export function PickSuspensionToEndDialog({
     <ListSelectionModal
       isOpen={open}
       options={activeSuspensions.map((suspension) => ({
-        text: `${getPlayerLabel(suspension.offender)} — served by ${getPlayerLabel(suspension.servedBy)} — ${suspension.half === "firstHalf" ? "1st Half" : "2nd Half"} ${formatTime(suspension.ellapsedSeconds)}`,
+        text: `${getPlayerLabel(suspension.offenderId)} — served by ${getPlayerLabel(suspension.servedById)} — ${suspension.half === "firstHalf" ? "1st Half" : "2nd Half"} ${formatTime(suspension.ellapsedSeconds)}`,
         key: suspension.id,
-        value: { player: suspension.offender, suspensionId: suspension.id },
+        value: { playerId: suspension.offenderId, suspensionId: suspension.id },
       }))}
       title="End 2 Minute Suspension"
       onPickOption={onPick}

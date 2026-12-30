@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
+  confirmStartHalftime,
   ensureBenchPlayer,
   startGameWithLineupAndFirstHalf,
 } from "./helpers/activeGame";
@@ -83,7 +84,7 @@ test.describe("match clock on two devices", () => {
         Math.abs((await readSeconds(page)) - (await readSeconds(other))),
       ).toBeLessThanOrEqual(1);
 
-      await page.getByRole("button", { name: "Start halftime" }).click();
+      await confirmStartHalftime(page);
       await expect(other.getByText("Halftime · Break")).toBeVisible(SYNC);
       await expect(timer(other)).toHaveText(
         (await timer(page).textContent()) ?? "",

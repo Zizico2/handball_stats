@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { useMatch } from "@/components/MatchProvider";
-import type { ActiveGame } from "@/datamodel";
+import type { ActiveGame, ClientId } from "@/datamodel";
 import { subscribeActiveMatchVisibilityRefresh } from "@/lib/activeMatchSync";
 import {
   initialActiveGameControlsState,
@@ -16,9 +16,9 @@ import { useMatchClock, useMatchClockCommands } from "@/useMatchClock";
 interface UseActiveGameControlsParams {
   activeGameData: ActiveGame | null;
   eventCount: number;
-  firstHalfStartingPlayerNumbers: number[];
+  firstHalfStartingPlayerIds: ClientId[];
   goals: number;
-  secondHalfStartingPlayerNumbers: number[];
+  secondHalfStartingPlayerIds: ClientId[];
   matchStatus: MatchStatus | null;
   teamName: string | null;
   initialNowMs: number;
@@ -27,9 +27,9 @@ interface UseActiveGameControlsParams {
 export function useActiveGameControls({
   activeGameData,
   eventCount,
-  firstHalfStartingPlayerNumbers,
+  firstHalfStartingPlayerIds,
   goals,
-  secondHalfStartingPlayerNumbers,
+  secondHalfStartingPlayerIds,
   matchStatus,
   teamName,
   initialNowMs,
@@ -46,21 +46,27 @@ export function useActiveGameControls({
     activeGameData?.gameId ?? null,
   );
 
-  const startFirstHalf = useCallback(
-    () => sendCommand({ type: "startFirstHalf" }),
-    [sendCommand],
-  );
+  const startFirstHalf = useCallback(() => {
+    void sendCommand({ type: "startFirstHalf" });
+  }, [sendCommand]);
   const startHalftime = useCallback(
     () => sendCommand({ type: "startHalftime" }),
     [sendCommand],
   );
-  const startSecondHalf = useCallback(
-    () => sendCommand({ type: "startSecondHalf" }),
+  const returnToFirstHalf = useCallback(
+    () => sendCommand({ type: "returnToFirstHalf" }),
     [sendCommand],
   );
+  const startSecondHalf = useCallback(() => {
+    void sendCommand({ type: "startSecondHalf" });
+  }, [sendCommand]);
   const togglePause = useCallback(() => {
-    if (activeHalf)
-      sendCommand({ type: isRunning ? "pause" : "resume", half: activeHalf });
+    if (activeHalf) {
+      void sendCommand({
+        type: isRunning ? "pause" : "resume",
+        half: activeHalf,
+      });
+    }
   }, [activeHalf, isRunning, sendCommand]);
 
   // Refresh both active-game state and events whenever this tab becomes
@@ -116,8 +122,8 @@ export function useActiveGameControls({
   ]);
 
   useEffect(() => {
-    const disableStartFirstHalf = firstHalfStartingPlayerNumbers.length === 0;
-    const disableStartSecondHalf = secondHalfStartingPlayerNumbers.length === 0;
+    const disableStartFirstHalf = firstHalfStartingPlayerIds.length === 0;
+    const disableStartSecondHalf = secondHalfStartingPlayerIds.length === 0;
     const primary = resolvePrimaryClockAction({
       hasActiveGame: activeGameData !== null,
       matchStatus,
@@ -147,6 +153,7 @@ export function useActiveGameControls({
       onStartFirstHalf: startFirstHalf,
       onStartSecondHalf: startSecondHalf,
       onStartHalftime: startHalftime,
+      onReturnToFirstHalf: returnToFirstHalf,
       onTogglePause: togglePause,
     });
 
@@ -162,8 +169,9 @@ export function useActiveGameControls({
     isRunning,
     matchStatus,
     minutes,
-    firstHalfStartingPlayerNumbers.length,
-    secondHalfStartingPlayerNumbers.length,
+    firstHalfStartingPlayerIds.length,
+    returnToFirstHalf,
+    secondHalfStartingPlayerIds.length,
     seconds,
     setActiveGameControls,
     startFirstHalf,

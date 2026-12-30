@@ -1,29 +1,33 @@
 import { describe, expect, test } from "vitest";
 import {
-  getActiveSuspensionPlayerNumbers,
+  getActiveSuspensionPlayerIds,
   getActiveSuspensions,
   getActiveSuspensionsForPlayer,
   suspensionsForPlayer,
   warningParticipant,
 } from "@/components/active-game/utils/activeSuspensions";
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 import { testClientId } from "@/testing/clientId";
+
+const P7 = testClientId(70);
+const P9 = testClientId(90);
+const P12 = testClientId(120);
 
 function suspension(
   id: number,
-  offender: number,
-  servedBy = offender,
+  offenderId: ClientId,
+  servedById = offenderId,
 ): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
-    player: offender,
+    playerId: offenderId,
     game_id: testClientId(100),
     ellapsed_seconds: id * 10,
     half: id % 2 === 0 ? "secondHalf" : "firstHalf",
     eventType: "twoMinuteSuspension",
     eventGroup: "sanction",
-    event: { servedBy },
+    event: { servedById },
   };
 }
 
@@ -31,7 +35,7 @@ function ended(id: number, suspensionId: number): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
-    player: 7,
+    playerId: P7,
     game_id: testClientId(100),
     ellapsed_seconds: id * 10,
     half: "secondHalf",
@@ -43,24 +47,24 @@ function ended(id: number, suspensionId: number): PlayerEvent {
 
 describe("active suspensions", () => {
   test("keeps a suspension active until its matching end event", () => {
-    const events = [suspension(1, 7, 12), ended(2, 1)];
+    const events = [suspension(1, P7, P12), ended(2, 1)];
 
     expect(getActiveSuspensions(events)).toEqual([]);
-    expect(getActiveSuspensionPlayerNumbers(events)).toEqual(new Set());
+    expect(getActiveSuspensionPlayerIds(events)).toEqual(new Set());
   });
 
   test("marks both offender and serving player", () => {
-    const events = [suspension(1, 7, 12), suspension(2, 9)];
+    const events = [suspension(1, P7, P12), suspension(2, P9)];
 
-    expect(getActiveSuspensionPlayerNumbers(events)).toEqual(
-      new Set([7, 12, 9]),
+    expect(getActiveSuspensionPlayerIds(events)).toEqual(
+      new Set([P7, P12, P9]),
     );
-    expect(getActiveSuspensionsForPlayer(events, 12)).toHaveLength(1);
-    expect(getActiveSuspensionsForPlayer(events, 7)).toHaveLength(1);
+    expect(getActiveSuspensionsForPlayer(events, P12)).toHaveLength(1);
+    expect(getActiveSuspensionsForPlayer(events, P7)).toHaveLength(1);
   });
 
   test("supports repeated and unordered events", () => {
-    const events = [ended(5, 1), suspension(2, 9), suspension(1, 7, 12)];
+    const events = [ended(5, 1), suspension(2, P9), suspension(1, P7, P12)];
 
     expect(getActiveSuspensions(events).map((item) => item.id)).toEqual([
       testClientId(2),
@@ -68,11 +72,11 @@ describe("active suspensions", () => {
   });
 
   test("returns suspension metadata for warning details", () => {
-    expect(getActiveSuspensions([suspension(3, 7, 12)])).toEqual([
+    expect(getActiveSuspensions([suspension(3, P7, P12)])).toEqual([
       {
         id: testClientId(3),
-        offender: 7,
-        servedBy: 12,
+        offenderId: P7,
+        servedById: P12,
         half: "firstHalf",
         ellapsedSeconds: 30,
       },
@@ -80,7 +84,7 @@ describe("active suspensions", () => {
   });
 
   test("does not expire during a first-half overrun or halftime", () => {
-    const overrunStart = suspension(7, 7, 12);
+    const overrunStart = suspension(7, P7, P12);
     overrunStart.ellapsed_seconds = 1905;
     const secondHalfEnd = ended(8, 7);
     secondHalfEnd.half = "secondHalf";
@@ -91,7 +95,7 @@ describe("active suspensions", () => {
   });
 
   test("restores and removes warnings as matching events are undone", () => {
-    const start = suspension(9, 7, 12);
+    const start = suspension(9, P7, P12);
     const end = ended(10, 9);
 
     expect(getActiveSuspensions([start, end])).toEqual([]);
@@ -101,9 +105,9 @@ describe("active suspensions", () => {
 });
 
 test("warns about the incoming player and skips suspension ends", () => {
-  const active = getActiveSuspensions([suspension(1, 7, 12)]);
-  expect(suspensionsForPlayer(active, 12)).toEqual(active);
-  expect(suspensionsForPlayer(active, 7)).toEqual(active);
+  const active = getActiveSuspensions([suspension(1, P7, P12)]);
+  expect(suspensionsForPlayer(active, P12)).toEqual(active);
+  expect(suspensionsForPlayer(active, P7)).toEqual(active);
   expect(
     warningParticipant({
       player: 7,

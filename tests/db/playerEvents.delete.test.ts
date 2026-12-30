@@ -23,6 +23,16 @@ async function seedEvent() {
     .insert(schema.teams)
     .values({ userId: USER_ID, clientId: testClientId(1), name: "Home" })
     .returning();
+  const [player] = await db
+    .insert(schema.teamPlayers)
+    .values({
+      userId: USER_ID,
+      clientId: testClientId(11),
+      teamId: team.id,
+      name: "Alex",
+      number: 7,
+    })
+    .returning();
   const [game] = await db
     .insert(schema.games)
     .values({
@@ -35,7 +45,7 @@ async function seedEvent() {
   await db.insert(schema.playerEvents).values({
     userId: USER_ID,
     clientId: EVENT_ID,
-    player: 7,
+    playerId: player.id,
     gameId: game.id,
     ellapsedSeconds: 15,
     eventType: "lostBall",

@@ -5,6 +5,8 @@ import {
   activeGameStateSchema,
   type ClientId,
   type Game,
+  type GamePlayer,
+  gamePlayerSchema,
   gameSchema,
   type MatchClockCommand,
   type MatchClockCommandResult,
@@ -45,6 +47,7 @@ export type CollectionQueryFns = {
   listPlayerEventsQuery: () => Promise<PlayerEvent[]>;
   listTeamsQuery: () => Promise<Team[]>;
   listTeamPlayersQuery: () => Promise<TeamPlayer[]>;
+  listGamePlayersQuery: () => Promise<GamePlayer[]>;
   listGamesQuery: () => Promise<Game[]>;
   listActiveGameQuery: () => Promise<ActiveGame[]>;
   listQuickSubPairsQuery: () => Promise<QuickSubPair[]>;
@@ -69,6 +72,13 @@ export function createCollectionQueries(client: ApiClient): CollectionQueryFns {
         .array()
         .parse(
           await parseResponse(client.api.collections["team-players"].$get()),
+        );
+    },
+    async listGamePlayersQuery() {
+      return gamePlayerSchema
+        .array()
+        .parse(
+          await parseResponse(client.api.collections["game-players"].$get()),
         );
     },
     async listGamesQuery() {
@@ -99,6 +109,7 @@ export const collectionQueries = createCollectionQueries(apiClient);
 
 export const {
   listActiveGameQuery,
+  listGamePlayersQuery,
   listGamesQuery,
   listPlayerEventsQuery,
   listQuickSubPairsQuery,

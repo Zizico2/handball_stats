@@ -113,7 +113,7 @@ function hasSamePlayerEventIntent(actual: PlayerEvent, expected: PlayerEvent) {
   return (
     actual.id === expected.id &&
     actual.game_id === expected.game_id &&
-    actual.player === expected.player &&
+    actual.playerId === expected.playerId &&
     actual.half === expected.half &&
     actual.eventType === expected.eventType &&
     actual.eventGroup === expected.eventGroup &&

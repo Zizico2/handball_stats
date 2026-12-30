@@ -8,8 +8,8 @@ import { comparePlayerEventOrder } from "./playerEventOrder";
 
 export interface ActiveSuspension {
   id: ClientId;
-  offender: number;
-  servedBy: number;
+  offenderId: ClientId;
+  servedById: ClientId;
   half: MatchHalf;
   ellapsedSeconds: number;
 }
@@ -43,8 +43,8 @@ export function getActiveSuspensions(
     .sort(comparePlayerEventOrder)
     .map((event) => ({
       id: event.id,
-      offender: event.player,
-      servedBy: event.event.servedBy,
+      offenderId: event.playerId,
+      servedById: event.event.servedById,
       half: event.half,
       ellapsedSeconds: event.ellapsed_seconds,
     }));
@@ -52,9 +52,9 @@ export function getActiveSuspensions(
 
 export function getActiveSuspensionsForPlayer(
   events: PlayerEvent[],
-  player: number,
+  playerId: ClientId,
 ): ActiveSuspension[] {
-  return suspensionsForPlayer(getActiveSuspensions(events), player);
+  return suspensionsForPlayer(getActiveSuspensions(events), playerId);
 }
 
 export function warningParticipant(draft: PlayerEventDraft) {
@@ -66,21 +66,21 @@ export function warningParticipant(draft: PlayerEventDraft) {
 
 export function suspensionsForPlayer(
   suspensions: ActiveSuspension[],
-  player: number,
+  playerId: ClientId,
 ) {
   return suspensions.filter(
     (suspension) =>
-      suspension.offender === player || suspension.servedBy === player,
+      suspension.offenderId === playerId || suspension.servedById === playerId,
   );
 }
 
-export function getActiveSuspensionPlayerNumbers(
+export function getActiveSuspensionPlayerIds(
   events: PlayerEvent[],
-): Set<number> {
-  const playerNumbers = new Set<number>();
+): Set<ClientId> {
+  const playerIds = new Set<ClientId>();
   for (const suspension of getActiveSuspensions(events)) {
-    playerNumbers.add(suspension.offender);
-    playerNumbers.add(suspension.servedBy);
+    playerIds.add(suspension.offenderId);
+    playerIds.add(suspension.servedById);
   }
-  return playerNumbers;
+  return playerIds;
 }

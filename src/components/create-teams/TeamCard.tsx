@@ -8,7 +8,7 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { useState } from "react";
 import { Action as Button } from "@/components/ui/Court";
 import type { QuickSubPair, Team, TeamPlayer } from "@/datamodel";
-import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
+import { formatPlayerLabelById } from "@/lib/display/formatPlayerLabel";
 import { quickSubPairReferencesPlayer } from "@/lib/quickSubPairs";
 
 interface TeamCardProps {
@@ -97,7 +97,7 @@ export function TeamCard({
             <ListItem
               key={pair.id}
               label={
-                <span>{`${formatPlayerLabel(pair.playerNumberA, players)} ↔ ${formatPlayerLabel(pair.playerNumberB, players)}`}</span>
+                <span>{`${formatPlayerLabelById(pair.playerAId, players)} ↔ ${formatPlayerLabelById(pair.playerBId, players)}`}</span>
               }
               endContent={
                 <Button

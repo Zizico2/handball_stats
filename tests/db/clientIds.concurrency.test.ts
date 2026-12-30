@@ -55,28 +55,73 @@ function remove(
   );
 }
 
+async function seedRosteredGame(options: {
+  teamClientId: ClientId;
+  gameClientId: ClientId;
+  players: Array<{ clientId: ClientId; name: string; number: number }>;
+  clockPhase?: "notStarted" | "firstHalf" | "halftime" | "secondHalf";
+  clockAccumulatedMs?: number;
+  clockRunningSinceMs?: number | null;
+}) {
+  const db = getTestDb();
+  const [team] = await db
+    .insert(schema.teams)
+    .values({ userId: USER_ID, clientId: options.teamClientId, name: "Home" })
+    .returning();
+  const teamPlayers = await db
+    .insert(schema.teamPlayers)
+    .values(
+      options.players.map((p) => ({
+        userId: USER_ID,
+        clientId: p.clientId,
+        teamId: team.id,
+        name: p.name,
+        number: p.number,
+      })),
+    )
+    .returning();
+  const [game] = await db
+    .insert(schema.games)
+    .values({
+      userId: USER_ID,
+      clientId: options.gameClientId,
+      homeTeamId: team.id,
+      createdAt: "2026-08-01T00:00:00.000Z",
+      clockPhase: options.clockPhase ?? "notStarted",
+      clockAccumulatedMs: options.clockAccumulatedMs ?? 0,
+      clockRunningSinceMs: options.clockRunningSinceMs ?? null,
+    })
+    .returning();
+  await db.insert(schema.gamePlayers).values(
+    teamPlayers.map((p) => ({
+      userId: USER_ID,
+      gameId: game.id,
+      teamPlayerId: p.id,
+      name: p.name,
+      number: p.number,
+    })),
+  );
+  return { team, game, teamPlayers };
+}
+
 describe("client UUID concurrency (libSQL)", () => {
   beforeEach(resetAppTables);
   test("delayed events keep their original match time and never change halves", async () => {
     const db = getTestDb();
-    const [team] = await db
-      .insert(schema.teams)
-      .values({ userId: USER_ID, clientId: testClientId(1), name: "Home" })
-      .returning();
     const game_id = testClientId(2);
+    const playerId = testClientId(70);
     const now = Date.now();
-    await db.insert(schema.games).values({
-      userId: USER_ID,
-      clientId: game_id,
-      homeTeamId: team.id,
-      createdAt: new Date(now).toISOString(),
+    await seedRosteredGame({
+      teamClientId: testClientId(1),
+      gameClientId: game_id,
+      players: [{ clientId: playerId, name: "Alex", number: 7 }],
       clockPhase: "firstHalf",
       clockRunningSinceMs: now - 60000,
     });
     const event = {
       id: testClientId(3),
       game_id,
-      player: 7,
+      playerId,
       eventType: "yellowCard",
       eventGroup: "sanction",
       ellapsed_seconds: 12,
@@ -111,17 +156,11 @@ describe("client UUID concurrency (libSQL)", () => {
   });
 
   test("a fast device clock is clamped even while the match is paused", async () => {
-    const db = getTestDb();
-    const [team] = await db
-      .insert(schema.teams)
-      .values({ userId: USER_ID, clientId: testClientId(1), name: "Home" })
-      .returning();
-    const now = Date.now();
-    await db.insert(schema.games).values({
-      userId: USER_ID,
-      clientId: testClientId(2),
-      homeTeamId: team.id,
-      createdAt: new Date(now).toISOString(),
+    const playerId = testClientId(71);
+    await seedRosteredGame({
+      teamClientId: testClientId(1),
+      gameClientId: testClientId(2),
+      players: [{ clientId: playerId, name: "Alex", number: 7 }],
       clockPhase: "firstHalf",
       clockAccumulatedMs: 60_000,
     });
@@ -130,7 +169,7 @@ describe("client UUID concurrency (libSQL)", () => {
         {
           id,
           game_id: testClientId(2),
-          player: 7,
+          playerId,
           eventType: "yellowCard",
           eventGroup: "sanction",
           half: "firstHalf",
@@ -218,16 +257,16 @@ describe("client UUID concurrency (libSQL)", () => {
         {
           id: pairIds[0],
           teamId: teamIds[0],
-          playerNumberA: 1,
-          playerNumberB: 2,
+          playerAId: playerIds[0],
+          playerBId: playerIds[1],
         },
       ]),
       post(quickSubPairsRoutes, [
         {
           id: pairIds[1],
           teamId: teamIds[0],
-          playerNumberA: 3,
-          playerNumberB: 4,
+          playerAId: playerIds[2],
+          playerBId: playerIds[3],
         },
       ]),
     ]);
@@ -259,25 +298,24 @@ describe("client UUID concurrency (libSQL)", () => {
     const db = getTestDb();
     const teamClientId = testClientId(300);
     const gameClientId = testClientId(301);
-    const [team] = await db
-      .insert(schema.teams)
-      .values({ userId: USER_ID, clientId: teamClientId, name: "Home" })
-      .returning();
-    const [game] = await db
-      .insert(schema.games)
-      .values({
-        userId: USER_ID,
-        clientId: gameClientId,
-        homeTeamId: team.id,
-        createdAt: "2026-08-01T00:00:00.000Z",
-      })
-      .returning();
+    const p7 = testClientId(307);
+    const p9 = testClientId(309);
+    const p12 = testClientId(312);
+    const { game } = await seedRosteredGame({
+      teamClientId,
+      gameClientId,
+      players: [
+        { clientId: p7, name: "Alex", number: 7 },
+        { clientId: p9, name: "Casey", number: 9 },
+        { clientId: p12, name: "Blake", number: 12 },
+      ],
+    });
 
-    const eventBody = (id: ClientId, player: number) => [
+    const eventBody = (id: ClientId, playerId: ClientId) => [
       {
         id,
         sequence: null,
-        player,
+        playerId,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",
@@ -287,8 +325,8 @@ describe("client UUID concurrency (libSQL)", () => {
     ];
     const firstIds = [testClientId(401), testClientId(402)];
     const responses = await Promise.all([
-      post(playerEventsRoutes, eventBody(firstIds[0], 7)),
-      post(playerEventsRoutes, eventBody(firstIds[1], 9)),
+      post(playerEventsRoutes, eventBody(firstIds[0], p7)),
+      post(playerEventsRoutes, eventBody(firstIds[1], p9)),
     ]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     const responseEvents = await Promise.all(
@@ -321,7 +359,7 @@ describe("client UUID concurrency (libSQL)", () => {
     const thirdId = testClientId(403);
     const thirdResponse = await post(
       playerEventsRoutes,
-      eventBody(thirdId, 12),
+      eventBody(thirdId, p12),
     );
     expect(thirdResponse.status).toBe(200);
     expect(await thirdResponse.json()).toEqual([
@@ -342,15 +380,15 @@ describe("client UUID concurrency (libSQL)", () => {
     const gameClientId = testClientId(501);
     const suspensionId = testClientId(502);
     const endId = testClientId(503);
-    const [team] = await db
-      .insert(schema.teams)
-      .values({ userId: USER_ID, clientId: teamClientId, name: "Home" })
-      .returning();
-    await db.insert(schema.games).values({
-      userId: USER_ID,
-      clientId: gameClientId,
-      homeTeamId: team.id,
-      createdAt: "2026-08-01T00:00:00.000Z",
+    const p7 = testClientId(507);
+    const p12 = testClientId(512);
+    await seedRosteredGame({
+      teamClientId,
+      gameClientId,
+      players: [
+        { clientId: p7, name: "Alex", number: 7 },
+        { clientId: p12, name: "Blake", number: 12 },
+      ],
       clockPhase: "firstHalf",
       clockRunningSinceMs: Date.now() - 1_000,
     });
@@ -359,29 +397,29 @@ describe("client UUID concurrency (libSQL)", () => {
       {
         id: suspensionId,
         sequence: null,
-        player: 7,
+        playerId: p7,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspension",
         eventGroup: "sanction",
-        event: { servedBy: 12 },
+        event: { servedById: p12 },
       },
     ]);
     expect(suspensionResponse.status).toBe(200);
     const suspension = (await suspensionResponse.json())[0];
     expect(suspension).toMatchObject({
       id: suspensionId,
-      player: 7,
+      playerId: p7,
       eventType: "twoMinuteSuspension",
-      event: { servedBy: 12 },
+      event: { servedById: p12 },
     });
 
     const endResponse = await post(playerEventsRoutes, [
       {
         id: endId,
         sequence: null,
-        player: 7,
+        playerId: p7,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",
@@ -393,7 +431,7 @@ describe("client UUID concurrency (libSQL)", () => {
     expect(endResponse.status).toBe(200);
     expect((await endResponse.json())[0]).toMatchObject({
       id: endId,
-      player: 7,
+      playerId: p7,
       eventType: "twoMinuteSuspensionEnded",
       event: { suspensionId },
     });
@@ -402,7 +440,7 @@ describe("client UUID concurrency (libSQL)", () => {
       {
         id: testClientId(504),
         sequence: null,
-        player: 7,
+        playerId: p7,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",
@@ -417,7 +455,7 @@ describe("client UUID concurrency (libSQL)", () => {
       {
         id: testClientId(505),
         sequence: null,
-        player: 7,
+        playerId: p7,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",
@@ -442,20 +480,15 @@ describe("client UUID concurrency (libSQL)", () => {
   });
 
   test("accepts a suspension start and end in the same POST batch", async () => {
-    const db = getTestDb();
     const teamClientId = testClientId(600);
     const gameClientId = testClientId(601);
     const suspensionId = testClientId(602);
     const endId = testClientId(603);
-    const [team] = await db
-      .insert(schema.teams)
-      .values({ userId: USER_ID, clientId: teamClientId, name: "Home" })
-      .returning();
-    await db.insert(schema.games).values({
-      userId: USER_ID,
-      clientId: gameClientId,
-      homeTeamId: team.id,
-      createdAt: "2026-08-01T00:00:00.000Z",
+    const p7 = testClientId(607);
+    await seedRosteredGame({
+      teamClientId,
+      gameClientId,
+      players: [{ clientId: p7, name: "Alex", number: 7 }],
       clockPhase: "firstHalf",
       clockRunningSinceMs: Date.now() - 1_000,
     });
@@ -464,18 +497,18 @@ describe("client UUID concurrency (libSQL)", () => {
       {
         id: suspensionId,
         sequence: null,
-        player: 7,
+        playerId: p7,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspension",
         eventGroup: "sanction",
-        event: { servedBy: 7 },
+        event: { servedById: p7 },
       },
       {
         id: endId,
         sequence: null,
-        player: 7,
+        playerId: p7,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",
@@ -488,13 +521,13 @@ describe("client UUID concurrency (libSQL)", () => {
     expect(await response.json()).toEqual([
       expect.objectContaining({
         id: suspensionId,
-        player: 7,
+        playerId: p7,
         eventType: "twoMinuteSuspension",
-        event: { servedBy: 7 },
+        event: { servedById: p7 },
       }),
       expect.objectContaining({
         id: endId,
-        player: 7,
+        playerId: p7,
         eventType: "twoMinuteSuspensionEnded",
         event: { suspensionId },
       }),
@@ -502,19 +535,14 @@ describe("client UUID concurrency (libSQL)", () => {
   });
 
   test("concurrent duplicate suspension ends return 409 instead of 500", async () => {
-    const db = getTestDb();
     const teamClientId = testClientId(700);
     const gameClientId = testClientId(701);
     const suspensionId = testClientId(702);
-    const [team] = await db
-      .insert(schema.teams)
-      .values({ userId: USER_ID, clientId: teamClientId, name: "Home" })
-      .returning();
-    await db.insert(schema.games).values({
-      userId: USER_ID,
-      clientId: gameClientId,
-      homeTeamId: team.id,
-      createdAt: "2026-08-01T00:00:00.000Z",
+    const p7 = testClientId(707);
+    await seedRosteredGame({
+      teamClientId,
+      gameClientId,
+      players: [{ clientId: p7, name: "Alex", number: 7 }],
       clockPhase: "firstHalf",
       clockRunningSinceMs: Date.now() - 1_000,
     });
@@ -523,13 +551,13 @@ describe("client UUID concurrency (libSQL)", () => {
       {
         id: suspensionId,
         sequence: null,
-        player: 7,
+        playerId: p7,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspension",
         eventGroup: "sanction",
-        event: { servedBy: 7 },
+        event: { servedById: p7 },
       },
     ]);
     expect(suspensionResponse.status).toBe(200);
@@ -538,7 +566,7 @@ describe("client UUID concurrency (libSQL)", () => {
       {
         id,
         sequence: null,
-        player: 7,
+        playerId: p7,
         game_id: gameClientId,
         ellapsed_seconds: 0,
         half: "firstHalf",

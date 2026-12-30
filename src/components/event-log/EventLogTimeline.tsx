@@ -2,11 +2,11 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { buildEventTimeline } from "@/components/event-log/buildEventTimeline";
 import { EventLogCard } from "@/components/event-log/EventLogCard";
 import { StartingLineupCard } from "@/components/event-log/StartingLineupCard";
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 
 interface EventLogTimelineProps {
   events: PlayerEvent[];
-  getPlayerLabel: (number: number) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
 }
 
 export function EventLogTimeline({

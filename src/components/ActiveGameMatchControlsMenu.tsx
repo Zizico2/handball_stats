@@ -16,17 +16,28 @@ export default function ActiveGameMatchControlsMenu() {
   const hasUnresolvedMutation = hasUnresolvedMatchMutation(matchSync);
 
   if (!inGameControls.hasActiveGame) return null;
+  const controlDisabled =
+    isEnding || hasUnresolvedMutation || inGameControls.isClockMutationPending;
+
   return (
     <>
       <MoreMenu
         label="Match controls"
         items={[
+          ...(inGameControls.matchStatus === "halftime"
+            ? [
+                {
+                  label: "Return to first half",
+                  isDisabled: controlDisabled,
+                  onClick: () => {
+                    void inGameControls.onReturnToFirstHalf();
+                  },
+                },
+              ]
+            : []),
           {
             label: "End match",
-            isDisabled:
-              isEnding ||
-              hasUnresolvedMutation ||
-              inGameControls.isClockMutationPending,
+            isDisabled: controlDisabled,
             onClick: () => setEndConfirmOpen(true),
           },
         ]}

@@ -1,5 +1,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import type { EventStamp, PlayerEventDraft, TeamPlayer } from "@/datamodel";
+import type {
+  ClientId,
+  EventStamp,
+  PlayerEventDraft,
+  TeamPlayer,
+} from "@/datamodel";
 import { validateDraftAgainstMatch } from "@/voice/buildVoiceDraft";
 import { useVoiceCapture } from "@/voice/useVoiceCapture";
 import { useVoicePreferences } from "@/voice/useVoicePreferences";
@@ -11,7 +16,7 @@ import {
 
 interface Input {
   players: TeamPlayer[];
-  activePlayerNumbers: ReadonlySet<number>;
+  activePlayerIds: ReadonlySet<ClientId>;
   activeSuspensions: ActiveSuspension[];
   stamp: EventStamp | null;
   disabled: boolean;
@@ -24,7 +29,7 @@ interface Input {
 
 export function useVoiceInput({
   players,
-  activePlayerNumbers,
+  activePlayerIds,
   activeSuspensions,
   stamp,
   disabled,
@@ -32,10 +37,28 @@ export function useVoiceInput({
   onCommit,
 }: Input) {
   const preferences = useVoicePreferences();
+  const numberById = new Map(
+    players.map((player) => [player.id, player.number]),
+  );
+  const idByNumber = new Map(
+    players.map((player) => [player.number, player.id]),
+  );
+  const activePlayerNumbers = [...activePlayerIds].flatMap((id) => {
+    const number = numberById.get(id);
+    return number === undefined ? [] : [number];
+  });
+  const voiceSuspensions = activeSuspensions.flatMap((suspension) => {
+    const offender = numberById.get(suspension.offenderId);
+    const servedBy = numberById.get(suspension.servedById);
+    if (offender === undefined || servedBy === undefined) {
+      return [];
+    }
+    return [{ id: suspension.id, offender, servedBy }];
+  });
   const context = {
     players: players.map(({ name, number }) => ({ name, number })),
-    activePlayerNumbers: [...activePlayerNumbers],
-    activeSuspensions,
+    activePlayerNumbers,
+    activeSuspensions: voiceSuspensions,
   };
   const voice = useVoiceCapture({
     ...preferences,
@@ -49,11 +72,15 @@ export function useVoiceInput({
   );
   const [error, setError] = useState<string>();
   const match = state.phase === "review" ? state.match : null;
-  const participant = match?.ok ? warningParticipant(match.draft) : null;
+  const participantNumber = match?.ok ? warningParticipant(match.draft) : null;
+  const participantId =
+    participantNumber === null
+      ? null
+      : (idByNumber.get(participantNumber) ?? null);
   const suspensions =
-    participant === null
+    participantId === null
       ? []
-      : suspensionsForPlayer(context.activeSuspensions, participant);
+      : suspensionsForPlayer(activeSuspensions, participantId);
 
   function save(confirmed = false) {
     setStep("review");
@@ -103,9 +130,9 @@ export function useVoiceInput({
           notes: match?.ok ? match.notes : [],
           reason: match && !match.ok ? match.reason : null,
           warning:
-            step === "warning" && participant !== null && suspensions.length
+            step === "warning" && participantId !== null && suspensions.length
               ? {
-                  participant,
+                  participantId,
                   suspensions,
                   back: () => setStep("review"),
                   proceed: () => save(true),
