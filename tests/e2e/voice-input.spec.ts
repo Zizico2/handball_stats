@@ -805,7 +805,6 @@ test.describe("voice event input", () => {
     await expect(page.getByText(/Listening/)).toHaveCount(0);
     await expect(save(page)).toHaveCount(0);
   });
-
   test("visual review renders parsed event types without showing the transcript", async ({
     page,
   }) => {
@@ -818,10 +817,13 @@ test.describe("voice event input", () => {
     const cases = [
       {
         name: "voice-review-saved",
-        command: "7 shot saved bottom right",
+        command: "9 shot saved bottom right unknown position",
         assert: async (card: Locator, review: Locator) => {
           await expect(
             card.getByText("No goal", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            card.getByText("Unknown", { exact: true }),
           ).toBeVisible();
           await expect(
             card.getByText("Bottom right", { exact: true }),
@@ -830,7 +832,9 @@ test.describe("voice event input", () => {
             "data-aim",
             "BottomRight",
           );
-          await expect(review.getByText("Position was not said")).toBeVisible();
+          await expect(
+            review.getByText("#9 is not currently on court"),
+          ).toBeVisible();
         },
       },
       {
@@ -914,6 +918,68 @@ test.describe("voice event input", () => {
       }
       await page.getByRole("button", { name: "Discard" }).click();
     }
+  });
+
+  test("voice shots require an explicit position or unknown hint and infer on-target from aim", async ({
+    page,
+  }) => {
+    await startGameWithLineupAndFirstHalf(page);
+    await selectVoiceOptions(page, "Browser speech", "Rules");
+
+    await speak(page, "Remate canto superior direito, golo, Alex.");
+    await expect(
+      page.getByText("Where was the shot taken from?"),
+    ).toBeVisible();
+    await expect(save(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Discard" }).click();
+
+    await speak(
+      page,
+      "Remate canto superior direito, golo, Alex, posição desconhecida.",
+    );
+    const review = page.getByRole("dialog", { name: "Voice event" });
+    const card = review.getByTestId("voice-review-event");
+    await expect(card.getByText("Goal", { exact: true })).toBeVisible();
+    await expect(card.getByText("Unknown", { exact: true })).toBeVisible();
+    await expect(card.getByText("Top right", { exact: true })).toBeVisible();
+    await expect(card.getByTestId("voice-goal-grid")).toHaveAttribute(
+      "data-aim",
+      "TopRight",
+    );
+    await save(page).click();
+    await expect(voice(page)).toBeEnabled();
+
+    await speak(
+      page,
+      "Alex, remate falhado, canto superior direito, nove metros.",
+    );
+    await expect(card.getByText("No goal", { exact: true })).toBeVisible();
+    await expect(card.getByText("9m+", { exact: true })).toBeVisible();
+    await expect(card.getByText("Top right", { exact: true })).toBeVisible();
+    await expect(card.getByTestId("voice-goal-grid")).toHaveAttribute(
+      "data-aim",
+      "TopRight",
+    );
+    await save(page).click();
+    await expect(voice(page)).toBeEnabled();
+
+    const shots = (await persistedEvents(page)).filter(
+      (event) => event.eventType === "shot",
+    );
+    expect(shots.map((event) => event.event)).toEqual([
+      {
+        goal: true,
+        direction: "OnTarget",
+        position: "unknown",
+        aim: "TopRight",
+      },
+      {
+        goal: false,
+        direction: "OnTarget",
+        position: "9m+",
+        aim: "TopRight",
+      },
+    ]);
   });
 });
 

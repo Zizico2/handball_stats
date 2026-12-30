@@ -49,6 +49,22 @@ test("review follows the current roster for each participant and the draft for t
       context,
     ),
   ).toBe("#7 Rui shot, goal, left wing, top left");
+  expect(
+    describeVoiceEvent(
+      {
+        eventType: "shot",
+        eventGroup: "attack",
+        player: 7,
+        event: {
+          direction: "OnTarget",
+          goal: false,
+          position: "unknown",
+          aim: "TopRight",
+        },
+      },
+      context,
+    ),
+  ).toBe("#7 Rui shot, on target, unknown, top right");
 });
 
 test("formatShotOutcome classifies each shot outcome with a visual tone", () => {

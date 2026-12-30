@@ -63,5 +63,16 @@ test.describe("shot event creation", () => {
     });
     await expect(page.getByText(/on target/)).toBeVisible();
     await expect(page.getByText(/top left/)).toBeVisible();
+
+    await attack.click();
+    await page.getByRole("button", { name: "Shot", exact: true }).click();
+    await page.getByRole("button", { name: "#7 Alex", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Pick Shot Position" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Unknown", exact: true }).click();
+    await page.getByRole("button", { name: "Off target", exact: true }).click();
+
+    await expect(page.getByText(/unknown/)).toBeVisible({ timeout: 15_000 });
   });
 });

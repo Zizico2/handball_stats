@@ -98,11 +98,17 @@ export const outcomes = phrases({
     "missed the goal",
     "missed a goal",
     "missed goal",
+    "falhou",
+    "falhado",
+    "falhada",
+  ],
+  offTarget: [
     "wide",
     "went wide",
     "off target",
     "ao lado",
-    "falhou",
+    "para fora",
+    "por cima",
   ],
   post: ["post", "woodwork", "crossbar", "poste", "barra"],
   blocked: ["block", "blocked", "bloqueado"],
@@ -114,7 +120,16 @@ export const positions = phrases({
   rightWing: ["right wing", "ponta direita", "ala direita", "asa direita"],
   leftWing: ["left wing", "ponta esquerda", "ala esquerda", "asa esquerda"],
   pivot: ["line player", "pivot", "pivo"],
-} satisfies Record<Exclude<ShotPosition, "other">, string[]>);
+  other: ["other position", "outra posicao"],
+  unknown: [
+    "unknown position",
+    "position unknown",
+    "from unknown",
+    "unknown spot",
+    "posicao desconhecida",
+    "zona desconhecida",
+  ],
+} satisfies Record<ShotPosition, string[]>);
 export const aims = phrases({
   TopLeft: [
     "top left",

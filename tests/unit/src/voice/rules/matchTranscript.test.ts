@@ -156,9 +156,20 @@ describe("shots", () => {
     ["line player", "pivot"],
     ["pivot", "pivot"],
     ["pivô", "pivot"],
+    ["other position", "other"],
+    ["outra posição", "other"],
+    ["unknown position", "unknown"],
+    ["position unknown", "unknown"],
+    ["unknown spot", "unknown"],
+    ["no position", "unknown"],
+    ["didn't see position", "unknown"],
+    ["posição desconhecida", "unknown"],
+    ["sem posição", "unknown"],
+    ["não vi a posição", "unknown"],
+    ["não vi", "unknown"],
   ] as const) {
     test(phrase, () =>
-      expect(match(`7 goal from ${phrase}`)).toMatchObject({
+      expect(match(`7 goal ${phrase}`)).toMatchObject({
         ok: true,
         draft: { event: { position } },
       }),
@@ -193,7 +204,7 @@ describe("shots", () => {
   })) {
     for (const alias of aliases)
       test(alias, () =>
-        expect(match(`7 goal ${alias}`)).toMatchObject({
+        expect(match(`7 goal from 9m ${alias}`)).toMatchObject({
           ok: true,
           draft: { event: { aim } },
         }),
@@ -201,6 +212,7 @@ describe("shots", () => {
   }
   for (const [phrase, direction] of [
     ["remate defendido", "OnTarget"],
+    ["remate falhado", "OffTarget"],
     ["remate ao lado", "OffTarget"],
     ["remate ao poste", "Post"],
     ["remate bloqueado", "Blocked"],
@@ -210,15 +222,47 @@ describe("shots", () => {
     ["shot went wide", "OffTarget"],
   ] as const)
     test(phrase, () =>
-      expect(match(`7 ${phrase}`)).toMatchObject({
+      expect(match(`7 ${phrase} from 9m`)).toMatchObject({
         ok: true,
-        draft: { event: { goal: false, direction } },
+        draft: { event: { goal: false, direction, position: "9m+" } },
       }),
     );
+  test("a goal sector turns a non-goal or missed shot into an on-target shot", () => {
+    for (const phrase of [
+      "7 remate falhado canto superior direito nove metros",
+      "7 no goal top right from 9m",
+      "7 missed top right from 9m",
+      "7 shot top right from 9m",
+    ])
+      expect(match(phrase)).toMatchObject({
+        ok: true,
+        draft: {
+          player: 7,
+          event: {
+            goal: false,
+            direction: "OnTarget",
+            aim: "TopRight",
+            position: "9m+",
+          },
+        },
+      });
+  });
+  test("rejects explicit off-target, blocked or post shots with a goal sector", () => {
+    for (const phrase of [
+      "7 remate ao lado canto superior direito nove metros",
+      "7 shot wide top right from 9m",
+      "7 shot blocked top right from 9m",
+      "7 shot hit the post top right from 9m",
+    ])
+      expect(match(phrase)).toEqual({
+        ok: false,
+        reason: "Say one event and one outcome",
+      });
+  });
   test("on target is consistent with a goal", () =>
-    expect(match("7 goal on target")).toMatchObject({
+    expect(match("7 goal on target from 9m")).toMatchObject({
       ok: true,
-      draft: { event: { goal: true, direction: "OnTarget" } },
+      draft: { event: { goal: true, direction: "OnTarget", position: "9m+" } },
     }));
   test("unsupported distances do not identify players or silently assume positions", () => {
     for (const distance of [
@@ -239,10 +283,10 @@ describe("shots", () => {
       });
     }
   });
-  test("keeps the builder's missing position warning", () =>
-    expect(match("number seven goal")).toMatchObject({
-      ok: true,
-      notes: ["Position was not said"],
+  test("rejects shots without an explicit position or unknown hint", () =>
+    expect(match("number seven goal")).toEqual({
+      ok: false,
+      reason: "Where was the shot taken from?",
     }));
 });
 
@@ -261,12 +305,12 @@ describe("player references", () => {
     test(words, () => {
       expect(normalize(words)).toBe(String(number));
       expect(
-        match(`${words} goal`, { players: [{ number, name: "Rita" }] }),
+        match(`${words} goal from 9m`, { players: [{ number, name: "Rita" }] }),
       ).toMatchObject({ ok: true, draft: { player: number } });
     });
   }
   test("the Portuguese article um is not a second player", () =>
-    expect(match("7 foi um golo")).toMatchObject({
+    expect(match("7 foi um golo de nove metros")).toMatchObject({
       ok: true,
       draft: { player: 7 },
     }));
@@ -277,15 +321,15 @@ describe("player references", () => {
         { number: 9, name: "Ana" },
       ],
     };
-    expect(match("Ana goal", roster)).toEqual({
+    expect(match("Ana goal from 9m", roster)).toEqual({
       ok: false,
       reason: "Identify one player for this event",
     });
-    expect(match("Ána number 9 goal", roster)).toMatchObject({
+    expect(match("Ána number 9 goal from 9m", roster)).toMatchObject({
       ok: true,
       draft: { player: 9 },
     });
-    expect(match("Ána number 9 goal").ok).toBe(false);
+    expect(match("Ána number 9 goal from 9m").ok).toBe(false);
   });
   test("resolves a named suspension server", () =>
     expect(match("Bea dois minutos cumpridos por Chris")).toMatchObject({
@@ -330,6 +374,6 @@ test("retains particles inside full names and Portuguese goal locations", () => 
 });
 test("jersey numbers can match the integer roster beyond two digits", () => {
   expect(
-    match("112 goal", { players: [{ number: 112, name: "Sandra" }] }),
+    match("112 goal from 9m", { players: [{ number: 112, name: "Sandra" }] }),
   ).toMatchObject({ ok: true, draft: { player: 112 } });
 });

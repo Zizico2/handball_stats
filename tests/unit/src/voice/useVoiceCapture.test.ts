@@ -50,12 +50,12 @@ test("duplicate starts share one attempt and review retains the capture time", a
   capture.finish();
   expect(session.finish).toHaveBeenCalledTimes(1);
   options.stamp = { ...options.stamp, ellapsed_seconds: 53 };
-  result.resolve(" 7 goal ");
+  result.resolve(" 7 goal from 9m ");
   await pending;
   expect(states.at(-1)).toMatchObject({
     phase: "review",
     stamp: { ellapsed_seconds: 41 },
-    transcript: "7 goal",
+    transcript: "7 goal from 9m",
     match: { ok: true },
   });
 });
@@ -107,14 +107,18 @@ test("discard aborts matching and ignores a late response", async () => {
 test("a failed remote match falls back to Rules with the original time", async () => {
   for (const [transcript, match] of [
     [
-      "7 goal",
+      "7 goal from 9m",
       {
         ok: true,
-        draft: { player: 7, event: { goal: true } },
-        notes: [
-          "Online matching failed. Matched with Rules.",
-          "Position was not said",
-        ],
+        draft: { player: 7, event: { goal: true, position: "9m+" } },
+        notes: ["Online matching failed. Matched with Rules."],
+      },
+    ],
+    [
+      "7 goal",
+      {
+        ok: false,
+        reason: "Online matching failed. Where was the shot taken from?",
       },
     ],
     [
@@ -154,7 +158,7 @@ test("provider startup errors and matcher timeouts leave capture reusable", asyn
   replace(globalThis, "fetch", async () => {
     throw new DOMException("Timeout", "TimeoutError");
   });
-  result.resolve("7 goal");
+  result.resolve("7 goal from 9m");
   await capture.begin({ ...options, matcherId: "luna" });
   expect(states.at(-1)).toMatchObject({ phase: "review", match: { ok: true } });
   capture.cancel();
