@@ -7,6 +7,7 @@ import { TopNav } from "@astryxdesign/core/TopNav";
 import { UserButton } from "@clerk/nextjs";
 import { History, House, Plus, Timer, Users } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { type MouseEvent, useState } from "react";
 import { MatchSyncStatus } from "./MatchSyncStatus";
 
 const pages = [
@@ -24,10 +25,34 @@ export default function ResponsiveDrawer({
   trailingActions: React.ReactNode;
 }) {
   const path = usePathname();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [previousPath, setPreviousPath] = useState(path);
+
+  if (previousPath !== path) {
+    setPreviousPath(path);
+    if (mobileNavOpen) {
+      setMobileNavOpen(false);
+    }
+  }
+
+  const handleNavItemActivate = (event: MouseEvent<HTMLLIElement>) => {
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    ) {
+      return;
+    }
+    setMobileNavOpen(false);
+  };
+
   return (
     <AppShell
       height="fill"
       contentPadding={0}
+      mobileNav={{ isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }}
       topNav={
         <TopNav
           label="Arcazzi"
@@ -57,6 +82,7 @@ export default function ResponsiveDrawer({
                 label={label}
                 startContent={<Icon size={20} />}
                 isSelected={path === href || path.startsWith(`${href}/`)}
+                onClickCapture={handleNavItemActivate}
               />
             ))}
           </List>
