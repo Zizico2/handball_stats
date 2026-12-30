@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   buildMatchClockSnapshot,
   calculateElapsedMs,
-} from "@/server/matchClockLogic";
+} from "@/lib/matchClockLogic";
 import { testClientId } from "@/testing/clientId";
 
 const FIRST_HALF_START_MS = 1_000_000;

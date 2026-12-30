@@ -1,7 +1,5 @@
-import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { createDb } from "@/db";
 import * as schema from "@/db/schema";
 import { testClientId } from "@/testing/clientId";
 import { getTestDb, resetAppTables } from "./db";
@@ -9,7 +7,7 @@ import { getTestDb, resetAppTables } from "./db";
 vi.mock("server-only", () => ({}));
 
 vi.mock("@/server/db", () => ({
-  getDb: async () => createDb(env.DB),
+  getDb: async () => getTestDb(),
 }));
 
 const { e2eRoutes } = await import("@/server/api/routes/e2e");
@@ -115,7 +113,7 @@ async function userRowCounts(userId: string) {
   ]).then((rows) => rows.map((tableRows) => tableRows.length));
 }
 
-describe("E2E reset API (D1)", () => {
+describe("E2E reset API (libSQL)", () => {
   beforeEach(async () => {
     await resetAppTables();
     await seedUser(USER_ID, 100);

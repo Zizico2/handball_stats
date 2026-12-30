@@ -21,11 +21,11 @@ import {
   teamPlayerSchema,
   teamSchema,
 } from "@/datamodel";
-import type { ApiApp } from "@/server/api/app";
 import {
   isTeamHasGamesConflict,
   TeamHasGamesError,
-} from "@/server/api/teamDeletionErrors";
+} from "@/lib/teamDeletionErrors";
+import type { ApiApp } from "@/server/api/app";
 
 type ApiClient = ReturnType<typeof hc<ApiApp>>;
 

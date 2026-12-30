@@ -20,7 +20,7 @@ import {
   formatMatchPhase,
 } from "@/lib/display/formatMatchPhase";
 import { formatClockDigits } from "@/lib/display/formatMatchTime";
-import { buildMatchClockSnapshot } from "@/server/matchClockLogic";
+import { buildMatchClockSnapshot } from "@/lib/matchClockLogic";
 import { useNow } from "@/useNow";
 
 function matchStatusFromGame(game: {

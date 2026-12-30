@@ -1,3 +1,5 @@
+import "server-only";
+export const maxDuration=45;
 import { auth } from "@clerk/nextjs/server";
 import { apiApp } from "@/server/api/app";
 

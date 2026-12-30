@@ -1,4 +1,5 @@
-import { drizzle } from "drizzle-orm/d1";
+import "server-only";
+import { drizzle } from "drizzle-orm/libsql";
 import { createSelectSchema } from "drizzle-orm/zod";
 import type {
   ActiveGame,
@@ -113,8 +114,8 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
   })
   .pipe(playerEventSchema);
 
-export function createDb(d1: D1Database) {
-  return drizzle(d1, { schema });
+export function createDb(client: import("@libsql/client").Client) {
+  return drizzle({ client });
 }
 
 export type AppDb = ReturnType<typeof createDb>;

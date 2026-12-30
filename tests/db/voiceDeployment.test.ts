@@ -1,20 +1,19 @@
-import { env } from "cloudflare:test";
 import { expect, test, vi } from "vitest";
 import { createVoiceRoutes } from "@/server/api/routes/voice";
-import { workerOpenAiKey } from "@/server/voice/readOpenAiKey";
-import { consumeVoiceQuota } from "@/server/voice/voiceQuota";
+import { openAiKey } from "@/server/voice/readOpenAiKey";
+import {
+  consumeVoiceMinute,
+  consumeVoiceQuota,
+} from "@/server/voice/voiceQuota";
 import { getTestDb } from "./db";
 
-test("the configured Worker gates catalog and paid calls together", async () => {
-  const bindings = {
-    OPENAI_ENABLED: env.OPENAI_ENABLED,
-    OPENAI_API_KEY: env.OPENAI_API_KEY,
-  };
+test("the configured server gates catalog and paid calls together", async () => {
+  const bindings = { OPENAI_API_KEY: "fixture" };
   for (const [config, enabled] of [
     [bindings, true],
-    [{ ...bindings, OPENAI_ENABLED: "false" }, false],
+    [{ ...bindings, OPENAI_API_KEY: " " }, false],
     [{ ...bindings, OPENAI_API_KEY: undefined }, false],
-    [{ ...bindings, OPENAI_ENABLED: undefined }, false],
+    [{ ...bindings, OPENAI_API_KEY: "" }, false],
   ] as const) {
     const userId = crypto.randomUUID();
     const provider = vi.fn(async () =>
@@ -49,9 +48,9 @@ test("the configured Worker gates catalog and paid calls together", async () => 
       }),
     );
     const app = createVoiceRoutes({
-      readOpenAiKey: async () => workerOpenAiKey(config),
+      readOpenAiKey: async () => openAiKey(config),
       allowRequest: async (key) =>
-        (await env.VOICE_LIMIT.limit({ key })).success,
+        consumeVoiceMinute(getTestDb(), key, { limit: 2, nowMs: 0 }),
       consumeQuota: (key) => consumeVoiceQuota(getTestDb(), key),
       transcriptionFetch: provider,
       matchFetch: provider,

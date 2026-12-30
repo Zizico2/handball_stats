@@ -46,7 +46,7 @@ import {
   upsertActiveGameMutation,
   upsertGamesMutation,
   upsertPauseToggleMutation,
-} from "@/server/api/client";
+} from "@/sdk/client";
 
 function queryFnsFor(client: DbClient): CollectionQueryFns {
   return (

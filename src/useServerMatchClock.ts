@@ -28,8 +28,8 @@ import {
   getMatchClockSnapshotQuery,
   setGamePauseStateMutation,
   transitionGamePhaseMutation,
-} from "@/server/api/client";
-import { calculateElapsedMs } from "@/server/matchClockLogic";
+} from "@/sdk/client";
+import { calculateElapsedMs } from "@/lib/matchClockLogic";
 import { useAppCollections } from "@/useAppCollections";
 import { useNow } from "@/useNow";
 

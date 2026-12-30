@@ -7,7 +7,10 @@ import { matchWithOpenAiModel } from "@/server/voice/matchWithOpenAiModel";
 import { OpenAiHttpError } from "@/server/voice/openAiResponse";
 import { transcribeWithOpenAi } from "@/server/voice/openaiTranscribe";
 import { readOpenAiKey } from "@/server/voice/readOpenAiKey";
-import { consumeVoiceQuota } from "@/server/voice/voiceQuota";
+import {
+  consumeVoiceMinute,
+  consumeVoiceQuota,
+} from "@/server/voice/voiceQuota";
 import { audioFilenameForMime } from "@/voice/audioFilename";
 import { voiceMatchContextSchema } from "@/voice/buildVoiceDraft";
 import { voiceCatalogSchema } from "@/voice/catalog";
@@ -65,9 +68,8 @@ function parseKeywords(value: FormDataEntryValue | null): string[] {
 }
 
 async function allowVoiceRequest(userId: string) {
-  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
-  const { env } = await getCloudflareContext({ async: true });
-  return (await env.VOICE_LIMIT.limit({ key: userId })).success;
+  const { getDb } = await import("@/server/db");
+  return consumeVoiceMinute(await getDb(), userId);
 }
 
 async function consumeDailyQuota(userId: string) {

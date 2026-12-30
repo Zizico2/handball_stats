@@ -17,6 +17,9 @@ export async function resetE2eUserData(db: AppDb, userId: string) {
       .where(eq(schema.quickSubPairs.userId, userId)),
     db.delete(schema.teamPlayers).where(eq(schema.teamPlayers.userId, userId)),
     db.delete(schema.teams).where(eq(schema.teams.userId, userId)),
+    db
+      .delete(schema.voiceMinutes)
+      .where(eq(schema.voiceMinutes.userId, userId)),
     db.delete(schema.voiceUsage).where(eq(schema.voiceUsage.userId, userId)),
   ]);
 }
