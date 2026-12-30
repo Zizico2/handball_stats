@@ -1,3 +1,4 @@
+import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { and, asc, desc, eq } from "drizzle-orm";
 import type { ClientId } from "@/datamodel";

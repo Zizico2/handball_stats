@@ -1,15 +1,12 @@
 "use client";
 
-import {
-  AlertDialog,
-  Button,
-  Separator,
-  Surface,
-  Typography,
-} from "@heroui/react";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Section } from "@astryxdesign/core/Section";
+import { Stack } from "@astryxdesign/core/Stack";
 import { useState } from "react";
-import { SubstitutionPairDisplay } from "@/components/game/SubstitutionPairDisplay";
-import { RemovableListItem } from "@/components/ui/RemovableListItem";
+import { Action as Button } from "@/components/ui/Court";
 import type { QuickSubPair, Team, TeamPlayer } from "@/datamodel";
 import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
 import { quickSubPairReferencesPlayer } from "@/lib/quickSubPairs";
@@ -58,134 +55,74 @@ export function TeamCard({
   };
 
   return (
-    <>
-      <Surface className="border border-separator p-3" variant="secondary">
-        <div className="flex items-center gap-2">
-          <Typography.Heading level={5}>{team.name}</Typography.Heading>
-          <Button size="sm" variant="outline" onPress={onDeleteTeam}>
-            Delete Team
-          </Button>
-        </div>
-        <Button
-          className="mt-2"
-          size="sm"
-          variant="outline"
-          onPress={onAddPlayer}
-        >
+    <Section padding={3} variant="section">
+      <Stack gap={2}>
+        <Stack direction="horizontal" justify="between" align="center">
+          <h2>{team.name}</h2>
+          <MoreMenu
+            label="Team options"
+            items={[{ label: "Delete team", onClick: onDeleteTeam }]}
+          />
+        </Stack>
+        <Button onClick={onAddPlayer} variant="primary">
           Add Player
         </Button>
-        <div className="mt-2 flex flex-col gap-1">
-          {players.map((player) => (
-            <RemovableListItem
-              key={player.id}
-              onRemove={() => requestPlayerDeletion(player)}
-            >
-              {formatPlayerLabel(player.number, [player])}
-            </RemovableListItem>
-          ))}
-        </div>
-        <Separator className="my-3" />
-        <div className="mb-2 flex items-center gap-2">
-          <Typography.Paragraph color="muted" className="font-bold">
-            Quick Sub Pairs
-          </Typography.Paragraph>
-          <Button
-            isDisabled={players.length < 2}
-            size="sm"
-            variant="outline"
-            onPress={onAddQuickSubPair}
-          >
-            Add Pair
-          </Button>
-        </div>
-        {pairs.length === 0 ? (
-          <Typography.Paragraph color="muted" className="text-xs">
-            No quick sub pairs defined.
-          </Typography.Paragraph>
-        ) : (
-          <div className="flex flex-col gap-1">
-            {pairs.map((pair) => {
-              const playerA = players.find(
-                (player) => player.number === pair.playerNumberA,
-              );
-              const playerB = players.find(
-                (player) => player.number === pair.playerNumberB,
-              );
-
-              return (
-                <div key={pair.id} className="flex items-center gap-2">
-                  <SubstitutionPairDisplay
-                    playerInLabel={formatPlayerLabel(
-                      pair.playerNumberB,
-                      playerB ? [playerB] : undefined,
-                    )}
-                    playerOutLabel={formatPlayerLabel(
-                      pair.playerNumberA,
-                      playerA ? [playerA] : undefined,
-                    )}
-                  />
+        <List>
+          {players
+            .toSorted((a, b) => a.number - b.number)
+            .map((p) => (
+              <ListItem
+                key={p.id}
+                label={p.name}
+                startContent={<strong>#{p.number}</strong>}
+                endContent={
                   <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={() => onDeleteQuickSubPair(pair)}
+                    variant="ghost"
+                    onClick={() => requestPlayerDeletion(p)}
                   >
                     Remove
                   </Button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Surface>
-
-      <AlertDialog.Backdrop
-        isOpen={playerPendingDeletion !== null}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) {
+                }
+              />
+            ))}
+        </List>
+        <Stack direction="horizontal" justify="between" align="center">
+          <h3>Quick substitutions</h3>
+          <Button isDisabled={players.length < 2} onClick={onAddQuickSubPair}>
+            Add pair
+          </Button>
+        </Stack>
+        <List>
+          {pairs.map((pair) => (
+            <ListItem
+              key={pair.id}
+              label={`${formatPlayerLabel(pair.playerNumberA, players)} ↔ ${formatPlayerLabel(pair.playerNumberB, players)}`}
+              endContent={
+                <Button
+                  variant="ghost"
+                  onClick={() => onDeleteQuickSubPair(pair)}
+                >
+                  Remove
+                </Button>
+              }
+            />
+          ))}
+        </List>
+        <AlertDialog
+          isOpen={!!playerPendingDeletion}
+          onOpenChange={(v) => {
+            if (!v) setPlayerPendingDeletion(null);
+          }}
+          title="Remove player?"
+          description={`Removing ${playerPendingDeletion?.name} also removes ${affectedPairCount} quick substitution pairs.`}
+          actionLabel="Remove player"
+          actionVariant="destructive"
+          onAction={() => {
+            if (playerPendingDeletion) onDeletePlayer(playerPendingDeletion);
             setPlayerPendingDeletion(null);
-          }
-        }}
-      >
-        <AlertDialog.Container>
-          <AlertDialog.Dialog className="sm:max-w-[400px]">
-            <AlertDialog.CloseTrigger />
-            <AlertDialog.Header>
-              <AlertDialog.Icon status="danger" />
-              <AlertDialog.Heading>Remove this player?</AlertDialog.Heading>
-            </AlertDialog.Header>
-            <AlertDialog.Body>
-              <p>
-                Removing{" "}
-                <strong>
-                  {playerPendingDeletion
-                    ? formatPlayerLabel(playerPendingDeletion.number, [
-                        playerPendingDeletion,
-                      ])
-                    : "this player"}
-                </strong>{" "}
-                will also remove {affectedPairCount} quick-sub{" "}
-                {affectedPairCount === 1 ? "pair" : "pairs"}.
-              </p>
-            </AlertDialog.Body>
-            <AlertDialog.Footer>
-              <Button slot="close" variant="tertiary">
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                onPress={() => {
-                  if (playerPendingDeletion) {
-                    onDeletePlayer(playerPendingDeletion);
-                    setPlayerPendingDeletion(null);
-                  }
-                }}
-              >
-                Remove player and pairs
-              </Button>
-            </AlertDialog.Footer>
-          </AlertDialog.Dialog>
-        </AlertDialog.Container>
-      </AlertDialog.Backdrop>
-    </>
+          }}
+        />
+      </Stack>
+    </Section>
   );
 }

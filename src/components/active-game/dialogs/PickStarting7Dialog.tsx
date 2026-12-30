@@ -1,9 +1,10 @@
 "use client";
 
-import { Button, Checkbox, Chip, Modal, Typography } from "@heroui/react";
+import { Grid } from "@astryxdesign/core/Grid";
 import { useState } from "react";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
 import { resolveInitialStartingSelection } from "@/components/active-game/utils/resolveInitialStartingSelection";
+import { Action as Button, Picker, PlayerLabel } from "@/components/ui/Court";
 import type { TeamPlayer } from "@/datamodel";
 import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
 
@@ -48,80 +49,49 @@ export function PickStarting7Dialog({
   const isValid = selected.length === targetCount;
 
   return (
-    <Modal.Backdrop
+    <Picker
       isOpen={open}
-      isDismissable={false}
-      onOpenChange={(isOpen) => {
-        if (!isOpen) {
-          onClose();
-        }
-      }}
+      onClose={onClose}
+      title="Define Starting Lineup"
+      footer={
+        <Button
+          variant="primary"
+          isDisabled={!isValid || isSaving}
+          isLoading={isSaving}
+          onClick={() => onSave(selected)}
+        >
+          Save Lineup
+        </Button>
+      }
     >
-      <Modal.Container size="sm">
-        <Modal.Dialog>
-          <Modal.Header>
-            <Modal.Heading>Define Starting Lineup</Modal.Heading>
-          </Modal.Header>
-          <Modal.Body className="flex flex-col gap-4">
-            <Typography.Paragraph color="muted">
-              Select {targetCount} starting players.
-              {selected.length !== targetCount &&
-                ` (Currently selected: ${selected.length})`}
-            </Typography.Paragraph>
-
-            <div className="max-h-[300px] overflow-y-auto rounded-lg border border-separator">
-              {players.map((player) => {
-                const isChecked = selected.includes(player.number);
-                return (
-                  <Checkbox
-                    key={player.number}
-                    className="w-full"
-                    isSelected={isChecked}
-                    onChange={() => handleToggle(player.number)}
-                  >
-                    <Checkbox.Content className="w-full px-3 py-2 hover:bg-surface-secondary">
-                      <Checkbox.Control>
-                        <Checkbox.Indicator />
-                      </Checkbox.Control>
-                      <span className="flex items-center gap-2">
-                        {(() => {
-                          const suspensionCount = activeSuspensions.filter(
-                            (suspension) =>
-                              suspension.offender === player.number ||
-                              suspension.servedBy === player.number,
-                          ).length;
-                          return suspensionCount > 0 ? (
-                            <Chip color="warning" size="sm" variant="soft">
-                              {suspensionCount > 1
-                                ? `2 min ×${suspensionCount}`
-                                : "2 min"}
-                            </Chip>
-                          ) : null;
-                        })()}
-                        {formatPlayerLabel(player.number, [player])}
-                      </span>
-                    </Checkbox.Content>
-                  </Checkbox>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-end gap-3">
-              <Button isDisabled={isSaving} variant="ghost" onPress={onClose}>
-                Cancel
-              </Button>
-              <Button
-                isDisabled={!isValid || isSaving}
-                isPending={isSaving}
-                variant="primary"
-                onPress={() => onSave(selected)}
-              >
-                {({ isPending }) => (isPending ? "Saving…" : "Save Lineup")}
-              </Button>
-            </div>
-          </Modal.Body>
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+      <strong>
+        {selected.length} of {targetCount}
+      </strong>
+      <Grid columns={3} gap={1}>
+        {players.map((p) => (
+          <Button
+            tile
+            key={p.id}
+            aria-label={formatPlayerLabel(p.number, [p])}
+            aria-pressed={selected.includes(p.number)}
+            variant={selected.includes(p.number) ? "primary" : "secondary"}
+            isDisabled={isSaving}
+            onClick={() => handleToggle(p.number)}
+          >
+            <PlayerLabel
+              number={p.number}
+              name={
+                p.name +
+                (activeSuspensions.some(
+                  (s) => s.servedBy === p.number || s.offender === p.number,
+                )
+                  ? " · 2 min"
+                  : "")
+              }
+            />
+          </Button>
+        ))}
+      </Grid>
+    </Picker>
   );
 }

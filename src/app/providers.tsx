@@ -69,3 +69,15 @@ function Account({ children }: { children: ReactNode }) {
     </DbProvider>
   );
 }
+
+import { LinkProvider } from "@astryxdesign/core/Link";
+import { Theme } from "@astryxdesign/core/theme";
+import Link from "next/link";
+import { arcazziTheme } from "@/themes/arcazzi/generated/arcazzi";
+export function Appearance({ children }: { children: ReactNode }) {
+  return (
+    <Theme theme={arcazziTheme} mode="dark">
+      <LinkProvider component={Link}>{children}</LinkProvider>
+    </Theme>
+  );
+}

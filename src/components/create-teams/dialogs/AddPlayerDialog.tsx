@@ -1,7 +1,7 @@
 "use client";
-
-import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 
 import { playerSchema } from "@/datamodel";
@@ -48,32 +48,23 @@ export function AddPlayerDialog({
 
   return (
     <FullscreenModal isOpen={isOpen} onClose={handleCancel} title="Add Player">
-      <TextField fullWidth value={name} onChange={setName}>
-        <Label>Player Name</Label>
-        <Input autoFocus />
-      </TextField>
-      <TextField
-        fullWidth
-        isInvalid={hasDuplicateNumber}
+      <TextInput
+        label="Player Name"
+        value={name}
+        onChange={setName}
+        hasAutoFocus
+      />
+      <TextInput
+        label="Player Number"
+        inputMode="numeric"
         value={number}
         onChange={setNumber}
-      >
-        <Label>Player Number</Label>
-        <Input
-          type="number"
-          min={0}
-          step={1}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              handleSubmit();
-            }
-          }}
-        />
-        {hasDuplicateNumber ? (
-          <FieldError>Player number already exists on this team</FieldError>
-        ) : null}
-      </TextField>
-      <Button isDisabled={!isValid} variant="primary" onPress={handleSubmit}>
+        onEnter={handleSubmit}
+      />
+      {existingPlayerNumbers.has(parsedNumber) && (
+        <p role="alert">Player number already exists</p>
+      )}{" "}
+      <Button isDisabled={!isValid} variant="primary" onClick={handleSubmit}>
         Add Player
       </Button>
     </FullscreenModal>

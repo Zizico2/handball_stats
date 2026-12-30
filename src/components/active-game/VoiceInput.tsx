@@ -1,7 +1,8 @@
 "use client";
-import { Button, Typography } from "@heroui/react";
+import { Stack } from "@astryxdesign/core/Stack";
 import { Mic, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Action as Button, Picker } from "@/components/ui/Court";
 import { RULES_MATCHER_ID, VOICE_MAX_CAPTURE_MS } from "@/voice/constants";
 import { VoiceReviewDialog } from "./dialogs/VoiceReviewDialog";
 import type { useVoiceInput } from "./hooks/useVoiceInput";
@@ -19,37 +20,34 @@ export function VoiceInput({
   disabled,
   getPlayerLabel,
 }: Controls & { getPlayerLabel: (number: number) => string }) {
-  const remoteMatcher = preferences.serverMatchers.find(
-    (item) => item.id === preferences.matcherId,
-  );
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
+    <Stack gap={2}>
+      <Stack direction="horizontal" gap={2} align="center">
         <VoiceRecordButton voice={voice} />
         <VoiceOptions
           preferences={preferences}
           disabled={disabled || voice.busy}
         />
-      </div>
-      <p className="text-sm text-muted">{preferences.provider.description}</p>
-      {remoteMatcher && (
-        <p className="text-sm text-muted">
-          {remoteMatcher.label} sends the transcript, roster, lineup and active
-          suspension participants to OpenAI.
-        </p>
-      )}
-      <div role="status" className="text-sm text-muted">
+      </Stack>
+      <small>
+        Audio goes to{" "}
+        {preferences.providerId === "openai"
+          ? "OpenAI"
+          : "your browser’s speech service"}{" "}
+        · 5 seconds
+      </small>{" "}
+      <Stack gap={2} role="status">
         {voice.state.phase === "idle" &&
           (voice.state.error ?? availability(preferences))}
         {voice.state.phase === "preparing" && "Waiting for microphone…"}
         {voice.state.phase === "finalizing" && "Finishing recording…"}
         {voice.state.phase === "listening" && "Listening…"}
         {voice.state.phase === "transcribing" && "Transcribing…"}
-      </div>
+      </Stack>
       {review && (
         <VoiceReviewDialog review={review} getPlayerLabel={getPlayerLabel} />
       )}
-    </div>
+    </Stack>
   );
 }
 
@@ -68,7 +66,7 @@ function availability({
       : "This browser cannot record audio.";
   if (providerId === "openai" && !openAiConfigured)
     return "OpenAI is unavailable. Switch to browser speech.";
-  return "Hold to talk, or tap twice to start and stop. Stops at 5 seconds.";
+  return null;
 }
 
 function VoiceOptions({
@@ -99,20 +97,26 @@ function VoiceOptions({
         aria-expanded={open}
         variant="secondary"
         isDisabled={disabled}
-        onPress={() => setOpen(!open)}
+        onClick={() => setOpen(!open)}
       >
-        <Settings className="size-4" />
-        {provider.label} · {label ?? "…"}
+        <Settings />
       </Button>
       {open && (
-        <div className="flex basis-full flex-col gap-2">
-          <Typography.Paragraph>Speech</Typography.Paragraph>
-          <div className="grid grid-cols-2 gap-2">
+        <Picker title="Voice settings" isOpen onClose={() => setOpen(false)}>
+          <p>{provider.description}</p>
+          {matcherId !== RULES_MATCHER_ID && (
+            <p>
+              {label} sends the transcript, roster, lineup and active suspension
+              participants to OpenAI.
+            </p>
+          )}
+          <p>Speech</p>
+          <Stack gap={2}>
             <Button
               isDisabled={disabled || !openAiConfigured}
               aria-pressed={providerId === "openai"}
               variant={providerId === "openai" ? "primary" : "secondary"}
-              onPress={() => chooseProvider("openai")}
+              onClick={() => chooseProvider("openai")}
             >
               OpenAI
             </Button>
@@ -120,18 +124,18 @@ function VoiceOptions({
               isDisabled={disabled}
               aria-pressed={providerId === "local"}
               variant={providerId === "local" ? "primary" : "secondary"}
-              onPress={() => chooseProvider("local")}
+              onClick={() => chooseProvider("local")}
             >
               Browser speech
             </Button>
-          </div>
-          <Typography.Paragraph>Matcher</Typography.Paragraph>
-          <div className="grid grid-cols-2 gap-2">
+          </Stack>
+          <p>Matcher</p>
+          <Stack gap={2}>
             <Button
               isDisabled={disabled}
               aria-pressed={matcherId === RULES_MATCHER_ID}
               variant={matcherId === RULES_MATCHER_ID ? "primary" : "secondary"}
-              onPress={() => chooseMatcher(RULES_MATCHER_ID)}
+              onClick={() => chooseMatcher(RULES_MATCHER_ID)}
             >
               Rules
             </Button>
@@ -141,16 +145,16 @@ function VoiceOptions({
                 isDisabled={disabled || !item.available}
                 aria-pressed={matcherId === item.id}
                 variant={matcherId === item.id ? "primary" : "secondary"}
-                onPress={() => chooseMatcher(item.id)}
+                onClick={() => chooseMatcher(item.id)}
               >
                 {item.label}
               </Button>
             ))}
-          </div>
+          </Stack>
           {!preferences.loading && !openAiConfigured && (
             <p>OpenAI is unavailable on this server.</p>
           )}
-        </div>
+        </Picker>
       )}
     </>
   );
@@ -193,16 +197,13 @@ function VoiceRecordButton({ voice }: { voice: Capture }) {
     <>
       <Button
         // Scrolling would cancel the pointer and discard a held recording.
-        className="min-h-11 grow touch-none"
         aria-pressed={listening}
+        width="100%"
+        icon={<Mic size={20} />}
         isDisabled={!preparing && !listening && (!enabled || voice.busy)}
-        variant={listening ? "danger" : "primary"}
-        onPress={(event) => {
-          if (
-            event.pointerType === "keyboard" ||
-            event.pointerType === "virtual"
-          )
-            toggle();
+        variant={listening ? "destructive" : "primary"}
+        onClick={(event) => {
+          if (event.detail === 0) toggle();
         }}
         onPointerDown={(event) => {
           if (
@@ -237,7 +238,6 @@ function VoiceRecordButton({ voice }: { voice: Capture }) {
           if (pointer.current === event.pointerId) cancel();
         }}
       >
-        <Mic className="size-4" />
         {preparing
           ? "Cancel microphone"
           : listening
@@ -255,7 +255,7 @@ function VoiceRecordButton({ voice }: { voice: Capture }) {
         preparing ||
         state.phase === "finalizing" ||
         state.phase === "transcribing") && (
-        <Button variant="secondary" onPress={cancel}>
+        <Button variant="secondary" onClick={cancel}>
           Cancel
         </Button>
       )}

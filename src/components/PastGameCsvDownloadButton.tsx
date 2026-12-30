@@ -1,7 +1,6 @@
 "use client";
-
-import { Button } from "@heroui/react";
 import { Download } from "lucide-react";
+import { Action as Button } from "@/components/ui/Court";
 
 interface PastGameCsvDownloadButtonProps {
   csv: string;
@@ -25,8 +24,8 @@ export function PastGameCsvDownloadButton({
   };
 
   return (
-    <Button className="self-start" variant="outline" onPress={handleDownload}>
-      <Download className="size-4" />
+    <Button variant="secondary" onClick={handleDownload}>
+      <Download />
       Export event log CSV
     </Button>
   );

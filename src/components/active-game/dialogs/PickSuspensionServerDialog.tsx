@@ -1,15 +1,9 @@
 "use client";
-
-import {
-  Button,
-  Chip,
-  Label,
-  ListBox,
-  Select,
-  Typography,
-} from "@heroui/react";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Stack } from "@astryxdesign/core/Stack";
 import { useState } from "react";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
+import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import type { Player, TeamPlayer } from "@/datamodel";
 import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
@@ -48,68 +42,35 @@ export function PickSuspensionServerDialog({
       title="Who Serves the 2 Minute Suspension?"
     >
       {!offenderOnCourt ? (
-        <div className="rounded-xl border border-warning/30 bg-warning/10 p-4">
-          <Typography.Paragraph className="font-medium text-warning">
+        <Stack gap={2}>
+          <p>
             {formatPlayerLabel(offender, players)} is on the bench. Choose an
             on-court player who will serve this suspension.
-          </Typography.Paragraph>
-        </div>
+          </p>
+        </Stack>
       ) : (
-        <Typography.Paragraph color="muted">
+        <p>
           The offender is selected by default. Change this only when another
           on-court player will serve the suspension.
-        </Typography.Paragraph>
+        </p>
       )}
-
-      <Select
-        fullWidth
-        isRequired
-        placeholder="Select serving player"
-        value={selectedServer?.toString() ?? null}
-        onChange={(value) =>
-          setSelectedServer(value === null ? null : Number(value))
-        }
-      >
-        <Label>Serving player</Label>
-        <Select.Trigger>
-          <Select.Value />
-          <Select.Indicator />
-        </Select.Trigger>
-        <Select.Popover>
-          <ListBox>
-            {onCourtPlayers.map((player) => {
-              const suspensionCount = activeSuspensions.filter(
-                (suspension) =>
-                  suspension.offender === player.number ||
-                  suspension.servedBy === player.number,
-              ).length;
-              return (
-                <ListBox.Item
-                  key={player.id}
-                  id={player.number.toString()}
-                  textValue={formatPlayerLabel(player.number, [player])}
-                >
-                  <span className="flex items-center gap-2">
-                    {suspensionCount > 0 ? (
-                      <Chip color="warning" size="sm" variant="soft">
-                        {suspensionCount > 1
-                          ? `2 min ×${suspensionCount}`
-                          : "2 min"}
-                      </Chip>
-                    ) : null}
-                    {formatPlayerLabel(player.number, [player])}
-                  </span>
-                </ListBox.Item>
-              );
-            })}
-          </ListBox>
-        </Select.Popover>
-      </Select>
-
+      <Selector
+        label="Serving player"
+        value={selectedServer?.toString() ?? ""}
+        onChange={(v) => setSelectedServer(Number(v))}
+        options={onCourtPlayers.map((p) => ({
+          label:
+            formatPlayerLabel(p.number, players) +
+            (activeSuspensions.some((s) => s.servedBy === p.number)
+              ? " · 2 min"
+              : ""),
+          value: String(p.number),
+        }))}
+      />{" "}
       <Button
         isDisabled={selectedServer === null}
         variant="primary"
-        onPress={() => {
+        onClick={() => {
           if (selectedServer !== null) {
             onPickServer(selectedServer);
           }

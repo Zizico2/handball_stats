@@ -1,3 +1,4 @@
+import { Stack } from "@astryxdesign/core/Stack";
 import { Suspense } from "react";
 import {
   PastGameDetailContent,
@@ -27,13 +28,13 @@ export default function PastGameDetailPage({
   params,
 }: PastGameDetailPageProps) {
   return (
-    <div className="px-4 py-6 sm:px-6">
-      <div className="flex max-w-[900px] flex-col gap-4">
+    <Stack gap={3} padding={4}>
+      <Stack gap={3} padding={4}>
         <PastGameDetailShell />
         <Suspense fallback={<PastGameDetailFallback />}>
           <PastGameDetailContent params={params} />
         </Suspense>
-      </div>
-    </div>
+      </Stack>
+    </Stack>
   );
 }

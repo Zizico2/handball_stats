@@ -1,12 +1,12 @@
 "use client";
 
-import { Button } from "@heroui/react";
 import { AddPlayerDialog } from "@/components/create-teams/dialogs/AddPlayerDialog";
 import { AddQuickSubPairDialog } from "@/components/create-teams/dialogs/AddQuickSubPairDialog";
 import { CreateTeamDialog } from "@/components/create-teams/dialogs/CreateTeamDialog";
 import { DeleteTeamDialog } from "@/components/create-teams/dialogs/DeleteTeamDialog";
 import { useTeamManagement } from "@/components/create-teams/hooks/useTeamManagement";
 import { TeamCard } from "@/components/create-teams/TeamCard";
+import { Action as Button, Page } from "@/components/ui/Court";
 
 function CreateTeams() {
   const {
@@ -34,30 +34,27 @@ function CreateTeams() {
 
   return (
     <>
-      <div className="h-full w-full">
-        <div className="mx-auto flex w-fit flex-col gap-4">
-          <Button variant="primary" onPress={() => setCreateTeamOpen(true)}>
-            Create Team
-          </Button>
-          {teams.data.map((team) => (
-            <TeamCard
-              key={team.id}
-              pairs={quickSubPairs.data.filter(
-                (pair) => pair.teamId === team.id,
-              )}
-              players={teamPlayers.data.filter(
-                (player) => player.teamId === team.id,
-              )}
-              team={team}
-              onAddPlayer={() => setAddPlayerTeamId(team.id)}
-              onAddQuickSubPair={() => setAddQuickSubTeamId(team.id)}
-              onDeletePlayer={handleDeletePlayer}
-              onDeleteQuickSubPair={handleDeleteQuickSubPair}
-              onDeleteTeam={() => requestDeleteTeam(team)}
-            />
-          ))}
-        </div>
-      </div>
+      <Page title="Teams">
+        {" "}
+        <Button variant="primary" onClick={() => setCreateTeamOpen(true)}>
+          Create Team
+        </Button>
+        {teams.data.map((team) => (
+          <TeamCard
+            key={team.id}
+            pairs={quickSubPairs.data.filter((pair) => pair.teamId === team.id)}
+            players={teamPlayers.data.filter(
+              (player) => player.teamId === team.id,
+            )}
+            team={team}
+            onAddPlayer={() => setAddPlayerTeamId(team.id)}
+            onAddQuickSubPair={() => setAddQuickSubTeamId(team.id)}
+            onDeletePlayer={handleDeletePlayer}
+            onDeleteQuickSubPair={handleDeleteQuickSubPair}
+            onDeleteTeam={() => requestDeleteTeam(team)}
+          />
+        ))}
+      </Page>{" "}
       <CreateTeamDialog
         existingTeamNames={normalizedTeamNames}
         isOpen={createTeamOpen}

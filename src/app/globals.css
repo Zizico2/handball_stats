@@ -1,6 +1,5 @@
-@import "tailwindcss";
-@import "@heroui/styles";
-
-@theme {
-  --font-sans: var(--font-roboto);
-}
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "../themes/arcazzi/generated/arcazzi.css";
+/* biome-ignore lint/suspicious/noUnknownAtRules: PostCSS expands the StyleX directive. */
+@stylex;

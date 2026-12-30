@@ -1,7 +1,13 @@
+import { Appearance } from "./providers";
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import AuthGatedShell from "@/components/AuthGatedShell";
-
 
 export default function RootLayout({
   children,
@@ -13,15 +19,18 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className="dark"
+      data-theme="dark"
+      data-astryx-theme="arcazzi"
       suppressHydrationWarning
     >
-      <body className="bg-background font-sans text-foreground">
-        <ClerkProvider>
-          <AuthGatedShell trailingActions={trailingActions}>
-            {children}
-          </AuthGatedShell>
-        </ClerkProvider>
+      <body>
+        <Appearance>
+          <ClerkProvider>
+            <AuthGatedShell trailingActions={trailingActions}>
+              {children}
+            </AuthGatedShell>
+          </ClerkProvider>
+        </Appearance>
       </body>
     </html>
   );
