@@ -1,20 +1,22 @@
 import { expect, test } from "@playwright/test";
-import { refreshE2eSession } from "./e2eAuth";
-import { assertVoiceCatalog } from "./helpers/voiceCatalog";
+import { refreshE2eSession } from "../e2e/e2eAuth";
+import { assertVoiceCatalog } from "../e2e/helpers/voiceCatalog";
+import { scopeProtection } from "./protection";
 
 const hasAuth = Boolean(process.env.CLERK_SECRET_KEY);
 
 test.describe("human preview smoke", () => {
   test.skip(!hasAuth, "Requires CLERK_SECRET_KEY for Clerk testing helpers.");
 
-  test("authenticated pages, D1 binding, and static assets are available", async ({
+  test("authenticated pages, database, and static assets are available", async ({
     page,
   }) => {
+    await scopeProtection(page);
     const request = await refreshE2eSession(page);
 
     await expect(page.getByRole("link", { name: "Past Games" })).toBeVisible();
 
-    const expected = process.env.EXPECT_OPENAI_ENABLED;
+    const expected = process.env.EXPECT_PAID_VOICE;
     if (process.env.CI || expected !== undefined) {
       expect(["true", "false"]).toContain(expected);
       await assertVoiceCatalog(request, expected === "true");

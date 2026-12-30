@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import type { ClientId } from "../src/datamodel";
-import { testClientId } from "../src/testing/clientId";
+import type { ClientId } from "@/datamodel";
+import { testClientId } from "@/testing/clientId";
 import { expect, test } from "./fixtures";
 import { E2E_TEAM_ID, resetE2eData, seedE2eTeam } from "./seedE2eData";
 
@@ -27,7 +27,7 @@ async function startActiveGame(
 }
 
 async function assertContentGridAlignment(page: Page) {
-  const clock = page.getByRole("heading", { name: "Match Clock" });
+  const clock = page.getByRole("heading", { name: "E2E Home" });
   const warning = page.getByTestId("starting-lineup-prompt");
   const attack = page.getByRole("button", { name: "Attack" });
   const defense = page.getByRole("button", { name: "Defense" });
@@ -77,7 +77,20 @@ async function assertContentGridAlignment(page: Page) {
   expect(logBox.x).toBeGreaterThanOrEqual(16);
 
   // Clock, warning, event controls, and log share the same content-grid left edge.
-  const leftEdges = [clockBox.x, warningBox.x, attackBox.x, logBox.x];
+  const desktop = (page.viewportSize()?.width ?? 0) >= 900;
+  const leftEdges = [clockBox.x, warningBox.x, attackBox.x];
+  if (desktop)
+    expect(logBox.x).toBeGreaterThan(defenseBox.x + defenseBox.width);
+  else leftEdges.push(logBox.x);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await expect(page.getByRole("region", { name: "Match events" })).toHaveCount(
+    1,
+  );
+  expect(Math.abs(attackBox.width - defenseBox.width)).toBeLessThanOrEqual(1);
   const contentLeft = Math.min(...leftEdges);
   for (const left of leftEdges) {
     expect(Math.abs(left - contentLeft)).toBeLessThanOrEqual(2);
@@ -85,8 +98,11 @@ async function assertContentGridAlignment(page: Page) {
 
   // Event buttons keep ≥44×44 touch targets and do not collide.
   for (const box of [attackBox, defenseBox, sanctionBox, substitutionBox]) {
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.y + box.height).toBeLessThanOrEqual(
+      page.viewportSize()?.height ?? 0,
+    );
+    expect(box.width).toBeGreaterThanOrEqual(56);
+    expect(box.height).toBeGreaterThanOrEqual(56);
   }
   expect(attackBox.x + attackBox.width).toBeLessThanOrEqual(defenseBox.x);
   expect(sanctionBox.x + sanctionBox.width).toBeLessThanOrEqual(
@@ -116,9 +132,7 @@ test.describe("home hub and match UX polish", () => {
     await expect(
       page.getByRole("button", { name: "Start a game" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: /E2E Home \(game #/ }),
-    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /E2E Home/ })).toBeVisible();
   });
 
   test("signed-in home shows create-team hub when user has no teams", async ({
@@ -211,36 +225,38 @@ test.describe("home hub and match UX polish", () => {
       });
       await page.goto("/active-game");
 
-      await expect(page.getByText("Match Clock")).toBeVisible({
-        timeout: 15_000,
-      });
+      await expect(page.getByRole("heading", { name: "E2E Home" })).toBeVisible(
+        {
+          timeout: 15_000,
+        },
+      );
       await assertContentGridAlignment(page);
     });
   }
 
-  test("end-match confirmation focuses Continue match", async ({ page }) => {
+  test("end-match confirmation focuses Cancel", async ({ page }) => {
     await startActiveGame(page.request, testClientId(190));
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/active-game");
 
-    await expect(page.getByText("Match Clock")).toBeVisible({
+    await expect(page.getByRole("heading", { name: "E2E Home" })).toBeVisible({
       timeout: 15_000,
     });
 
     await page.getByRole("button", { name: "Match controls" }).click();
     await page.getByRole("menuitem", { name: "End Match" }).click();
     await expect(
-      page.getByRole("heading", { name: "End this match?" }),
+      page.getByRole("heading", { name: "End match?" }),
     ).toBeVisible();
 
-    const continueMatch = page.getByRole("button", { name: "Continue match" });
+    const continueMatch = page.getByRole("button", { name: "Cancel" });
     await expect(continueMatch).toBeVisible();
     await expect(continueMatch).toBeFocused();
 
     await continueMatch.click();
-    await expect(
-      page.getByRole("heading", { name: "End this match?" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "End match?" })).toHaveCount(
+      0,
+    );
   });
 });

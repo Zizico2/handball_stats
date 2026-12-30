@@ -1,5 +1,5 @@
 import { instant } from "@next/playwright";
-import { expect, test } from "./fixtures";
+import { expect, test } from "../e2e/fixtures";
 
 const hasAuth = Boolean(process.env.CLERK_SECRET_KEY);
 
@@ -35,26 +35,19 @@ test.describe("instant navigations", () => {
 
     await instant(page, async () => {
       await page.getByRole("link", { name: "Active Game" }).click();
-      await expect(
-        page.getByRole("heading", { name: "Arcazzi" }),
-      ).toBeVisible();
+      await expect(page.getByLabel("Loading active match")).toBeVisible();
     });
 
-    await expect(
-      page.getByText(/New Game|Active game|Select/i).first(),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/No active game|Select/i).first()).toBeVisible({
+      timeout: 30_000,
+    });
   });
 
   test("past game detail shows back link instantly", async ({ page }) => {
     await page.goto("/past-games");
 
     const gameLink = page.locator('a[href^="/past-games/"]').first();
-    const gameLinkCount = await gameLink.count();
-
-    test.skip(
-      gameLinkCount === 0,
-      "No past games available for detail nav test.",
-    );
+    await expect(gameLink).toBeVisible();
 
     await instant(page, async () => {
       await gameLink.click();
@@ -67,4 +60,32 @@ test.describe("instant navigations", () => {
       page.getByText(/logged events|rostered players|goals/).first(),
     ).toBeVisible({ timeout: 15_000 });
   });
+});
+test("prefetch and history keep the same document", async ({ page }) => {
+  const prefetched = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === "/past-games" &&
+      request.headers()["next-router-prefetch"] === "1",
+  );
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.documentElement.dataset.session = "retained";
+  });
+  const games = page.getByRole("link", { name: "Past Games" });
+  await games.hover();
+  await prefetched;
+  await instant(page, async () => {
+    await games.click();
+    await expect(
+      page.getByRole("heading", { name: "Past Games" }),
+    ).toBeVisible();
+  });
+  await page.goBack();
+  await expect(page.getByTestId("home-hub")).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "Past Games" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-session",
+    "retained",
+  );
 });

@@ -213,3 +213,11 @@ describe("teams DELETE API (libSQL)", () => {
     expect(await appTableSnapshot()).toEqual(before);
   });
 });
+test("the database rejects orphaned players", async () => {
+  const db = getTestDb();
+  await expect(
+    db.$client.execute(
+      "INSERT INTO team_players (client_id,user_id,team_id,name,number) VALUES ('missing','orphan',-1,'No team',1)",
+    ),
+  ).rejects.toThrow(/foreign key/i);
+});

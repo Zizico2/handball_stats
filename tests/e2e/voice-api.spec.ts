@@ -38,7 +38,7 @@ test("voice endpoints require authentication", async ({
     await anonymous.dispose();
   }
 });
-test("the authenticated Worker validates requests before paid work", async ({
+test("the authenticated server validates requests before paid work", async ({
   page,
 }) => {
   const request = await refreshE2eSession(page);
@@ -79,12 +79,12 @@ test("the authenticated Worker validates requests before paid work", async ({
     ).status(),
   ).toBe(415);
 });
-test("the disabled local Worker refuses valid paid operations", async ({
+test("the disabled local server refuses valid paid operations", async ({
   page,
 }) => {
   test.skip(
-    process.env.E2E_CLOUDFLARE_LOCAL !== "1",
-    "Only exercise paid routes on the isolated Worker",
+    !process.env.E2E_RESET_TOKEN,
+    "Only exercise paid routes on the isolated server",
   );
   const request = await refreshE2eSession(page);
   await assertVoiceCatalog(request, false);

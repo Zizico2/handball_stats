@@ -28,16 +28,14 @@ test.describe("shot event creation", () => {
       page.getByRole("heading", { name: "Define Starting Lineup" }),
     ).toBeVisible();
 
-    // HeroUI checkbox control intercepts pointer events on the native input.
-    await page.getByText("#7 Alex").click();
-    await page.getByText("#12 Blake").click();
+    await page.getByRole("button", { name: "#7 Alex", exact: true }).click();
+    await page.getByRole("button", { name: "#12 Blake", exact: true }).click();
     await expect(page.getByRole("button", { name: "Save Lineup" })).toBeEnabled(
       { timeout: 5_000 },
     );
     await page.getByRole("button", { name: "Save Lineup" }).click();
 
-    await page.getByRole("button", { name: "Match controls" }).click();
-    await page.getByRole("menuitem", { name: "Start First Half" }).click();
+    await page.getByRole("button", { name: "Start First Half" }).click();
 
     const attack = page.getByRole("button", { name: "Attack" });
     await expect(attack).toBeEnabled({ timeout: 15_000 });
@@ -60,10 +58,10 @@ test.describe("shot event creation", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
 
-    await expect(page.getByText(/Position: 9m\+/)).toBeVisible({
+    await expect(page.getByText(/9m\+/)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText(/Direction: OnTarget/)).toBeVisible();
-    await expect(page.getByText(/Aim: TopLeft/)).toBeVisible();
+    await expect(page.getByText(/on target/)).toBeVisible();
+    await expect(page.getByText(/top left/)).toBeVisible();
   });
 });

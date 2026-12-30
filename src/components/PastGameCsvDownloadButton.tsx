@@ -24,8 +24,11 @@ export function PastGameCsvDownloadButton({
   };
 
   return (
-    <Button variant="secondary" onClick={handleDownload}>
-      <Download />
+    <Button
+      variant="secondary"
+      icon={<Download size={20} aria-hidden />}
+      onClick={handleDownload}
+    >
       Export event log CSV
     </Button>
   );

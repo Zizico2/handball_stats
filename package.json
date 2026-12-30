@@ -39,16 +39,16 @@
     "@tanstack/query-db-collection": "1.5.5",
     "@tanstack/react-db": "1.0.0-rc.1.10",
     "@xstate/react": "6.1.0",
-    "dotenv": "^17.4.2",
+    "dotenv": "17.4.2",
     "drizzle-orm": "1.0.0-rc.6",
     "hono": "4.13.17",
     "lucide-react": "1.71.0",
     "next": "16.4.6",
-    "postcss": "^8.5.16",
+    "postcss": "8.5.16",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
-    "uuid": "^14.0.0",
+    "uuid": "14.0.0",
     "xstate": "5.33.4",
     "zod": "4.6.7"
   },
@@ -80,5 +80,8 @@
   "type": "module",
   "engines": {
     "node": "24.x"
+  },
+  "patchedDependencies": {
+    "@clerk/nextjs@7.15.3": "patches/@clerk%2Fnextjs@7.15.3.patch"
   }
 }

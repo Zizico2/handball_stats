@@ -90,9 +90,16 @@ test("the configured server gates catalog and paid calls together", async () => 
     expect(provider).toHaveBeenCalledTimes(enabled ? 2 : 0);
     const limited = await app.request(
       "/match",
-      { method: "POST", body: "{}" },
+      {
+        method: "POST",
+        body: JSON.stringify({
+          matcher: "luna",
+          transcript: "7 goal",
+          context: { players: [{ number: 7, name: "Alex" }] },
+        }),
+      },
       { userId },
     );
-    expect(limited.status).toBe(429);
+    expect(limited.status).toBe(enabled ? 429 : 503);
   }
 });

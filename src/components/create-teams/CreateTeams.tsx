@@ -35,8 +35,11 @@ function CreateTeams() {
   return (
     <>
       <Page title="Teams">
-        {" "}
-        <Button variant="primary" onClick={() => setCreateTeamOpen(true)}>
+        <Button
+          // Once a team exists, adding players is the main action.
+          variant={teams.data.length ? "secondary" : "primary"}
+          onClick={() => setCreateTeamOpen(true)}
+        >
           Create Team
         </Button>
         {teams.data.map((team) => (

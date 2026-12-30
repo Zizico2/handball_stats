@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { resolveHomeHubState } from "@/components/home/resolveHomeHubState";
-import { resolvePrimaryClockAction } from "@/lib/matchControls";
 import {
   formatClockRunningState,
   formatMatchPhase,
 } from "@/lib/display/formatMatchPhase";
+import { resolvePrimaryClockAction } from "@/lib/matchControls";
 import { testClientId } from "@/testing/clientId";
 
 describe("resolveHomeHubState", () => {

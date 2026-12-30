@@ -1,8 +1,9 @@
+import { Stack } from "@astryxdesign/core/Stack";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
-import { AppNextLink } from "@/components/AppNextLink";
 import { PastGameCsvDownloadButton } from "@/components/PastGameCsvDownloadButton";
 import { PastGameEventLog } from "@/components/PastGameEventLog";
+import { Action } from "@/components/ui/Court";
 import { clientIdSchema } from "@/datamodel";
 import { countGoals } from "@/lib/display/countGoals";
 import {
@@ -38,9 +39,10 @@ export async function PastGameDetailContent({
     <>
       <h1>{gameLog.game.homeTeamName}</h1>
       <p>
-        {gameLog.game.createdAt.slice(0, 10)} · {score} goals ·{" "}
-        {gameLog.events.length} logged events · {gameLog.players.length} players
-      </p>{" "}
+        {gameLog.game.createdAt.slice(0, 10)} · {score}{" "}
+        {score === 1 ? "goal" : "goals"} · {gameLog.events.length} logged events
+        · {gameLog.players.length} players
+      </p>
       <PastGameCsvDownloadButton
         csv={csvPayload?.csv ?? ""}
         fileName={
@@ -54,9 +56,14 @@ export async function PastGameDetailContent({
 
 export function PastGameDetailShell() {
   return (
-    <AppNextLink href="/past-games">
-      <ArrowLeft />
-      Back to past games
-    </AppNextLink>
+    <Stack align="start">
+      <Action
+        variant="ghost"
+        href="/past-games"
+        icon={<ArrowLeft size={20} aria-hidden />}
+      >
+        Back to past games
+      </Action>
+    </Stack>
   );
 }

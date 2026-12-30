@@ -15,7 +15,9 @@ export function PickShotPositionDialog({
     <ListSelectionModal
       isOpen={open}
       options={shotPosition.options.map((option) => ({
-        text: option,
+        text: option
+          .replace(/([a-z])([A-Z])/g, "$1 $2")
+          .replace(/^[a-z]/, (letter) => letter.toUpperCase()),
         key: option,
         value: option,
       }))}

@@ -10,7 +10,7 @@ const positive = matcherCases.find(
   (row) => row.expected?.eventType === "substitution",
 );
 const negative = matcherCases.find((row) => row.expected === null);
-if (!positive || positive.expected?.eventType !== "substitution" || !negative)
+if (positive?.expected?.eventType !== "substitution" || !negative)
   throw Error("Missing evaluation fixtures");
 const hit: Observation = {
   fixture: positive,

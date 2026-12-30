@@ -196,7 +196,7 @@ export function ActiveGameEventDialogs({
         onClose={cancel}
       >
         <EventStep value={true}>
-          <p>{summary}</p>
+          {summary && <p>{summary}</p>}
           <PickPlayerDialog
             activePlayerNumbers={activePlayerNumbers}
             activeSuspensions={activeSuspensions}

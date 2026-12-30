@@ -18,7 +18,7 @@ export function OnCourtChips({
         {selectedTeamPlayers
           .filter((p) => activePlayerNumbers.has(p.number))
           .map((p) => (
-            <span key={p.id}>
+            <span data-player={p.number} key={p.id}>
               #{p.number} {p.name.split(" ")[0]}
             </span>
           ))}

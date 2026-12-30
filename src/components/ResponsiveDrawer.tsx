@@ -36,7 +36,13 @@ export default function ResponsiveDrawer({
             <Stack direction="horizontal" align="center" gap={2}>
               <MatchSyncStatus />
               {trailingActions}
-              <UserButton />
+              <UserButton
+                appearance={{
+                  elements: {
+                    userButtonTrigger: { minWidth: 44, minHeight: 44 },
+                  },
+                }}
+              />
             </Stack>
           }
         />

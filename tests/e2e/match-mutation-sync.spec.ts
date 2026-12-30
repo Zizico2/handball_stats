@@ -21,15 +21,14 @@ async function startGameWithLineupAndFirstHalf(page: Page) {
     page.getByRole("heading", { name: "Define Starting Lineup" }),
   ).toBeVisible();
 
-  await page.getByText("#7 Alex").click();
-  await page.getByText("#12 Blake").click();
+  await page.getByRole("button", { name: "#7 Alex", exact: true }).click();
+  await page.getByRole("button", { name: "#12 Blake", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save Lineup" })).toBeEnabled({
     timeout: 5_000,
   });
   await page.getByRole("button", { name: "Save Lineup" }).click();
 
-  await page.getByRole("button", { name: "Match controls" }).click();
-  await page.getByRole("menuitem", { name: "Start First Half" }).click();
+  await page.getByRole("button", { name: "Start First Half" }).click();
 
   const attack = page.getByRole("button", { name: "Attack" });
   await expect(attack).toBeEnabled({ timeout: 15_000 });
@@ -118,8 +117,8 @@ test.describe("match mutation sync states", () => {
     await expect(
       page.getByRole("heading", { name: "Define Starting Lineup" }),
     ).toBeVisible();
-    await page.getByText("#7 Alex").click();
-    await page.getByText("#12 Blake").click();
+    await page.getByRole("button", { name: "#7 Alex", exact: true }).click();
+    await page.getByRole("button", { name: "#12 Blake", exact: true }).click();
     await page.getByRole("button", { name: "Save Lineup" }).click();
     await expect(
       page.getByRole("heading", { name: "Define Starting Lineup" }),
@@ -140,8 +139,7 @@ test.describe("match mutation sync states", () => {
       },
     );
 
-    await page.getByRole("button", { name: "Match controls" }).click();
-    await page.getByRole("menuitem", { name: "Start First Half" }).click();
+    await page.getByRole("button", { name: "Start First Half" }).click();
 
     await expect(page.getByTestId("match-sync-failure")).toBeVisible({
       timeout: 15_000,
@@ -157,9 +155,8 @@ test.describe("match mutation sync states", () => {
     ).toBeVisible();
 
     // Menu should not stay stuck pending after failure.
-    await page.getByRole("button", { name: "Match controls" }).click();
     await expect(
-      page.getByRole("menuitem", { name: "Start First Half" }),
+      page.getByRole("button", { name: "Start First Half" }),
     ).toBeVisible();
   });
 
@@ -201,14 +198,14 @@ test.describe("match mutation sync states", () => {
         name: "Retry",
       }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Match controls" }).click();
     await expect(
-      page.getByRole("menuitem", { name: "Start Halftime" }),
+      page.getByRole("button", { name: "Start Halftime" }),
     ).toBeDisabled();
+    await page.getByRole("button", { name: "Match controls" }).click();
     await expect(
       page.getByRole("menuitem", { name: "End Match" }),
     ).toBeDisabled();
-    await expect(page.getByText(/Position: 9m\+/)).toHaveCount(0);
+    await expect(page.getByText(/9m\+/)).toHaveCount(0);
   });
 
   test("reconciles a committed event when its response is lost", async ({
@@ -235,7 +232,7 @@ test.describe("match mutation sync states", () => {
     await page.getByRole("button", { name: "Goal", exact: true }).click();
 
     // Saved chip is delay-gated; fast reconcile may stay visually idle.
-    await expect(page.getByText(/Position: 9m\+/)).toBeVisible({
+    await expect(page.getByText(/9m\+/)).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByTestId("match-sync-failure")).toHaveCount(0);
@@ -262,7 +259,7 @@ test.describe("match mutation sync states", () => {
     await page.getByRole("button", { name: "Match controls" }).click();
     await page.getByRole("menuitem", { name: "End Match" }).click();
     await expect(
-      page.getByRole("heading", { name: "End this match?" }),
+      page.getByRole("heading", { name: "End match?" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "End match" }).click();
     const failure = page.getByTestId("match-sync-failure");

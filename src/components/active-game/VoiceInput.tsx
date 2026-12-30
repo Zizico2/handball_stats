@@ -1,11 +1,15 @@
 "use client";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Stack } from "@astryxdesign/core/Stack";
+import * as stylex from "@stylexjs/stylex";
 import { Mic, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Action as Button, Picker } from "@/components/ui/Court";
 import { RULES_MATCHER_ID, VOICE_MAX_CAPTURE_MS } from "@/voice/constants";
 import { VoiceReviewDialog } from "./dialogs/VoiceReviewDialog";
 import type { useVoiceInput } from "./hooks/useVoiceInput";
+
+const styles = stylex.create({ microphone: { touchAction: "none" } });
 
 type Controls = ReturnType<typeof useVoiceInput>;
 type Preferences = Controls["preferences"];
@@ -92,15 +96,14 @@ function VoiceOptions({
       : serverMatchers.find((m) => m.id === matcherId)?.label;
   return (
     <>
-      <Button
-        aria-label="Voice settings"
+      <IconButton
+        label="Voice settings"
+        tooltip="Voice settings"
         aria-expanded={open}
-        variant="secondary"
         isDisabled={disabled}
+        icon={<Settings size={20} aria-hidden />}
         onClick={() => setOpen(!open)}
-      >
-        <Settings />
-      </Button>
+      />
       {open && (
         <Picker title="Voice settings" isOpen onClose={() => setOpen(false)}>
           <p>{provider.description}</p>
@@ -198,6 +201,7 @@ function VoiceRecordButton({ voice }: { voice: Capture }) {
       <Button
         // Scrolling would cancel the pointer and discard a held recording.
         aria-pressed={listening}
+        xstyle={styles.microphone}
         width="100%"
         icon={<Mic size={20} />}
         isDisabled={!preparing && !listening && (!enabled || voice.busy)}

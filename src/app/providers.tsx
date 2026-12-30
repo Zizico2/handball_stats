@@ -1,4 +1,5 @@
 "use client";
+import { Banner } from "@astryxdesign/core/Banner";
 import { useAuth } from "@clerk/nextjs";
 import { QueryClient } from "@tanstack/query-core";
 import { DbClient, DbProvider } from "@tanstack/react-db";
@@ -10,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { MatchProvider } from "@/components/MatchProvider";
+import { Action } from "@/components/ui/Court";
 import { collectionQueries } from "@/sdk/client";
 
 export function Providers({
@@ -56,15 +58,20 @@ function Account({ children }: { children: ReactNode }) {
   return (
     <DbProvider client={db}>
       {failed && (
-        <aside role="alert">
-          Refresh failed. Showing previous data.{" "}
-          <button
-            type="button"
-            onClick={() => void queryClient.refetchQueries({ type: "active" })}
-          >
-            Retry
-          </button>
-        </aside>
+        <Banner
+          status="warning"
+          role="alert"
+          title="Refresh failed. Showing previous data."
+          endContent={
+            <Action
+              onClick={() =>
+                void queryClient.refetchQueries({ type: "active" })
+              }
+            >
+              Retry
+            </Action>
+          }
+        />
       )}
       <MatchProvider>{children}</MatchProvider>
     </DbProvider>
