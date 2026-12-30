@@ -11,7 +11,7 @@ import {
 } from "@/datamodel";
 import {
   formatDisqualifiedPlayerMessage,
-  getDisqualifiedParticipant,
+  getDisqualifiedDraftParticipant,
 } from "@/lib/disqualifiedPlayers";
 
 export const voiceMatchContextSchema = z
@@ -126,7 +126,7 @@ export function validateDraftAgainstMatch(
   const missing = rosterMiss(draft.player, context, "Player");
   if (missing) return missing;
   if (context.disqualifiedPlayerNumbers?.length) {
-    const disqualifiedPlayer = getDisqualifiedParticipant(
+    const disqualifiedPlayer = getDisqualifiedDraftParticipant(
       draft,
       new Set(context.disqualifiedPlayerNumbers),
     );

@@ -18,7 +18,12 @@ import {
 } from "@/components/active-game/utils/activeSuspensions";
 import { Picker } from "@/components/ui/Court";
 import { EventStep } from "@/components/ui/FullscreenModal";
-import type { EventGroup, QuickSubPair, TeamPlayer } from "@/datamodel";
+import type {
+  ClientId,
+  EventGroup,
+  QuickSubPair,
+  TeamPlayer,
+} from "@/datamodel";
 import type { Event, eventMachine } from "@/event_form_fsm";
 import { eventLabels } from "@/lib/display/eventLabels";
 
@@ -26,10 +31,10 @@ type EventMachineSnapshot = SnapshotFrom<typeof eventMachine>;
 type EventMachineSend = ActorRefFrom<typeof eventMachine>["send"];
 
 interface ActiveGameEventDialogsProps {
-  activePlayerNumbers: Set<number>;
+  activePlayerIds: Set<ClientId>;
   activeSuspensions: ActiveSuspension[];
-  disqualifiedPlayerNumbers: ReadonlySet<number>;
-  getPlayerLabel: (number: number) => string;
+  disqualifiedPlayerIds: ReadonlySet<ClientId>;
+  getPlayerLabel: (playerId: ClientId) => string;
   isSuspensionEndBlocked: boolean;
   isSavingQuickSub: boolean;
   isSavingStarting7: boolean;
@@ -39,26 +44,26 @@ interface ActiveGameEventDialogsProps {
     suspension: ActiveSuspension,
   ) => Promise<boolean>;
   onPickManually: () => void;
-  onQuickSub: (playerOut: number, playerIn: number) => void;
-  onSaveStarting7: (numbers: number[]) => void;
+  onQuickSub: (playerOutId: ClientId, playerInId: ClientId) => void;
+  onSaveStarting7: (playerIds: ClientId[]) => void;
   quickSubDialogOpen: boolean;
   quickSubPairs: QuickSubPair[];
   selectedTeamPlayers: TeamPlayer[];
   send: EventMachineSend;
   starting7DialogOpen: boolean;
-  startingPlayerNumbers: number[];
+  startingPlayerIds: ClientId[];
   state: EventMachineSnapshot;
 }
 
 interface PendingPlayerSelection {
-  player: number;
+  playerId: ClientId;
   suspensions: ActiveSuspension[];
 }
 
 export function ActiveGameEventDialogs({
-  activePlayerNumbers,
+  activePlayerIds,
   activeSuspensions,
-  disqualifiedPlayerNumbers,
+  disqualifiedPlayerIds,
   getPlayerLabel,
   isSuspensionEndBlocked,
   isSavingQuickSub,
@@ -74,7 +79,7 @@ export function ActiveGameEventDialogs({
   selectedTeamPlayers,
   send,
   starting7DialogOpen,
-  startingPlayerNumbers,
+  startingPlayerIds,
   state,
 }: ActiveGameEventDialogsProps) {
   const [pendingPlayerSelection, setPendingPlayerSelection] =
@@ -94,38 +99,50 @@ export function ActiveGameEventDialogs({
     }
   }, [state]);
 
+  useEffect(() => {
+    if (!pendingPlayerSelection) {
+      return;
+    }
+    const stillActive = pendingPlayerSelection.suspensions.some((pending) =>
+      activeSuspensions.some((current) => current.id === pending.id),
+    );
+    if (!stillActive) {
+      setPendingPlayerSelection(null);
+    }
+  }, [activeSuspensions, pendingPlayerSelection]);
+
   const cancel = () => send({ type: "CANCEL" });
 
   const handlePickPlayer = (
-    pickedPlayer: number | null,
+    pickedPlayerId: ClientId | null,
     shouldWarn: boolean,
   ) => {
     if (dialogsLocked) {
       return;
     }
-    if (pickedPlayer === null) {
+    if (pickedPlayerId === null) {
       cancel();
       return;
     }
-    if (disqualifiedPlayerNumbers.has(pickedPlayer)) {
+    if (disqualifiedPlayerIds.has(pickedPlayerId)) {
       return;
     }
 
-    const suspensions = suspensionsForPlayer(activeSuspensions, pickedPlayer);
+    const suspensions = suspensionsForPlayer(activeSuspensions, pickedPlayerId);
     if (shouldWarn && suspensions.length > 0) {
-      setPendingPlayerSelection({ player: pickedPlayer, suspensions });
+      setPendingPlayerSelection({ playerId: pickedPlayerId, suspensions });
       return;
     }
-    send({ type: "PICK_PLAYER", player: pickedPlayer });
+    send({ type: "PICK_PLAYER", playerId: pickedPlayerId });
   };
 
   const continuePendingPlayerSelection = () => {
     if (!pendingPlayerSelection) {
       return;
     }
-    const player = pendingPlayerSelection.player;
+    const playerId = pendingPlayerSelection.playerId;
     setPendingPlayerSelection(null);
-    send({ type: "PICK_PLAYER", player });
+    send({ type: "PICK_PLAYER", playerId });
   };
 
   const endSuspensionAndContinue = async (suspension: ActiveSuspension) => {
@@ -140,7 +157,7 @@ export function ActiveGameEventDialogs({
     }
   };
 
-  const suspensionOffender = state.context.playerEvent.player;
+  const suspensionOffenderId = state.context.playerEvent.playerId;
   const isPickingSubstitutionEntry = state.matches(
     "pickingSubstitutionPlayerIn",
   );
@@ -149,20 +166,35 @@ export function ActiveGameEventDialogs({
     state.context.playerEvent.eventType === "substitution";
 
   const draft = state.context.playerEvent;
+  const summaryDetails: string[] = [];
+  if (draft.eventType === "shot" && draft.event) {
+    for (const value of Object.values(draft.event)) {
+      if (value === undefined) continue;
+      summaryDetails.push(
+        typeof value === "boolean"
+          ? value
+            ? "Goal"
+            : "No goal"
+          : String(value).replace(/([a-z])([A-Z])/g, "$1 $2"),
+      );
+    }
+  } else if (draft.eventType === "substitution" && draft.event?.playerInId) {
+    summaryDetails.push(getPlayerLabel(draft.event.playerInId));
+  } else if (
+    draft.eventType === "twoMinuteSuspension" &&
+    draft.event?.servedById
+  ) {
+    summaryDetails.push(getPlayerLabel(draft.event.servedById));
+  }
+
   const summary = [
     draft.eventType
       ? draft.eventType === "startingPlayer"
         ? "Starting lineup"
         : eventLabels[draft.eventType]
       : draft.eventGroup,
-    draft.player != null ? getPlayerLabel(draft.player) : null,
-    ...Object.values(draft.event ?? {}).map((v) =>
-      typeof v === "boolean"
-        ? v
-          ? "Goal"
-          : "No goal"
-        : String(v).replace(/([a-z])([A-Z])/g, "$1 $2"),
-    ),
+    draft.playerId != null ? getPlayerLabel(draft.playerId) : null,
+    ...summaryDetails,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -170,10 +202,10 @@ export function ActiveGameEventDialogs({
     <>
       {starting7DialogOpen ? (
         <PickStarting7Dialog
-          activePlayerNumbers={activePlayerNumbers}
+          activePlayerIds={activePlayerIds}
           activeSuspensions={activeSuspensions}
-          currentStartingNumbers={startingPlayerNumbers}
-          disqualifiedPlayerNumbers={disqualifiedPlayerNumbers}
+          currentStartingIds={startingPlayerIds}
+          disqualifiedPlayerIds={disqualifiedPlayerIds}
           isSaving={isSavingStarting7}
           open={starting7DialogOpen}
           players={selectedTeamPlayers}
@@ -183,9 +215,9 @@ export function ActiveGameEventDialogs({
       ) : null}
       {quickSubDialogOpen ? (
         <QuickSubDialog
-          activePlayerNumbers={activePlayerNumbers}
+          activePlayerIds={activePlayerIds}
           activeSuspensions={activeSuspensions}
-          disqualifiedPlayerNumbers={disqualifiedPlayerNumbers}
+          disqualifiedPlayerIds={disqualifiedPlayerIds}
           isSaving={isSavingQuickSub}
           open={quickSubDialogOpen}
           pairs={quickSubPairs}
@@ -205,9 +237,9 @@ export function ActiveGameEventDialogs({
         <EventStep value={true}>
           {summary && <p>{summary}</p>}
           <PickPlayerDialog
-            activePlayerNumbers={activePlayerNumbers}
+            activePlayerIds={activePlayerIds}
             activeSuspensions={activeSuspensions}
-            disqualifiedPlayerNumbers={disqualifiedPlayerNumbers}
+            disqualifiedPlayerIds={disqualifiedPlayerIds}
             open={
               state.matches("pickingPlayer") && pendingPlayerSelection === null
             }
@@ -219,14 +251,14 @@ export function ActiveGameEventDialogs({
                 ? "Pick Player Leaving"
                 : "Pick a Player"
             }
-            onPickPlayer={(pickedPlayer) =>
-              handlePickPlayer(pickedPlayer, !isPickingSubstitutionExit)
+            onPickPlayer={(pickedPlayerId) =>
+              handlePickPlayer(pickedPlayerId, !isPickingSubstitutionExit)
             }
           />
           <PickPlayerDialog
-            activePlayerNumbers={activePlayerNumbers}
+            activePlayerIds={activePlayerIds}
             activeSuspensions={activeSuspensions}
-            disqualifiedPlayerNumbers={disqualifiedPlayerNumbers}
+            disqualifiedPlayerIds={disqualifiedPlayerIds}
             open={
               state.matches("pickingSubstitutionPlayerIn") &&
               pendingPlayerSelection === null
@@ -235,26 +267,26 @@ export function ActiveGameEventDialogs({
             prioritizeActive={false}
             selectionMode="benchOnly"
             title="Pick Player Entering"
-            onPickPlayer={(pickedPlayer) =>
-              handlePickPlayer(pickedPlayer, isPickingSubstitutionEntry)
+            onPickPlayer={(pickedPlayerId) =>
+              handlePickPlayer(pickedPlayerId, isPickingSubstitutionEntry)
             }
           />
           {state.matches("pickingSuspensionServer") &&
-          typeof suspensionOffender === "number" ? (
+          suspensionOffenderId != null ? (
             <PickSuspensionServerDialog
-              activePlayerNumbers={activePlayerNumbers}
+              activePlayerIds={activePlayerIds}
               activeSuspensions={activeSuspensions}
-              disqualifiedPlayerNumbers={disqualifiedPlayerNumbers}
-              offender={suspensionOffender}
+              disqualifiedPlayerIds={disqualifiedPlayerIds}
+              offenderId={suspensionOffenderId}
               open
               players={selectedTeamPlayers}
-              onPickServer={(pickedPlayer) => {
-                if (pickedPlayer === null) {
+              onPickServer={(pickedPlayerId) => {
+                if (pickedPlayerId === null) {
                   cancel();
                 } else {
                   send({
                     type: "PICK_SUSPENSION_SERVER",
-                    player: pickedPlayer,
+                    playerId: pickedPlayerId,
                   });
                 }
               }}
@@ -270,7 +302,7 @@ export function ActiveGameEventDialogs({
               } else {
                 send({
                   type: "PICK_SUSPENSION_TO_END",
-                  player: selection.player,
+                  playerId: selection.playerId,
                   suspensionId: selection.suspensionId,
                 });
               }
@@ -380,7 +412,7 @@ export function ActiveGameEventDialogs({
             void endSuspensionAndContinue(suspension);
           }}
           open
-          playerLabel={getPlayerLabel(pendingPlayerSelection.player)}
+          playerLabel={getPlayerLabel(pendingPlayerSelection.playerId)}
           suspensions={pendingPlayerSelection.suspensions}
         />
       ) : null}

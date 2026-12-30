@@ -1,49 +1,80 @@
-import type { PlayerEvent, PlayerEventDraft } from "@/datamodel";
+import type { ClientId, PlayerEvent, PlayerEventDraft } from "@/datamodel";
 
-export type DisqualificationEvent = Pick<PlayerEvent, "eventType" | "player">;
-export type DisqualificationCheckableEvent = PlayerEvent | PlayerEventDraft;
+export type DisqualificationEvent = Pick<PlayerEvent, "eventType" | "playerId">;
 
-export function getDisqualifiedPlayers(
+export function getDisqualifiedPlayerIds(
   events: readonly DisqualificationEvent[],
-): Set<number> {
-  const disqualified = new Set<number>();
+): Set<ClientId> {
+  const disqualified = new Set<ClientId>();
   for (const event of events) {
     if (event.eventType === "redCard") {
-      disqualified.add(event.player);
+      disqualified.add(event.playerId);
     }
   }
   return disqualified;
 }
 
 /**
- * Returns the disqualified player involved in `event`, or `null` if allowed.
+ * Returns the disqualified player ID involved in `event`, or `null` if allowed.
  * `twoMinuteSuspensionEnded` is exempt so an earlier active suspension for a
  * player who was subsequently red-carded can still be ended cleanly.
  */
-export function getDisqualifiedParticipant(
-  event: DisqualificationCheckableEvent,
-  disqualifiedPlayerNumbers: ReadonlySet<number>,
-): number | null {
+export function getDisqualifiedParticipantId(
+  event: PlayerEvent,
+  disqualifiedPlayerIds: ReadonlySet<ClientId>,
+): ClientId | null {
   if (
-    disqualifiedPlayerNumbers.size === 0 ||
+    disqualifiedPlayerIds.size === 0 ||
     event.eventType === "twoMinuteSuspensionEnded"
   ) {
     return null;
   }
-  if (disqualifiedPlayerNumbers.has(event.player)) {
-    return event.player;
+  if (disqualifiedPlayerIds.has(event.playerId)) {
+    return event.playerId;
   }
   if (
     event.eventType === "substitution" &&
-    disqualifiedPlayerNumbers.has(event.event.playerIn)
+    disqualifiedPlayerIds.has(event.event.playerInId)
   ) {
-    return event.event.playerIn;
+    return event.event.playerInId;
   }
   if (
     event.eventType === "twoMinuteSuspension" &&
-    disqualifiedPlayerNumbers.has(event.event.servedBy)
+    disqualifiedPlayerIds.has(event.event.servedById)
   ) {
-    return event.event.servedBy;
+    return event.event.servedById;
+  }
+  return null;
+}
+
+/**
+ * Voice drafts identify players by spoken jersey number before translation to
+ * stable player IDs.
+ */
+export function getDisqualifiedDraftParticipant(
+  draft: PlayerEventDraft,
+  disqualifiedPlayerNumbers: ReadonlySet<number>,
+): number | null {
+  if (
+    disqualifiedPlayerNumbers.size === 0 ||
+    draft.eventType === "twoMinuteSuspensionEnded"
+  ) {
+    return null;
+  }
+  if (disqualifiedPlayerNumbers.has(draft.player)) {
+    return draft.player;
+  }
+  if (
+    draft.eventType === "substitution" &&
+    disqualifiedPlayerNumbers.has(draft.event.playerIn)
+  ) {
+    return draft.event.playerIn;
+  }
+  if (
+    draft.eventType === "twoMinuteSuspension" &&
+    disqualifiedPlayerNumbers.has(draft.event.servedBy)
+  ) {
+    return draft.event.servedBy;
   }
   return null;
 }

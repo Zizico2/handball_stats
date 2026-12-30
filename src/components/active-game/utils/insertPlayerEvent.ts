@@ -5,6 +5,11 @@ import {
   type PlayerEvent,
   playerEventSchema,
 } from "@/datamodel";
+import {
+  isStaleMatchConflictError,
+  type MatchSyncCollections,
+  refreshActiveMatchCollections,
+} from "@/lib/activeMatchSync";
 
 type PlayerEventCollections = Pick<AppCollections, "playerEventsCollection">;
 
@@ -35,12 +40,24 @@ export function insertPlayerEvent(
 }
 
 export async function awaitPlayerEventPersistence(
-  collections: PlayerEventCollections,
+  collections: MatchSyncCollections,
   tx: PersistableWrite,
 ): Promise<void> {
   try {
     await tx.when("settled");
   } catch (error) {
+    if (isStaleMatchConflictError(error)) {
+      try {
+        await refreshActiveMatchCollections(collections);
+      } catch (reconcileError) {
+        console.error(
+          "Failed to refresh match state after stale event conflict",
+          reconcileError,
+        );
+      }
+      throw error;
+    }
+
     try {
       await collections.playerEventsCollection.utils.refetch();
       const persisted = collections.playerEventsCollection.get(tx.event.id);
@@ -58,13 +75,25 @@ export async function awaitPlayerEventPersistence(
 }
 
 export async function awaitPlayerEventDeletionPersistence(
-  collections: PlayerEventCollections,
+  collections: MatchSyncCollections,
   tx: { when: (state: "settled") => Promise<unknown> },
   eventId: ClientId,
 ): Promise<void> {
   try {
     await tx.when("settled");
   } catch (error) {
+    if (isStaleMatchConflictError(error)) {
+      try {
+        await refreshActiveMatchCollections(collections);
+      } catch (reconcileError) {
+        console.error(
+          "Failed to refresh match state after stale delete conflict",
+          reconcileError,
+        );
+      }
+      throw error;
+    }
+
     try {
       await collections.playerEventsCollection.utils.refetch();
       if (collections.playerEventsCollection.get(eventId) === undefined) {
@@ -84,7 +113,7 @@ function hasSamePlayerEventIntent(actual: PlayerEvent, expected: PlayerEvent) {
   return (
     actual.id === expected.id &&
     actual.game_id === expected.game_id &&
-    actual.player === expected.player &&
+    actual.playerId === expected.playerId &&
     actual.half === expected.half &&
     actual.eventType === expected.eventType &&
     actual.eventGroup === expected.eventGroup &&

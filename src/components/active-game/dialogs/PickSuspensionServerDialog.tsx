@@ -5,39 +5,37 @@ import { useState } from "react";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
 import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
-import type { Player, TeamPlayer } from "@/datamodel";
-import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
+import { type ClientId, clientIdSchema, type TeamPlayer } from "@/datamodel";
+import { formatPlayerLabelById } from "@/lib/display/formatPlayerLabel";
 
 interface PickSuspensionServerDialogProps {
-  activePlayerNumbers: Set<number>;
+  activePlayerIds: Set<ClientId>;
   activeSuspensions: ActiveSuspension[];
-  disqualifiedPlayerNumbers?: ReadonlySet<number>;
-  offender: Player;
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
+  offenderId: ClientId;
   open: boolean;
   players: TeamPlayer[];
-  onPickServer: (player: Player | null) => void;
+  onPickServer: (playerId: ClientId | null) => void;
 }
 
 export function PickSuspensionServerDialog({
-  activePlayerNumbers,
+  activePlayerIds,
   activeSuspensions,
-  disqualifiedPlayerNumbers = new Set(),
-  offender,
+  disqualifiedPlayerIds = new Set(),
+  offenderId,
   open,
   players,
   onPickServer,
 }: PickSuspensionServerDialogProps) {
   const onCourtPlayers = players.filter(
     (player) =>
-      activePlayerNumbers.has(player.number) &&
-      !disqualifiedPlayerNumbers.has(player.number),
+      activePlayerIds.has(player.id) && !disqualifiedPlayerIds.has(player.id),
   );
   const offenderOnCourt =
-    activePlayerNumbers.has(offender) &&
-    !disqualifiedPlayerNumbers.has(offender);
-  const defaultServer = offenderOnCourt ? offender : null;
+    activePlayerIds.has(offenderId) && !disqualifiedPlayerIds.has(offenderId);
+  const defaultServer = offenderOnCourt ? offenderId : null;
 
-  const [selectedServer, setSelectedServer] = useState<number | null>(
+  const [selectedServer, setSelectedServer] = useState<ClientId | null>(
     defaultServer,
   );
 
@@ -50,8 +48,8 @@ export function PickSuspensionServerDialog({
       {!offenderOnCourt ? (
         <Stack gap={2}>
           <p>
-            {formatPlayerLabel(offender, players)} is on the bench. Choose an
-            on-court player who will serve this suspension.
+            {formatPlayerLabelById(offenderId, players)} is on the bench. Choose
+            an on-court player who will serve this suspension.
           </p>
         </Stack>
       ) : (
@@ -62,15 +60,15 @@ export function PickSuspensionServerDialog({
       )}
       <Selector
         label="Serving player"
-        value={selectedServer?.toString() ?? ""}
-        onChange={(v) => setSelectedServer(Number(v))}
+        value={selectedServer ?? ""}
+        onChange={(v) => setSelectedServer(v ? clientIdSchema.parse(v) : null)}
         options={onCourtPlayers.map((p) => ({
           label:
-            formatPlayerLabel(p.number, players) +
-            (activeSuspensions.some((s) => s.servedBy === p.number)
+            formatPlayerLabelById(p.id, players) +
+            (activeSuspensions.some((s) => s.servedById === p.id)
               ? " · 2 min"
               : ""),
-          value: String(p.number),
+          value: p.id,
         }))}
       />{" "}
       <Button

@@ -18,6 +18,10 @@ const { playerEventsRoutes } = await import(
 const USER_ID = "red-card-user";
 const OTHER_USER_ID = "other-red-card-user";
 
+const P4 = testClientId(1004);
+const P7 = testClientId(1007);
+const P9 = testClientId(1009);
+
 function post(body: unknown, userId = USER_ID) {
   return playerEventsRoutes.request(
     "/",
@@ -58,18 +62,39 @@ async function seedActiveGame(
     .insert(schema.teams)
     .values({ userId, clientId: teamClientId, name: "Home" })
     .returning();
-  await db.insert(schema.games).values({
-    userId,
-    clientId: gameClientId,
-    homeTeamId: team.id,
-    createdAt: "2026-08-01T00:00:00.000Z",
-    clockPhase,
-    clockAccumulatedMs: 60_000,
-    clockRunningSinceMs:
-      clockPhase === "firstHalf" || clockPhase === "secondHalf"
-        ? Date.now() - 10_000
-        : null,
-  });
+  const players = await db
+    .insert(schema.teamPlayers)
+    .values([
+      { userId, clientId: P4, teamId: team.id, name: "Dana", number: 4 },
+      { userId, clientId: P7, teamId: team.id, name: "Alex", number: 7 },
+      { userId, clientId: P9, teamId: team.id, name: "Casey", number: 9 },
+    ])
+    .returning();
+  const [game] = await db
+    .insert(schema.games)
+    .values({
+      userId,
+      clientId: gameClientId,
+      homeTeamId: team.id,
+      createdAt: "2026-08-01T00:00:00.000Z",
+      clockPhase,
+      clockAccumulatedMs: 60_000,
+      clockRunningSinceMs:
+        clockPhase === "firstHalf" || clockPhase === "secondHalf"
+          ? Date.now() - 10_000
+          : null,
+    })
+    .returning();
+  await db.insert(schema.gamePlayers).values(
+    players.map((player) => ({
+      userId,
+      gameId: game.id,
+      teamPlayerId: player.id,
+      name: player.name,
+      number: player.number,
+    })),
+  );
+  return { team, players, game };
 }
 
 describe("POST /api/collections/player-events red-card disqualification", () => {
@@ -84,7 +109,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: redCardId,
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 15,
         half: "firstHalf",
@@ -98,7 +123,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(101),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 20,
         half: "firstHalf",
@@ -114,13 +139,13 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(102),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 21,
         half: "firstHalf",
         eventType: "substitution",
         eventGroup: "substitution",
-        event: { playerIn: 9 },
+        event: { playerInId: P9 },
       },
     ]);
     expect(subOutResponse.status).toBe(409);
@@ -129,13 +154,13 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(103),
         sequence: null,
-        player: 9,
+        playerId: P9,
         game_id: gameId,
         ellapsed_seconds: 22,
         half: "firstHalf",
         eventType: "substitution",
         eventGroup: "substitution",
-        event: { playerIn: 4 },
+        event: { playerInId: P4 },
       },
     ]);
     expect(subInResponse.status).toBe(409);
@@ -144,13 +169,13 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(104),
         sequence: null,
-        player: 7,
+        playerId: P7,
         game_id: gameId,
         ellapsed_seconds: 23,
         half: "firstHalf",
         eventType: "twoMinuteSuspension",
         eventGroup: "sanction",
-        event: { servedBy: 4 },
+        event: { servedById: P4 },
       },
     ]);
     expect(servedByResponse.status).toBe(409);
@@ -159,7 +184,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(105),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 24,
         half: "firstHalf",
@@ -178,7 +203,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(106),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 0,
         half: "secondHalf",
@@ -192,7 +217,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(107),
         sequence: null,
-        player: 7,
+        playerId: P7,
         game_id: gameId,
         ellapsed_seconds: 0,
         half: "secondHalf",
@@ -211,7 +236,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(201),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 15,
         half: "firstHalf",
@@ -221,7 +246,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(202),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 16,
         half: "firstHalf",
@@ -245,13 +270,13 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: suspensionId,
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 10,
         half: "firstHalf",
         eventType: "twoMinuteSuspension",
         eventGroup: "sanction",
-        event: { servedBy: 4 },
+        event: { servedById: P4 },
       },
     ]);
     expect(startSuspension.status).toBe(200);
@@ -260,7 +285,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(302),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 15,
         half: "firstHalf",
@@ -274,7 +299,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(303),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameId,
         ellapsed_seconds: 25,
         half: "firstHalf",
@@ -292,21 +317,31 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
     const otherUserGameId = testClientId(42);
     const redCardId = testClientId(401);
 
-    await seedActiveGame(gameOneId, { teamClientId: testClientId(4) });
-    const db = getTestDb();
-    const [team] = await db
-      .select()
-      .from(schema.teams)
-      .where(eq(schema.teams.clientId, testClientId(4)));
-    await db.insert(schema.games).values({
-      userId: USER_ID,
-      clientId: gameTwoId,
-      homeTeamId: team.id,
-      createdAt: "2026-08-01T01:00:00.000Z",
-      clockPhase: "firstHalf",
-      clockAccumulatedMs: 60_000,
-      clockRunningSinceMs: Date.now() - 10_000,
+    const { team, players } = await seedActiveGame(gameOneId, {
+      teamClientId: testClientId(4),
     });
+    const db = getTestDb();
+    const [gameTwo] = await db
+      .insert(schema.games)
+      .values({
+        userId: USER_ID,
+        clientId: gameTwoId,
+        homeTeamId: team.id,
+        createdAt: "2026-08-01T01:00:00.000Z",
+        clockPhase: "firstHalf",
+        clockAccumulatedMs: 60_000,
+        clockRunningSinceMs: Date.now() - 10_000,
+      })
+      .returning();
+    await db.insert(schema.gamePlayers).values(
+      players.map((player) => ({
+        userId: USER_ID,
+        gameId: gameTwo.id,
+        teamPlayerId: player.id,
+        name: player.name,
+        number: player.number,
+      })),
+    );
     await seedActiveGame(otherUserGameId, {
       userId: OTHER_USER_ID,
       teamClientId: testClientId(5),
@@ -318,7 +353,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
           {
             id: redCardId,
             sequence: null,
-            player: 4,
+            playerId: P4,
             game_id: gameOneId,
             ellapsed_seconds: 15,
             half: "firstHalf",
@@ -336,7 +371,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
           {
             id: testClientId(402),
             sequence: null,
-            player: 4,
+            playerId: P4,
             game_id: gameTwoId,
             ellapsed_seconds: 15,
             half: "firstHalf",
@@ -355,7 +390,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
             {
               id: testClientId(403),
               sequence: null,
-              player: 4,
+              playerId: P4,
               game_id: otherUserGameId,
               ellapsed_seconds: 15,
               half: "firstHalf",
@@ -376,7 +411,7 @@ describe("POST /api/collections/player-events red-card disqualification", () => 
       {
         id: testClientId(404),
         sequence: null,
-        player: 4,
+        playerId: P4,
         game_id: gameOneId,
         ellapsed_seconds: 20,
         half: "firstHalf",

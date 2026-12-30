@@ -5,63 +5,63 @@ import { useState } from "react";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
 import { resolveInitialStartingSelection } from "@/components/active-game/utils/resolveInitialStartingSelection";
 import { Action as Button, Picker, PlayerLabel } from "@/components/ui/Court";
-import type { TeamPlayer } from "@/datamodel";
-import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
+import type { ClientId, TeamPlayer } from "@/datamodel";
+import { formatPlayerLabelById } from "@/lib/display/formatPlayerLabel";
 
 interface PickStarting7DialogProps {
   open: boolean;
   players: TeamPlayer[];
-  currentStartingNumbers: number[];
-  activePlayerNumbers: Set<number>;
+  currentStartingIds: ClientId[];
+  activePlayerIds: Set<ClientId>;
   activeSuspensions?: ActiveSuspension[];
-  disqualifiedPlayerNumbers?: ReadonlySet<number>;
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
   isSaving?: boolean;
-  onSave: (numbers: number[]) => void;
+  onSave: (playerIds: ClientId[]) => void;
   onClose: () => void;
 }
 
 export function PickStarting7Dialog({
   open,
   players,
-  currentStartingNumbers,
-  activePlayerNumbers,
+  currentStartingIds,
+  activePlayerIds,
   activeSuspensions = [],
-  disqualifiedPlayerNumbers = new Set(),
+  disqualifiedPlayerIds = new Set(),
   isSaving = false,
   onSave,
   onClose,
 }: PickStarting7DialogProps) {
   const eligiblePlayers = players.filter(
-    (player) => !disqualifiedPlayerNumbers.has(player.number),
+    (player) => !disqualifiedPlayerIds.has(player.id),
   );
   const targetCount = Math.min(7, eligiblePlayers.length);
 
-  const [selected, setSelected] = useState(() =>
+  const [selected, setSelected] = useState<ClientId[]>(() =>
     resolveInitialStartingSelection(
-      currentStartingNumbers,
-      activePlayerNumbers,
-      new Set(players.map((player) => player.number)),
-      disqualifiedPlayerNumbers,
+      currentStartingIds,
+      activePlayerIds,
+      new Set(players.map((player) => player.id)),
+      disqualifiedPlayerIds,
     ).slice(0, targetCount),
   );
 
   const validSelected = selected
-    .filter((number) => !disqualifiedPlayerNumbers.has(number))
+    .filter((id) => !disqualifiedPlayerIds.has(id))
     .slice(0, targetCount);
 
-  const handleToggle = (number: number) => {
-    if (disqualifiedPlayerNumbers.has(number)) {
+  const handleToggle = (playerId: ClientId) => {
+    if (disqualifiedPlayerIds.has(playerId)) {
       return;
     }
     setSelected((prev) => {
-      const cleaned = prev.filter((n) => !disqualifiedPlayerNumbers.has(n));
-      if (cleaned.includes(number)) {
-        return cleaned.filter((n) => n !== number);
+      const cleaned = prev.filter((id) => !disqualifiedPlayerIds.has(id));
+      if (cleaned.includes(playerId)) {
+        return cleaned.filter((id) => id !== playerId);
       }
       if (cleaned.length >= targetCount) {
         return cleaned;
       }
-      return [...cleaned, number];
+      return [...cleaned, playerId];
     });
   };
 
@@ -88,11 +88,11 @@ export function PickStarting7Dialog({
       </strong>
       <Grid columns={3} gap={1}>
         {players.map((p) => {
-          const disqualified = disqualifiedPlayerNumbers.has(p.number);
+          const disqualified = disqualifiedPlayerIds.has(p.id);
           const suspended = activeSuspensions.some(
-            (s) => s.servedBy === p.number || s.offender === p.number,
+            (s) => s.servedById === p.id || s.offenderId === p.id,
           );
-          const isSelected = validSelected.includes(p.number);
+          const isSelected = validSelected.includes(p.id);
           const statusSuffix = [
             suspended ? "2 min" : null,
             disqualified ? "Red card" : null,
@@ -100,7 +100,7 @@ export function PickStarting7Dialog({
             .filter(Boolean)
             .join(" · ");
           const ariaLabel = [
-            formatPlayerLabel(p.number, [p]),
+            formatPlayerLabelById(p.id, [p]),
             disqualified ? "Red card" : null,
           ]
             .filter(Boolean)
@@ -113,7 +113,7 @@ export function PickStarting7Dialog({
               aria-pressed={isSelected}
               variant={isSelected ? "primary" : "secondary"}
               isDisabled={isSaving || disqualified}
-              onClick={() => handleToggle(p.number)}
+              onClick={() => handleToggle(p.id)}
             >
               <PlayerLabel
                 number={p.number}

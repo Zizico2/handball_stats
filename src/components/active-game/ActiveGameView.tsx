@@ -35,6 +35,7 @@ import {
   useDesktop,
 } from "@/components/ui/Court";
 import type {
+  ClientId,
   EventGroup,
   EventStamp,
   PlayerEvent,
@@ -45,16 +46,17 @@ import type {
   ActiveGameControlsState,
   PrimaryClockAction,
 } from "@/lib/matchControls";
+import { hasUnresolvedMatchMutation } from "@/matchSync";
 
 import { useVoiceInput } from "./hooks/useVoiceInput";
 
 interface ActiveGameViewProps {
   activeGameEvents: PlayerEvent[];
-  activePlayerNumbers: Set<number>;
+  activePlayerIds: Set<ClientId>;
   activeSuspensions: ActiveSuspension[];
-  disqualifiedPlayerNumbers: ReadonlySet<number>;
+  disqualifiedPlayerIds: ReadonlySet<ClientId>;
   eventButtonsDisabled: boolean;
-  getPlayerLabel: (number: number) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
   hasActiveGame: boolean;
   matchClock: { minutes: number; seconds: number };
   onCommitVoiceEvent: (draft: PlayerEventDraft, stamp: EventStamp) => void;
@@ -68,7 +70,7 @@ interface ActiveGameViewProps {
   onUndoLastEvent: () => void;
 
   selectedTeamPlayers: TeamPlayer[];
-  startingPlayerNumbers: number[];
+  startingPlayerIds: ClientId[];
   undoDisabled: boolean;
   undoEventLabel: string | null;
 }
@@ -82,7 +84,7 @@ function runPrimaryClockAction(
       controls.onStartFirstHalf();
       break;
     case "start-halftime":
-      controls.onStartHalftime();
+      void controls.onStartHalftime();
       break;
     case "start-second-half":
       controls.onStartSecondHalf();
@@ -95,9 +97,9 @@ function runPrimaryClockAction(
 
 export function ActiveGameView({
   activeGameEvents,
-  activePlayerNumbers,
+  activePlayerIds,
   activeSuspensions,
-  disqualifiedPlayerNumbers,
+  disqualifiedPlayerIds,
   eventButtonsDisabled,
   getPlayerLabel,
   hasActiveGame,
@@ -108,16 +110,16 @@ export function ActiveGameView({
   onUndoLastEvent,
   onEndSuspension,
   selectedTeamPlayers,
-  startingPlayerNumbers,
+  startingPlayerIds,
   undoDisabled,
   undoEventLabel,
   voiceStamp,
 }: ActiveGameViewProps) {
   const voice = useVoiceInput({
     players: selectedTeamPlayers,
-    activePlayerNumbers,
+    activePlayerIds,
     activeSuspensions,
-    disqualifiedPlayerNumbers,
+    disqualifiedPlayerIds,
     stamp: voiceStamp,
     disabled: eventButtonsDisabled,
     onCommit: onCommitVoiceEvent,
@@ -125,8 +127,7 @@ export function ActiveGameView({
   });
   const inGameControls = useMatch().controls;
   const matchSync = useMatchSync();
-  const hasUnresolvedMutation =
-    matchSync.status === "saving" || matchSync.status === "failed";
+  const hasUnresolvedMutation = hasUnresolvedMatchMutation(matchSync);
 
   const desktop = useDesktop();
   if (!hasActiveGame)
@@ -158,6 +159,11 @@ export function ActiveGameView({
         halftimeDisabled={
           inGameControls.isClockMutationPending || hasUnresolvedMutation
         }
+        halftimePending={inGameControls.isClockMutationPending}
+        showReturnToFirstHalfAction={inGameControls.matchStatus === "halftime"}
+        returnToFirstHalfDisabled={
+          inGameControls.isClockMutationPending || hasUnresolvedMutation
+        }
         onPrimaryAction={() => {
           runPrimaryClockAction(
             inGameControls.primaryClockAction,
@@ -165,18 +171,19 @@ export function ActiveGameView({
           );
         }}
         onStartHalftime={inGameControls.onStartHalftime}
+        onReturnToFirstHalf={inGameControls.onReturnToFirstHalf}
       />
       <MatchSyncFailureCallout />
     </Stack>
   );
   const players = (
     <Stack padding={4}>
-      {startingPlayerNumbers.length === 0 ? (
+      {startingPlayerIds.length === 0 ? (
         <StartingLineupPrompt onSetStartingLineup={onSetStartingLineup} />
       ) : (
         <OnCourtChips
-          activePlayerNumbers={activePlayerNumbers}
-          disqualifiedPlayerNumbers={disqualifiedPlayerNumbers}
+          activePlayerIds={activePlayerIds}
+          disqualifiedPlayerIds={disqualifiedPlayerIds}
           selectedTeamPlayers={selectedTeamPlayers}
         />
       )}

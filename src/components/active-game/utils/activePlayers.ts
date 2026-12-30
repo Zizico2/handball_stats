@@ -1,28 +1,28 @@
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 import { comparePlayerEventOrder } from "./playerEventOrder";
 
-export function getActivePlayers(events: PlayerEvent[]): Set<number> {
-  const active = new Set<number>();
-  const disqualified = new Set<number>();
+export function getActivePlayers(events: PlayerEvent[]): Set<ClientId> {
+  const active = new Set<ClientId>();
+  const disqualified = new Set<ClientId>();
   const sorted = [...events].sort(comparePlayerEventOrder);
   let clearedForSecondHalf = false;
 
   for (const event of sorted) {
     if (event.eventType === "redCard") {
-      disqualified.add(event.player);
-      active.delete(event.player);
+      disqualified.add(event.playerId);
+      active.delete(event.playerId);
     } else if (event.eventType === "startingPlayer") {
       if (event.half === "secondHalf" && !clearedForSecondHalf) {
         active.clear();
         clearedForSecondHalf = true;
       }
-      if (!disqualified.has(event.player)) {
-        active.add(event.player);
+      if (!disqualified.has(event.playerId)) {
+        active.add(event.playerId);
       }
     } else if (event.eventType === "substitution") {
-      active.delete(event.player);
-      if (!disqualified.has(event.event.playerIn)) {
-        active.add(event.event.playerIn);
+      active.delete(event.playerId);
+      if (!disqualified.has(event.event.playerInId)) {
+        active.add(event.event.playerInId);
       }
     }
   }

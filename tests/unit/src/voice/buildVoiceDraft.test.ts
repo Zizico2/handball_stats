@@ -16,6 +16,7 @@ import {
 
 const id = clientIdSchema.parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
 const otherId = clientIdSchema.parse("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+const playerId = clientIdSchema.parse("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
 const suspension = { id, offender: 7, servedBy: 12 };
 const context: VoiceMatchContext = {
   players: [
@@ -63,13 +64,25 @@ test("drafts exclude lineup and persistence fields while stored events retain th
   ).toBe(false);
   expect(playerEventDraftSchema.safeParse(draft).success).toBe(false);
   expect(
-    playerEventSchema.parse({ ...draft, ...metadata }).sequence,
+    playerEventSchema.parse({
+      eventType: "startingPlayer",
+      eventGroup: "substitution",
+      playerId,
+      ...metadata,
+    }).sequence,
   ).toBeNull();
   const live = { eventType: "lostBall", eventGroup: "attack", player: 7 };
   expect(
     playerEventDraftSchema.safeParse({ ...live, ...metadata }).success,
   ).toBe(false);
-  expect(playerEventSchema.parse({ ...live, ...metadata })).toMatchObject(live);
+  const storedLive = {
+    eventType: "lostBall",
+    eventGroup: "attack",
+    playerId,
+  };
+  expect(playerEventSchema.parse({ ...storedLive, ...metadata })).toMatchObject(
+    storedLive,
+  );
 });
 
 test("rejects malformed, fractional, unclear and unknown player inputs", () => {
@@ -387,9 +400,11 @@ test("every direction, goal and aim combination has the same draft and stored se
         };
         const valid = direction === "OnTarget" || (!goal && !aim);
         expect(playerEventDraftSchema.safeParse(draft).success).toBe(valid);
+        const { player: _player, ...storedDraft } = draft;
         expect(
           playerEventSchema.safeParse({
-            ...draft,
+            ...storedDraft,
+            playerId,
             id,
             game_id: otherId,
             half: "firstHalf",

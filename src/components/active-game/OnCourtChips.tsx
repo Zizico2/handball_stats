@@ -2,31 +2,29 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { AlertCallout, AlertCalloutButton } from "@/components/ui/AlertCallout";
-import type { TeamPlayer } from "@/datamodel";
+import type { ClientId, TeamPlayer } from "@/datamodel";
 
 interface OnCourtChipsProps {
-  activePlayerNumbers: Set<number>;
-  disqualifiedPlayerNumbers?: ReadonlySet<number>;
+  activePlayerIds: Set<ClientId>;
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
   selectedTeamPlayers: TeamPlayer[];
 }
 
 export function OnCourtChips({
-  activePlayerNumbers,
-  disqualifiedPlayerNumbers = new Set(),
+  activePlayerIds,
+  disqualifiedPlayerIds = new Set(),
   selectedTeamPlayers,
 }: OnCourtChipsProps) {
   const onCourtPlayers = selectedTeamPlayers.filter(
-    (p) =>
-      activePlayerNumbers.has(p.number) &&
-      !disqualifiedPlayerNumbers.has(p.number),
+    (p) => activePlayerIds.has(p.id) && !disqualifiedPlayerIds.has(p.id),
   );
   const disqualifiedPlayers = selectedTeamPlayers.filter((p) =>
-    disqualifiedPlayerNumbers.has(p.number),
+    disqualifiedPlayerIds.has(p.id),
   );
 
   return (
     <Stack gap={2}>
-      <strong>On Court ({activePlayerNumbers.size})</strong>
+      <strong>On Court ({onCourtPlayers.length})</strong>
       <Stack direction="horizontal" wrap="wrap" gap={2}>
         {onCourtPlayers.map((p) => (
           <span data-player={p.number} key={p.id}>

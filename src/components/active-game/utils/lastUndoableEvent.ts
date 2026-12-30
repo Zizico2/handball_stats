@@ -1,4 +1,4 @@
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 import { comparePlayerEventOrder } from "./playerEventOrder";
 
 export function getLastUndoableEvent(
@@ -26,16 +26,16 @@ function formatEventTypeLabel(eventType: string): string {
 
 export function formatUndoEventLabel(
   event: PlayerEvent,
-  getPlayerLabel: (number: number) => string,
+  getPlayerLabel: (playerId: ClientId) => string,
 ): string {
   if (event.eventType === "substitution") {
-    return `${getPlayerLabel(event.player)} → ${getPlayerLabel(event.event.playerIn)}`;
+    return `${getPlayerLabel(event.playerId)} → ${getPlayerLabel(event.event.playerInId)}`;
   }
 
   if (event.eventType === "shot") {
     const result = event.event.goal ? "Goal" : "Miss";
-    return `${getPlayerLabel(event.player)} — Shot (${result})`;
+    return `${getPlayerLabel(event.playerId)} — Shot (${result})`;
   }
 
-  return `${getPlayerLabel(event.player)} — ${formatEventTypeLabel(event.eventType)}`;
+  return `${getPlayerLabel(event.playerId)} — ${formatEventTypeLabel(event.eventType)}`;
 }
