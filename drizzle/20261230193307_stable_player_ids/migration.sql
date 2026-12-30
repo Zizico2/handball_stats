@@ -1,9 +1,16 @@
--- Breaking schema change: store stable player IDs (FK -> team_players) instead of shirt numbers.
--- Clear pre-migration games, events, and quick-sub pairs that have no player_id mapping.
+-- Breaking schema change:
+-- 1. Drop retired pause_toggles table and unused legacy game clock columns.
+-- 2. Store stable player IDs (FK -> team_players) instead of shirt numbers.
+-- 3. Clear pre-migration games, events, and quick-sub pairs that have no player_id mapping.
+DROP INDEX `pause_toggles_client_id_uq`;--> statement-breakpoint
+DROP TABLE `pause_toggles`;--> statement-breakpoint
 DELETE FROM `active_game`;--> statement-breakpoint
 DELETE FROM `player_events`;--> statement-breakpoint
 DELETE FROM `quick_sub_pairs`;--> statement-breakpoint
 DELETE FROM `games`;--> statement-breakpoint
+ALTER TABLE `games` DROP COLUMN `first_half_started_at_ms`;--> statement-breakpoint
+ALTER TABLE `games` DROP COLUMN `halftime_started_at_ms`;--> statement-breakpoint
+ALTER TABLE `games` DROP COLUMN `second_half_started_at_ms`;--> statement-breakpoint
 CREATE UNIQUE INDEX `team_players_user_id_id_uq` ON `team_players` (`user_id`,`id`);--> statement-breakpoint
 ALTER TABLE `team_players` ADD `archived_at` text;--> statement-breakpoint
 CREATE TABLE `game_players` (

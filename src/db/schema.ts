@@ -92,11 +92,6 @@ export const games = sqliteTable(
     clockAccumulatedMs: integer("clock_accumulated_ms").notNull().default(0),
     clockRunningSinceMs: integer("clock_running_since_ms"),
     clockVersion: integer("clock_version").notNull().default(0),
-    // Unused. Kept for the previous release, which serves during migrations.
-    // Drop these and pause_toggles in the next release.
-    firstHalfStartedAtMs: integer("first_half_started_at_ms"),
-    halftimeStartedAtMs: integer("halftime_started_at_ms"),
-    secondHalfStartedAtMs: integer("second_half_started_at_ms"),
   },
   (table) => [
     uniqueIndex("games_user_id_client_id_uq").on(table.userId, table.clientId),
@@ -133,30 +128,6 @@ export const gamePlayers = sqliteTable(
       columns: [table.userId, table.teamPlayerId],
       foreignColumns: [teamPlayers.userId, teamPlayers.id],
     }),
-  ],
-);
-
-// Unused. See the note on `games`.
-export const pauseToggles = sqliteTable(
-  "pause_toggles",
-  {
-    id: integer().primaryKey({ autoIncrement: true }),
-    userId: text("user_id").notNull(),
-    clientId: text("client_id").notNull(),
-    gameId: integer("game_id").notNull(),
-    half: text("half").notNull(),
-    toggledAtMs: integer("toggled_at_ms").notNull(),
-  },
-  (table) => [
-    uniqueIndex("pause_toggles_client_id_uq").on(table.userId, table.clientId),
-    foreignKey({
-      columns: [table.userId, table.gameId],
-      foreignColumns: [games.userId, games.id],
-    }),
-    check(
-      "pause_toggles_half_check",
-      sql.raw(`\`${table.half.name}\` IN ('firstHalf', 'secondHalf')`),
-    ),
   ],
 );
 
