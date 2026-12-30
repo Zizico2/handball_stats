@@ -166,7 +166,8 @@ type DraftResult =
 
 function shotDraft(extraction: VoiceExtraction, player: number): DraftResult {
   const direction =
-    extraction.direction ?? (extraction.goal ? "OnTarget" : null);
+    extraction.direction ??
+    (extraction.goal || extraction.aim ? "OnTarget" : null);
   if (!direction) {
     return {
       ok: false,
@@ -174,7 +175,13 @@ function shotDraft(extraction: VoiceExtraction, player: number): DraftResult {
         "Say whether the shot was scored, saved, missed, blocked or hit the post",
     };
   }
-  // An explicit direction is a result. Only credit a goal when stated.
+  if (!extraction.position) {
+    return {
+      ok: false,
+      reason: "Where was the shot taken from?",
+    };
+  }
+  // An explicit direction (or goal sector) is a result. Only credit a goal when stated.
   const goal = extraction.goal ?? false;
 
   const aim = direction === "OnTarget" ? extraction.aim : null;
@@ -185,13 +192,12 @@ function shotDraft(extraction: VoiceExtraction, player: number): DraftResult {
       player,
       event: {
         goal,
-        position: extraction.position ?? "other",
+        position: extraction.position,
         direction,
         ...(aim ? { aim } : {}),
       },
     },
     warnings: [
-      ...(extraction.position == null ? ["Position was not said"] : []),
       ...(extraction.aim && !aim
         ? ["Aim ignored for a shot that was not on target"]
         : []),

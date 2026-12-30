@@ -14,6 +14,7 @@ export const shotPosition = z.enum([
   "leftWing",
   "pivot",
   "other",
+  "unknown",
 ]);
 
 export type ShotPosition = z.infer<typeof shotPosition>;

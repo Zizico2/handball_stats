@@ -132,6 +132,38 @@ describe("shots", () => {
       notes: [],
     });
   });
+  test("an aim implies on target without crediting a goal", () => {
+    expect(shot({ goal: false, position: "9m+", aim: "TopRight" })).toEqual({
+      ok: true,
+      draft: {
+        eventType: "shot",
+        eventGroup: "attack",
+        player: 7,
+        event: {
+          goal: false,
+          position: "9m+",
+          direction: "OnTarget",
+          aim: "TopRight",
+        },
+      },
+      notes: [],
+    });
+    expect(shot({ position: "unknown", aim: "TopRight" })).toEqual({
+      ok: true,
+      draft: {
+        eventType: "shot",
+        eventGroup: "attack",
+        player: 7,
+        event: {
+          goal: false,
+          position: "unknown",
+          direction: "OnTarget",
+          aim: "TopRight",
+        },
+      },
+      notes: [],
+    });
+  });
   for (const direction of [
     "OnTarget",
     "Blocked",
@@ -139,30 +171,47 @@ describe("shots", () => {
     "Post",
   ] as const) {
     test(`${direction} alone never credits a goal`, () => {
-      expect(shot({ direction })).toMatchObject({
+      expect(shot({ direction, position: "9m+" })).toMatchObject({
         ok: true,
-        draft: { event: { goal: false, direction, position: "other" } },
-        notes: ["Position was not said"],
+        draft: { event: { goal: false, direction, position: "9m+" } },
+        notes: [],
       });
     });
     if (direction !== "OnTarget")
       test(`rejects a ${direction} goal`, () => {
-        expect(shot({ direction, goal: true })).toEqual({
+        expect(shot({ direction, goal: true, position: "9m+" })).toEqual({
           ok: false,
           reason: "A goal must be on target",
         });
       });
   }
-  test("requires an outcome", () => {
-    expect(shot({ goal: false })).toEqual({
+  test("requires an outcome and an explicit position", () => {
+    expect(shot({ goal: false, position: "9m+" })).toEqual({
       ok: false,
       reason:
         "Say whether the shot was scored, saved, missed, blocked or hit the post",
     });
+    expect(shot({ goal: true, aim: "TopRight" })).toEqual({
+      ok: false,
+      reason: "Where was the shot taken from?",
+    });
   });
-  test("prioritizes court, position and discarded aim warnings over matcher notes", () => {
+  test("accepts an explicit unknown position without warning", () => {
+    expect(shot({ goal: true, position: "unknown" })).toEqual({
+      ok: true,
+      draft: {
+        eventType: "shot",
+        eventGroup: "attack",
+        player: 7,
+        event: { goal: true, direction: "OnTarget", position: "unknown" },
+      },
+      notes: [],
+    });
+  });
+  test("prioritizes court and discarded aim warnings over matcher notes", () => {
     const result = shot({
       direction: "Blocked",
+      position: "9m+",
       aim: "TopLeft",
       player: 12,
       notes: ["a", "b", "c", "d"],
@@ -171,13 +220,13 @@ describe("shots", () => {
       eventType: "shot",
       eventGroup: "attack",
       player: 12,
-      event: { direction: "Blocked", goal: false, position: "other" },
+      event: { direction: "Blocked", goal: false, position: "9m+" },
     });
     expect(result.ok && result.notes).toEqual([
       "#12 is not currently on court",
-      "Position was not said",
       "Aim ignored for a shot that was not on target",
       "a",
+      "b",
     ]);
   });
   test("trims, deduplicates and limits matcher notes", () => {

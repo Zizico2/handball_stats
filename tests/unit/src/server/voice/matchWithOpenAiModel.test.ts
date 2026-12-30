@@ -268,10 +268,15 @@ describe("shared match validation", () => {
       { ok: true, draft: { player: 12, event: { servedBy: 7 } } },
     );
   });
-  test("warns about missing positions and off-court players", async () => {
-    expect(await extract({ position: null, player: 12 })).toMatchObject({
+  test("rejects missing positions, accepts explicit unknown positions and warns about off-court players", async () => {
+    expect(await extract({ position: null, player: 12 })).toEqual({
+      ok: false,
+      reason: "Where was the shot taken from?",
+    });
+    expect(await extract({ position: "unknown", player: 12 })).toMatchObject({
       ok: true,
-      notes: ["#12 is not currently on court", "Position was not said"],
+      draft: { player: 12, event: { position: "unknown" } },
+      notes: ["#12 is not currently on court"],
     });
   });
   test("resolves the spoken server locally and rejects ambiguous suspensions", async () => {

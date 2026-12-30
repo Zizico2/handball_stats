@@ -24,6 +24,7 @@ export const SHOT_POSITION_LABELS: Record<ShotPosition, string> = {
   leftWing: "Left wing",
   pivot: "Pivot",
   other: "Other",
+  unknown: "Unknown",
 };
 
 export const SHOT_DIRECTION_LABELS: Record<ShotDirection, string> = {

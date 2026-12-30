@@ -71,6 +71,7 @@ const directions = {
   goal: "OnTarget",
   saved: "OnTarget",
   missed: "OffTarget",
+  offTarget: "OffTarget",
   blocked: "Blocked",
   post: "Post",
 } as const;
@@ -88,17 +89,26 @@ function parseCommand(
     /\b(?:by|for|por) (?:goal|shot|yellow card|red card)\b/.test(text)
   )
     return reject("Complete the player or location reference");
+  const normalizedPhrases = text
+    .replace(
+      /\b(?:no goal|not a goal|did not score|didn t score|nao foi golo?|sem golo?|nao marcou(?: golo?)?)\b/g,
+      "shot",
+    )
+    .replace(
+      /\b(?:no position|without position|did not see(?: the)? position|didn t see(?: the)? position|don t know(?: the)? position|sem posicao|nao vi(?: a posicao)?)\b/g,
+      "unknown position",
+    );
   const withoutGoal = text.replace(
     /\b(?:no goal|not a goal|did not score|didn t score|nao foi golo?|sem golo?|nao marcou(?: golo?)?)\b/g,
     "shot",
   );
   if (
     /\b(no|not|never|didn t|wasn t|disallowed|cancelled|canceled|instead|or|nao|anulado|ou)\b/.test(
-      withoutGoal,
+      normalizedPhrases,
     )
   )
     return reject("Say one affirmative event");
-  const event = events(withoutGoal);
+  const event = events(normalizedPhrases);
   // "On target" is compatible with a goal or save, but not a miss.
   const onTarget = /\bon target\b/.test(event.rest);
   const outcome = outcomes(event.rest.replace(/\bon target\b/g, " "));
@@ -148,6 +158,13 @@ function parseCommand(
     return reject("Say one shot position and one aim");
   if (eventType !== "shot" && (position.value || aim.value || distances.length))
     return reject("Only shots have a position or aim");
+  if (
+    aim.value &&
+    (outcome.value === "offTarget" ||
+      outcome.value === "blocked" ||
+      outcome.value === "post")
+  )
+    return reject("Say one event and one outcome");
 
   // Unsupported distances still have units. Never consider them for the jersey.
   const words = aim.rest
@@ -159,6 +176,7 @@ function parseCommand(
   const player = playerNumber(words.join(" "), context);
   if (player === null) return reject("Identify one player for this event");
   if (eventType !== "shot") return { eventType, player, servedBy };
+  const direction = aim.value ? "OnTarget" : result ? directions[result] : null;
   return {
     eventType,
     player,
@@ -166,7 +184,7 @@ function parseCommand(
     notes: distances.length ? [`Recorded ${distances[0]} as other`] : [],
     aim: aim.value ?? null,
     goal: outcome.value === "goal",
-    direction: result ? directions[result] : null,
+    direction,
   };
 }
 

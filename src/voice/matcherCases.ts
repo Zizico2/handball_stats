@@ -53,7 +53,13 @@ const suspension: PlayerEventDraft = {
   event: { servedBy: 12 },
 };
 // null means the command must not produce a saveable draft.
-const goal = shot({ goal: true, position: "other", direction: "OnTarget" });
+const goal9m = shot({ goal: true, position: "9m+", direction: "OnTarget" });
+const brunoRoster: VoiceMatchContext = {
+  players: [{ number: 10, name: "Bruno Matos" }],
+};
+const rodrigoRoster: VoiceMatchContext = {
+  players: [{ number: 6, name: "Rodrigo" }],
+};
 const commands: [
   "en" | "pt",
   string,
@@ -64,20 +70,110 @@ const commands: [
   ["en", "99 goal from 9 meter", null],
   [
     "en",
-    "7 shot saved top left",
+    "7 shot saved top left from 9m",
     shot({
       goal: false,
       direction: "OnTarget",
-      position: "other",
+      position: "9m+",
       aim: "TopLeft",
     }),
   ],
   [
     "en",
-    "7 shot on target",
-    shot({ goal: false, direction: "OnTarget", position: "other" }),
+    "7 shot on target from 9m",
+    shot({ goal: false, direction: "OnTarget", position: "9m+" }),
   ],
   ["en", "7 no goal", null],
+  ["en", "7 no goal from 9m", null],
+  [
+    "en",
+    "7 no goal top right from 9m",
+    shot({
+      goal: false,
+      direction: "OnTarget",
+      position: "9m+",
+      aim: "TopRight",
+    }),
+  ],
+  [
+    "en",
+    "7 missed top right from 9m",
+    shot({
+      goal: false,
+      direction: "OnTarget",
+      position: "9m+",
+      aim: "TopRight",
+    }),
+  ],
+  [
+    "en",
+    "7 shot top right from 9m",
+    shot({
+      goal: false,
+      direction: "OnTarget",
+      position: "9m+",
+      aim: "TopRight",
+    }),
+  ],
+  [
+    "pt",
+    "Bruno Matos, remate falhado, canto superior direito, nove metros.",
+    shot(
+      {
+        goal: false,
+        direction: "OnTarget",
+        position: "9m+",
+        aim: "TopRight",
+      },
+      10,
+    ),
+    brunoRoster,
+  ],
+  [
+    "pt",
+    "Bruno Matos, remate falhado, nove metros.",
+    shot({ goal: false, direction: "OffTarget", position: "9m+" }, 10),
+    brunoRoster,
+  ],
+  [
+    "pt",
+    "Bruno Matos, remate ao lado, canto superior direito, nove metros.",
+    null,
+    brunoRoster,
+  ],
+  ["en", "7 shot wide top right from 9m", null],
+  ["en", "7 shot blocked top right from 9m", null],
+  ["pt", "Remate canto superior direito, golo, Rodrigo.", null, rodrigoRoster],
+  [
+    "pt",
+    "Remate canto superior direito, golo, Rodrigo, posição desconhecida.",
+    shot(
+      {
+        goal: true,
+        direction: "OnTarget",
+        position: "unknown",
+        aim: "TopRight",
+      },
+      6,
+    ),
+    rodrigoRoster,
+  ],
+  ["en", "7 goal", null],
+  [
+    "en",
+    "7 goal unknown position",
+    shot({ goal: true, direction: "OnTarget", position: "unknown" }),
+  ],
+  [
+    "en",
+    "7 shot blocked didn't see position",
+    shot({ goal: false, direction: "Blocked", position: "unknown" }),
+  ],
+  [
+    "pt",
+    "7 golo não vi a posição",
+    shot({ goal: true, direction: "OnTarget", position: "unknown" }),
+  ],
   ["en", "7 for 7", null],
   ["en", "12 for 15", null],
   ["en", "9 for 7", null],
@@ -85,10 +181,11 @@ const commands: [
   ["en", "7 shot from left wing", null],
   ["en", "12 for 7", substitution],
   ["en", "9 two minutes served by 12", null],
+  ["en", "7 shot blocked", null],
   [
     "en",
-    "7 shot blocked",
-    shot({ goal: false, direction: "Blocked", position: "other" }),
+    "7 shot blocked from 9m",
+    shot({ goal: false, direction: "Blocked", position: "9m+" }),
   ],
   [
     "en",
@@ -127,10 +224,10 @@ const commands: [
   ],
   [
     "en",
-    "7 shot hit the post",
-    shot({ goal: false, direction: "Post", position: "other" }),
+    "7 shot hit the post from 9m",
+    shot({ goal: false, direction: "Post", position: "9m+" }),
   ],
-  ["en", "99 goal", null],
+  ["en", "99 goal from 9m", null],
   ["en", "end suspension 12", null, suspended],
   [
     "en",
@@ -148,12 +245,13 @@ const commands: [
   ["en", "7 no yellow card", null],
   ["pt", "sete não marcou gol", null],
   ["en", "7 shot was not saved", null],
-  ["en", "7 goal saved", null],
-  ["en", "7 shot saved wide", null],
+  ["en", "7 goal saved from 9m", null],
+  ["en", "7 shot saved wide from 9m", null],
+  ["pt", "Número sete, remate defendido.", null],
   [
     "pt",
-    "Número sete, remate defendido.",
-    shot({ goal: false, direction: "OnTarget", position: "other" }),
+    "Número sete, remate defendido de seis metros.",
+    shot({ goal: false, direction: "OnTarget", position: "6m+" }),
   ],
   // These can name the goalkeeper instead of the shooter.
   ["en", "12 save", null],
@@ -163,7 +261,7 @@ const commands: [
   ["en", "7 yellow card red card", null],
   ["en", "7 goal or 7 interception", null],
   ["en", "7 goal right wing left wing", null],
-  ["en", "7 goal top right bottom left", null],
+  ["en", "7 goal top right bottom left from 9m", null],
   ["en", "7 one on one won", null],
   ["en", "goal from 7 meters", null],
   ["en", "shot saved from 7 metres", null],
@@ -171,8 +269,8 @@ const commands: [
   ["en", "7 blocked a shot", block],
   [
     "en",
-    "7 shot was blocked",
-    shot({ goal: false, direction: "Blocked", position: "other" }),
+    "7 shot was blocked from 6m",
+    shot({ goal: false, direction: "Blocked", position: "6m+" }),
   ],
   ["en", "7m conceded by 9", conceded],
   ["en", "9 seven metre conceded", conceded],
@@ -232,10 +330,10 @@ const commands: [
   ["pt", "marcou um gol", null],
   ["pt", "um remate defendido", null],
   ["pt", "foi um remate", null],
-  ["pt", "7 marcou um golo", goal],
-  ["pt", "o sete marcou um golo", goal],
-  ["pt", "número um marcou um golo", { ...goal, player: 1 }],
-  ["pt", "Alex marcou um gol", goal],
+  ["pt", "7 marcou um golo de nove metros", goal9m],
+  ["pt", "o sete marcou um golo de nove metros", goal9m],
+  ["pt", "número um marcou um golo de nove metros", { ...goal9m, player: 1 }],
+  ["pt", "Alex marcou um gol de nove metros", goal9m],
   [
     "pt",
     "sete um contra um perdido",
@@ -272,10 +370,10 @@ const commands: [
   ["en", "7 goal by number", null],
   ["en", "7 goal from the", null],
   ["en", "7 goal for", null],
-  ["en", "seven, no, nine scored", null],
+  ["en", "seven, no, nine scored from 9m", null],
   [
     "en",
-    "Alex goal",
+    "Alex goal from 9m",
     null,
     {
       players: [
@@ -284,9 +382,9 @@ const commands: [
       ],
     },
   ],
-  ["en", "7 and 9 scored", null],
+  ["en", "7 and 9 scored from 9m", null],
   ["en", "seven time out", null],
-  ["en", "goal by number seven", goal],
+  ["en", "goal by number seven from 9m", goal9m],
   [
     "en",
     "seven scored from the right wing",

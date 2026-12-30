@@ -30,10 +30,8 @@ const goal: PlayerEventDraft = {
   },
 };
 const pairs: Record<string, PlayerEventDraft | null> = {
-  saved: {
-    ...goal,
-    event: { position: "other", direction: "OnTarget", goal: false },
-  },
+  // The saved audio fixtures omit the shooting position, so they are now rejected.
+  saved: null,
   sub: {
     eventType: "substitution",
     eventGroup: "substitution",
