@@ -33,8 +33,6 @@ import { eventMachine } from "@/event_form_fsm";
 import { usePlayerLabelMap } from "@/hooks/usePlayerLabelMap";
 import { createClientId } from "@/lib/clientId";
 import { countGoals } from "@/lib/display/countGoals";
-import type { MatchStatus } from "@/lib/matchControls";
-
 import { useAppCollections } from "@/useAppCollections";
 import type { DeepPartial } from "@/utils";
 
@@ -50,7 +48,6 @@ interface PendingExternalSuspensionAction {
 function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   const { beginMatchSaving, markMatchSaved, markMatchFailed } =
     useMatch().actions;
-  const [matchStatus, setMatchStatus] = useState<MatchStatus | null>(null);
   const [starting7DialogOpen, setStarting7DialogOpen] = useState(false);
   const [quickSubDialogOpen, setQuickSubDialogOpen] = useState(false);
   const [isSavingStarting7, setIsSavingStarting7] = useState(false);
@@ -68,30 +65,28 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   const {
     activeGame,
     activeGameData,
-    activeGameRecord,
     activeGameEvents,
     activePlayerNumbers,
     activeSuspensions,
     currentHalfForStarting,
     firstHalfStartingPlayerNumbers,
+    matchStatus,
     secondHalfStartingPlayerNumbers,
     selectedTeamPlayers,
     startingPlayerNumbers,
     teamName,
     teamPlayers,
     teamQuickSubPairs,
-  } = useActiveGameData(matchStatus);
+  } = useActiveGameData();
 
   const { activeHalf, eventElapsedSeconds, minutes, seconds } =
     useActiveGameControls({
       activeGameData,
-      activeGameRecord,
       eventCount: activeGameEvents.length,
       firstHalfStartingPlayerNumbers,
       goals: countGoals(activeGameEvents),
       secondHalfStartingPlayerNumbers,
       matchStatus,
-      setMatchStatus,
       teamName,
       initialNowMs,
     });
@@ -504,7 +499,6 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     if (
       activeGameData?.gameId !== stamp.game_id ||
       activeHalf !== stamp.half ||
-      matchStatus !== stamp.half ||
       !eventActor.getSnapshot().matches("idle")
     ) {
       throw new Error("The match is no longer ready for this event.");
@@ -529,7 +523,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           !activeGame.data ||
           selectedTeamPlayers.length === 0 ||
           startingPlayerNumbers.length === 0 ||
-          !(matchStatus === "firstHalf" || matchStatus === "secondHalf") ||
+          activeHalf === null ||
           hasUnresolvedMutation ||
           isPersistingEvent ||
           isSavingStarting7 ||
@@ -541,7 +535,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         hasActiveGame={activeGameData != null}
         matchClock={{ minutes, seconds }}
         voiceStamp={
-          activeGameData && activeHalf && matchStatus === activeHalf
+          activeGameData && activeHalf
             ? {
                 game_id: activeGameData.gameId,
                 half: activeHalf,

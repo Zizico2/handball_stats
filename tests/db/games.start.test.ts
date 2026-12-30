@@ -71,14 +71,17 @@ describe("games start API (libSQL)", () => {
         id: GAME_ID,
         homeTeamId: TEAM_ID,
         createdAt: "2026-01-02T00:00:00.000Z",
-        firstHalfStartedAtMs: null,
-        halftimeStartedAtMs: null,
-        secondHalfStartedAtMs: null,
       },
       activeGame: {
         id: 1,
         gameId: GAME_ID,
         homeTeamId: TEAM_ID,
+        clock: {
+          phase: "notStarted",
+          accumulatedMs: 0,
+          runningSinceMs: null,
+          version: 0,
+        },
       },
     });
 
@@ -93,9 +96,6 @@ describe("games start API (libSQL)", () => {
       .where(eq(schema.activeGame.userId, USER_ID));
 
     expect(games).toHaveLength(1);
-    expect(games[0].firstHalfStartedAtMs).toBeNull();
-    expect(games[0].halftimeStartedAtMs).toBeNull();
-    expect(games[0].secondHalfStartedAtMs).toBeNull();
     expect(active).toHaveLength(1);
     expect(active[0].gameId).toBe(games[0].id);
   });
@@ -175,9 +175,6 @@ describe("games start API (libSQL)", () => {
           clientId: GAME_ID,
           homeTeamId: team.id,
           createdAt: "2026-01-02T00:00:00.000Z",
-          firstHalfStartedAtMs: null,
-          halftimeStartedAtMs: null,
-          secondHalfStartedAtMs: null,
         },
         USER_ID,
         GAME_ID,

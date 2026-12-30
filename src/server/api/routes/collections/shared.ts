@@ -2,7 +2,6 @@ import {
   activeGameSchema,
   gameSchema,
   newPlayerNumberSchema,
-  pauseToggleSchema,
   playerEventSchema,
   quickSubPairSchema,
   teamPlayerSchema,
@@ -18,9 +17,6 @@ export const teamPlayersArraySchema = teamPlayerSchema
   .array();
 export const quickSubPairsArraySchema = quickSubPairSchema.array();
 export const gamesArraySchema = gameSchema.array();
-export const activeGameArraySchema = activeGameSchema.array();
-export const pauseTogglesArraySchema = pauseToggleSchema.array();
-export const upsertPauseToggleBodySchema = pauseToggleSchema.omit({
-  id: true,
-  toggledAtMs: true,
-});
+export const activeGameArraySchema = activeGameSchema
+  .omit({ clock: true })
+  .array();

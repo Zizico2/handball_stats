@@ -1,23 +1,30 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import { clientIdSchema } from "@/datamodel";
+import { clientIdSchema, matchClockCommandSchema } from "@/datamodel";
 import type { ApiEnv } from "@/server/api/types";
-import { getMatchClockSnapshot } from "@/server/matchClock";
+import { getDb } from "@/server/db";
+import { applyMatchClockCommand } from "@/server/matchClock";
 
 const paramsSchema = z.object({
   gameId: clientIdSchema,
 });
 
-export const matchClockRoutes = new Hono<ApiEnv>().get(
+export const matchClockRoutes = new Hono<ApiEnv>().post(
   "/:gameId",
   zValidator("param", paramsSchema),
+  zValidator("json", matchClockCommandSchema),
   async (c) => {
     const { gameId } = c.req.valid("param");
     const { userId } = c.env;
+    const result = await applyMatchClockCommand(
+      await getDb(),
+      userId,
+      gameId,
+      c.req.valid("json"),
+      Date.now(),
+    );
 
-    const snapshot = await getMatchClockSnapshot(userId, gameId, Date.now());
-
-    return c.json(snapshot);
+    return c.json({ ...result, serverNowMs: Date.now() });
   },
 );

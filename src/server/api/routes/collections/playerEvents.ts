@@ -2,18 +2,19 @@ import { zValidator } from "@hono/zod-validator";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { ClientId, MatchHalf } from "@/datamodel";
+import type { MatchClock, MatchHalf } from "@/datamodel";
 import {
   type DbPlayerEvent,
+  dbRowToMatchClock,
   dbRowToPlayerEvent,
   playerEventToDbRow,
 } from "@/db";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
+import { activeHalf, elapsedSeconds } from "@/lib/matchClock";
 import type { ApiEnv } from "@/server/api/types";
 import { getDb } from "@/server/db";
 import { getGamesByClientId } from "@/server/dbClientIds";
-import { getMatchClockSnapshot } from "@/server/matchClock";
 import {
   isUniqueConstraintError,
   sqliteErrorText,
@@ -29,32 +30,12 @@ function isEndedSuspensionUniqueViolation(error: unknown): boolean {
 /** Largest device clock lead that is corrected instead of rejected. */
 const MAX_CLOCK_LEAD_SECONDS = 30;
 
-interface GameStartingPhase {
-  firstHalfStartedAtMs: number | null;
-  halftimeStartedAtMs: number | null;
-  secondHalfStartedAtMs: number | null;
-}
-
-function resolveStartingPlayerHalf(phase: GameStartingPhase): MatchHalf {
-  const { firstHalfStartedAtMs, halftimeStartedAtMs, secondHalfStartedAtMs } =
-    phase;
-  if (
-    firstHalfStartedAtMs === null &&
-    halftimeStartedAtMs === null &&
-    secondHalfStartedAtMs === null
-  ) {
-    return "firstHalf";
-  }
-  if (
-    firstHalfStartedAtMs !== null &&
-    halftimeStartedAtMs !== null &&
-    secondHalfStartedAtMs === null
-  ) {
-    return "secondHalf";
-  }
-  throw new Error(
-    "Cannot create startingPlayer event: invalid game phase timestamps",
-  );
+function resolveStartingPlayerHalf(clock: MatchClock): MatchHalf {
+  if (clock.phase === "notStarted") return "firstHalf";
+  if (clock.phase === "halftime") return "secondHalf";
+  throw new HTTPException(409, {
+    message: "The starting lineup can only be set before a half starts",
+  });
 }
 
 export const playerEventsRoutes = new Hono<ApiEnv>()
@@ -184,21 +165,6 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     }
 
     const nowMs = Date.now();
-    const elapsedAndHalfByGameId = new Map<
-      ClientId,
-      { elapsed: number; half: MatchHalf | null }
-    >();
-    await Promise.all(
-      gameClientIds.map(async (gameId) => {
-        const { activeElapsedSeconds, activeHalf } =
-          await getMatchClockSnapshot(userId, gameId, nowMs);
-        elapsedAndHalfByGameId.set(gameId, {
-          elapsed: activeElapsedSeconds,
-          half: activeHalf,
-        });
-      }),
-    );
-
     const rows = items.map((item) => {
       const game = gamesByClientId.get(item.game_id);
       if (!game) {
@@ -206,22 +172,21 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           message: "Player events must reference an existing game",
         });
       }
+      const clock = dbRowToMatchClock(game);
       if (item.eventType === "startingPlayer") {
         return playerEventToDbRow(
           {
             ...item,
             ellapsed_seconds: 0,
-            half: resolveStartingPlayerHalf(game),
+            half: resolveStartingPlayerHalf(clock),
           },
           userId,
           game.id,
         );
       }
 
-      const { elapsed, half } = elapsedAndHalfByGameId.get(item.game_id) ?? {
-        elapsed: 0,
-        half: null,
-      };
+      const elapsed = elapsedSeconds(clock, nowMs);
+      const half = activeHalf(clock);
       if (!half) {
         throw new HTTPException(400, {
           message: "Cannot create player event: match half is not active",

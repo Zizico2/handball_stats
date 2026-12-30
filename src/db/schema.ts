@@ -77,6 +77,12 @@ export const games = sqliteTable(
     clientId: text("client_id").notNull(),
     homeTeamId: integer("home_team_id").notNull(),
     createdAt: text("created_at").notNull(),
+    clockPhase: text("clock_phase").notNull().default("notStarted"),
+    clockAccumulatedMs: integer("clock_accumulated_ms").notNull().default(0),
+    clockRunningSinceMs: integer("clock_running_since_ms"),
+    clockVersion: integer("clock_version").notNull().default(0),
+    // Unused. Kept for the previous release, which serves during migrations.
+    // Drop these and pause_toggles in the next release.
     firstHalfStartedAtMs: integer("first_half_started_at_ms"),
     halftimeStartedAtMs: integer("halftime_started_at_ms"),
     secondHalfStartedAtMs: integer("second_half_started_at_ms"),
@@ -91,6 +97,7 @@ export const games = sqliteTable(
   ],
 );
 
+// Unused. See the note on `games`.
 export const pauseToggles = sqliteTable(
   "pause_toggles",
   {

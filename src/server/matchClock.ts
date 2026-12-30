@@ -1,70 +1,151 @@
-import { and, asc, eq } from "drizzle-orm";
-import type { ClientId } from "@/datamodel";
-import * as schema from "@/db/schema";
 import {
-  buildMatchClockSnapshot,
-  type MatchClockPauseToggle,
-  type MatchClockSnapshot,
-} from "@/lib/matchClockLogic";
-import { getDb } from "@/server/db";
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import type {
+  ActiveGame,
+  ClientId,
+  MatchClockCommand,
+  MatchPhase,
+} from "@/datamodel";
+import { type AppDb, dbRowToActiveGame } from "@/db";
+import * as schema from "@/db/schema";
 
-export type { MatchClockSnapshot } from "@/lib/matchClockLogic";
-export { buildMatchClockSnapshot } from "@/lib/matchClockLogic";
+const { games } = schema;
 
-export async function getMatchClockSnapshot(
+function selectActiveGame(db: AppDb, userId: string) {
+  return db
+    .select({ game: games, teamClientId: schema.teams.clientId })
+    .from(schema.activeGame)
+    .innerJoin(
+      games,
+      and(
+        eq(games.userId, schema.activeGame.userId),
+        eq(games.id, schema.activeGame.gameId),
+      ),
+    )
+    .innerJoin(
+      schema.teams,
+      and(
+        eq(schema.teams.userId, schema.activeGame.userId),
+        eq(schema.teams.id, schema.activeGame.homeTeamId),
+      ),
+    )
+    .where(eq(schema.activeGame.userId, userId));
+}
+
+function toActiveGame(
+  rows: Awaited<ReturnType<typeof selectActiveGame>>,
+): ActiveGame | null {
+  const row = rows.at(0);
+  return row ? dbRowToActiveGame(row.game, row.teamClientId) : null;
+}
+
+export async function loadActiveGame(
+  db: AppDb,
   userId: string,
-  gameClientId: ClientId,
+): Promise<ActiveGame | null> {
+  return toActiveGame(await selectActiveGame(db, userId));
+}
+
+interface ClockTransition {
+  from: MatchPhase[];
+  /** Extra condition on the current row. */
+  when?: SQL;
+  set: {
+    clockPhase?: MatchPhase;
+    clockAccumulatedMs?: number | SQL;
+    clockRunningSinceMs: number | null;
+  };
+}
+
+function transitionFor(
+  command: MatchClockCommand,
   nowMs: number,
-): Promise<MatchClockSnapshot> {
-  const db = await getDb();
-
-  const gameRow = await db
-    .select({
-      id: schema.games.id,
-      firstHalfStartedAtMs: schema.games.firstHalfStartedAtMs,
-      halftimeStartedAtMs: schema.games.halftimeStartedAtMs,
-      secondHalfStartedAtMs: schema.games.secondHalfStartedAtMs,
-    })
-    .from(schema.games)
-    .where(
-      and(
-        eq(schema.games.userId, userId),
-        eq(schema.games.clientId, gameClientId),
-      ),
-    )
-    .get();
-
-  if (!gameRow) {
-    return buildMatchClockSnapshot({
-      gameId: gameClientId,
-      nowMs,
-      firstHalfStartedAtMs: null,
-      halftimeStartedAtMs: null,
-      secondHalfStartedAtMs: null,
-      pauseToggles: [],
-    });
+): ClockTransition {
+  // Function instances can disagree slightly on the time, so never subtract.
+  const accumulated = sql`${games.clockAccumulatedMs} + max(0, ${nowMs} - coalesce(${games.clockRunningSinceMs}, ${nowMs}))`;
+  switch (command.type) {
+    case "startFirstHalf":
+      return {
+        from: ["notStarted"],
+        set: {
+          clockPhase: "firstHalf",
+          clockAccumulatedMs: 0,
+          clockRunningSinceMs: nowMs,
+        },
+      };
+    case "startHalftime":
+      return {
+        from: ["firstHalf"],
+        set: {
+          clockPhase: "halftime",
+          clockAccumulatedMs: accumulated,
+          clockRunningSinceMs: null,
+        },
+      };
+    case "startSecondHalf":
+      return {
+        from: ["firstHalf", "halftime"],
+        set: {
+          clockPhase: "secondHalf",
+          clockAccumulatedMs: 0,
+          clockRunningSinceMs: nowMs,
+        },
+      };
+    case "pause":
+      return {
+        from: [command.half],
+        when: isNotNull(games.clockRunningSinceMs),
+        set: { clockAccumulatedMs: accumulated, clockRunningSinceMs: null },
+      };
+    case "resume":
+      return {
+        from: [command.half],
+        when: isNull(games.clockRunningSinceMs),
+        set: { clockRunningSinceMs: nowMs },
+      };
   }
+}
 
-  const pauseToggles = (await db
-    .select({
-      half: schema.pauseToggles.half,
-      toggledAtMs: schema.pauseToggles.toggledAtMs,
-    })
-    .from(schema.pauseToggles)
-    .where(
-      and(
-        eq(schema.pauseToggles.userId, userId),
-        eq(schema.pauseToggles.gameId, gameRow.id),
-      ),
-    )
-    .orderBy(asc(schema.pauseToggles.toggledAtMs))) as MatchClockPauseToggle[];
-
-  return buildMatchClockSnapshot({
-    gameId: gameClientId,
-    nowMs,
-    firstHalfStartedAtMs: gameRow.firstHalfStartedAtMs,
-    halftimeStartedAtMs: gameRow.halftimeStartedAtMs,
-    secondHalfStartedAtMs: gameRow.secondHalfStartedAtMs,
-    pauseToggles,
-  });
+/**
+ * Applies a command with one conditional update. Repeated and outdated commands
+ * change nothing and return the current state for the client to adopt.
+ */
+export async function applyMatchClockCommand(
+  db: AppDb,
+  userId: string,
+  gameId: ClientId,
+  command: MatchClockCommand,
+  nowMs: number,
+): Promise<{ applied: boolean; activeGame: ActiveGame | null }> {
+  const { from, when, set } = transitionFor(command, nowMs);
+  const [updated, current] = await db.batch([
+    db
+      .update(games)
+      .set({ ...set, clockVersion: sql`${games.clockVersion} + 1` })
+      .where(
+        and(
+          eq(games.userId, userId),
+          eq(games.clientId, gameId),
+          inArray(
+            games.id,
+            db
+              .select({ id: schema.activeGame.gameId })
+              .from(schema.activeGame)
+              .where(eq(schema.activeGame.userId, userId)),
+          ),
+          inArray(games.clockPhase, from),
+          when,
+        ),
+      )
+      .returning({ id: games.id }),
+    selectActiveGame(db, userId),
+  ]);
+  return { applied: updated.length > 0, activeGame: toActiveGame(current) };
 }

@@ -305,64 +305,60 @@ export const gameSchema = z.object({
   id: clientIdSchema,
   homeTeamId: clientIdSchema,
   createdAt: z.iso.datetime(),
-  firstHalfStartedAtMs: z.number().nullish(),
-  halftimeStartedAtMs: z.number().nullish(),
-  secondHalfStartedAtMs: z.number().nullish(),
 });
 export type Game = z.infer<typeof gameSchema>;
 
-export const gamePhaseTransitionResultSchema = z.object({
-  game: gameSchema,
-  /** True only when this request wrote the phase timestamp. */
-  applied: z.boolean(),
-});
-export type GamePhaseTransitionResult = z.infer<
-  typeof gamePhaseTransitionResultSchema
->;
+export const matchPhaseSchema = z.enum([
+  "notStarted",
+  "firstHalf",
+  "halftime",
+  "secondHalf",
+]);
+export type MatchPhase = z.infer<typeof matchPhaseSchema>;
 
-export const pauseToggleSchema = z.object({
-  id: clientIdSchema,
-  gameId: clientIdSchema,
-  half: matchHalfSchema,
-  // TODO: use z.date() for this.
-  toggledAtMs: z.number(),
+/** Play time of the current half. Only the server changes it. */
+export const matchClockSchema = z.object({
+  phase: matchPhaseSchema,
+  /** Play time before the current run. */
+  accumulatedMs: z.int().nonnegative(),
+  /** Server time when the current run began, or null while stopped. */
+  runningSinceMs: z.int().nullable(),
+  /** Increases with every change, so clients can discard older responses. */
+  version: z.int().nonnegative(),
 });
-export type PauseToggle = z.infer<typeof pauseToggleSchema>;
+export type MatchClock = z.infer<typeof matchClockSchema>;
 
-export const gamePauseStateBodySchema = z.object({
-  half: matchHalfSchema,
-  paused: z.boolean(),
-  clientId: clientIdSchema.optional(),
-});
-export type GamePauseStateBody = z.infer<typeof gamePauseStateBodySchema>;
-
-export const gamePauseStateResultSchema = z.object({
-  /** True only when this request inserted a pause toggle row. */
-  applied: z.boolean(),
-  paused: z.boolean(),
-  toggleCount: z.int().nonnegative(),
-  pauseToggle: pauseToggleSchema.nullable(),
-});
-export type GamePauseStateResult = z.infer<typeof gamePauseStateResultSchema>;
-
-export const matchClockSnapshotSchema = z.object({
-  gameId: clientIdSchema,
-  serverNowMs: z.number(),
-  activeHalf: matchHalfSchema.nullable(),
-  activeElapsedSeconds: z.number(),
-  firstHalfElapsedSeconds: z.number(),
-  secondHalfElapsedSeconds: z.number(),
-  firstHalfPaused: z.boolean(),
-  secondHalfPaused: z.boolean(),
-});
-export type MatchClockSnapshot = z.infer<typeof matchClockSnapshotSchema>;
+// Pause and resume name their half so a stale screen can't act on the next one.
+export const matchClockCommandSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("startFirstHalf") }),
+  z.object({ type: z.literal("startHalftime") }),
+  z.object({ type: z.literal("startSecondHalf") }),
+  z.object({ type: z.literal("pause"), half: matchHalfSchema }),
+  z.object({ type: z.literal("resume"), half: matchHalfSchema }),
+]);
+export type MatchClockCommand = z.infer<typeof matchClockCommandSchema>;
 
 export const activeGameSchema = z.object({
   id: z.literal(1),
   gameId: clientIdSchema,
   homeTeamId: clientIdSchema,
+  clock: matchClockSchema,
 });
 export type ActiveGame = z.infer<typeof activeGameSchema>;
+
+export const activeGameStateSchema = z.object({
+  serverNowMs: z.number(),
+  activeGame: activeGameSchema.nullable(),
+});
+export type ActiveGameState = z.infer<typeof activeGameStateSchema>;
+
+export const matchClockCommandResultSchema = activeGameStateSchema.extend({
+  /** False when the command no longer matched the clock and changed nothing. */
+  applied: z.boolean(),
+});
+export type MatchClockCommandResult = z.infer<
+  typeof matchClockCommandResultSchema
+>;
 
 export const startGameBodySchema = z.object({
   id: clientIdSchema,

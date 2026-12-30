@@ -13,6 +13,15 @@ const tables = [
   "player_events",
   "voice_usage",
 ];
+// Added after the D1 schema was frozen. The copy leaves them at their defaults.
+const newColumns: Record<string, string[]> = {
+  games: [
+    "clock_phase",
+    "clock_accumulated_ms",
+    "clock_running_since_ms",
+    "clock_version",
+  ],
+};
 const [file, mode] = process.argv.slice(2);
 const url = process.env.TURSO_DATABASE_URL;
 if (!file || !existsSync(file) || !url || !["copy", "verify"].includes(mode))
@@ -53,8 +62,11 @@ try {
   const writes: InStatement[] = [];
   for (const table of tables) {
     const rows = await source.execute(`SELECT * FROM ${table} ORDER BY id`);
-    const columns = (await target.execute(`SELECT * FROM ${table} LIMIT 0`))
-      .columns;
+    const columns = (
+      await target.execute(`SELECT * FROM ${table} LIMIT 0`)
+    ).columns.filter(
+      (col) => rows.columns.includes(col) || !newColumns[table]?.includes(col),
+    );
     if (
       rows.columns.length !== columns.length ||
       !columns.every((col) => rows.columns.includes(col))

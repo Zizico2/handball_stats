@@ -62,13 +62,6 @@ async function seedUser(userId: string, offset: number) {
     eventGroup: "starting-lineup",
     half: "firstHalf",
   });
-  await db.insert(schema.pauseToggles).values({
-    userId,
-    clientId: `pause-${userId}`,
-    gameId: game.id,
-    half: "firstHalf",
-    toggledAtMs: 1,
-  });
   await db.insert(schema.activeGame).values({
     userId,
     gameId: game.id,
@@ -92,10 +85,6 @@ async function userRowCounts(userId: string) {
       .select()
       .from(schema.activeGame)
       .where(eq(schema.activeGame.userId, userId)),
-    db
-      .select()
-      .from(schema.pauseToggles)
-      .where(eq(schema.pauseToggles.userId, userId)),
     db
       .select()
       .from(schema.playerEvents)
@@ -128,15 +117,15 @@ describe("E2E reset API (libSQL)", () => {
     const response = await resetRequest(token, authorization);
 
     expect(response.status).toBe(404);
-    expect(await userRowCounts(USER_ID)).toEqual([1, 1, 1, 1, 1, 1, 1]);
-    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(await userRowCounts(USER_ID)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 1]);
   });
 
   test("removes every row for the authenticated user only", async () => {
     const response = await resetRequest(RESET_TOKEN, `Bearer ${RESET_TOKEN}`);
 
     expect(response.status).toBe(204);
-    expect(await userRowCounts(USER_ID)).toEqual([0, 0, 0, 0, 0, 0, 0]);
-    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(await userRowCounts(USER_ID)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 1]);
   });
 });

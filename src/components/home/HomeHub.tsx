@@ -8,7 +8,6 @@ import { useMemo } from "react";
 import {
   activeGameLiveQuery,
   gamesLiveQuery,
-  pauseTogglesLiveQuery,
   teamPlayersLiveQuery,
   teamsLiveQuery,
 } from "@/collections";
@@ -20,26 +19,8 @@ import {
   formatMatchPhase,
 } from "@/lib/display/formatMatchPhase";
 import { formatClockDigits } from "@/lib/display/formatMatchTime";
-import { buildMatchClockSnapshot } from "@/lib/matchClockLogic";
-import type { MatchStatus } from "@/lib/matchControls";
-import { useNow } from "@/useNow";
-
-function matchStatusFromGame(game: {
-  firstHalfStartedAtMs: number | null;
-  halftimeStartedAtMs: number | null;
-  secondHalfStartedAtMs: number | null;
-}): MatchStatus | null {
-  if (game.secondHalfStartedAtMs != null) {
-    return "secondHalf";
-  }
-  if (game.halftimeStartedAtMs != null) {
-    return "halftime";
-  }
-  if (game.firstHalfStartedAtMs != null) {
-    return "firstHalf";
-  }
-  return null;
-}
+import { matchStatusFromClock } from "@/lib/matchControls";
+import { useMatchClock } from "@/useMatchClock";
 
 function HomeHub({ initialNowMs }: { initialNowMs: number }) {
   const router = useRouter();
@@ -47,16 +28,8 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
   const teamPlayers = useLiveSuspenseQuery(teamPlayersLiveQuery);
   const games = useLiveSuspenseQuery(gamesLiveQuery);
   const activeGame = useLiveSuspenseQuery(activeGameLiveQuery);
-  const pauseToggles = useLiveSuspenseQuery(pauseTogglesLiveQuery);
 
   const activeGameData = activeGame.data ?? null;
-  const activeGameRecord = useMemo(() => {
-    if (!activeGameData) {
-      return null;
-    }
-    return games.data.find((game) => game.id === activeGameData.gameId) ?? null;
-  }, [activeGameData, games.data]);
-
   const activeTeamName = useMemo(() => {
     if (!activeGameData) {
       return null;
@@ -67,57 +40,9 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
     );
   }, [activeGameData, teams.data]);
 
-  const matchStatus = activeGameRecord
-    ? matchStatusFromGame({
-        firstHalfStartedAtMs: activeGameRecord.firstHalfStartedAtMs ?? null,
-        halftimeStartedAtMs: activeGameRecord.halftimeStartedAtMs ?? null,
-        secondHalfStartedAtMs: activeGameRecord.secondHalfStartedAtMs ?? null,
-      })
-    : null;
-
-  const isRunning = useMemo(() => {
-    if (
-      !activeGameRecord ||
-      matchStatus === null ||
-      matchStatus === "halftime"
-    ) {
-      return false;
-    }
-    const halfToggles = pauseToggles.data.filter(
-      (toggle) =>
-        toggle.gameId === activeGameRecord.id && toggle.half === matchStatus,
-    );
-    return halfToggles.length % 2 === 0;
-  }, [activeGameRecord, matchStatus, pauseToggles.data]);
-
-  const clockIsTicking = Boolean(
-    activeGameRecord &&
-      matchStatus !== null &&
-      matchStatus !== "halftime" &&
-      isRunning,
-  );
-  const nowMs = useNow(clockIsTicking, 1000, 0, initialNowMs);
-
-  const clockDigits = useMemo(() => {
-    if (!activeGameRecord) {
-      return formatClockDigits(0, 0);
-    }
-    const snapshot = buildMatchClockSnapshot({
-      gameId: activeGameRecord.id,
-      nowMs,
-      firstHalfStartedAtMs: activeGameRecord.firstHalfStartedAtMs ?? null,
-      halftimeStartedAtMs: activeGameRecord.halftimeStartedAtMs ?? null,
-      secondHalfStartedAtMs: activeGameRecord.secondHalfStartedAtMs ?? null,
-      pauseToggles: pauseToggles.data
-        .filter((toggle) => toggle.gameId === activeGameRecord.id)
-        .map((toggle) => ({
-          half: toggle.half,
-          toggledAtMs: toggle.toggledAtMs,
-        })),
-    });
-    const total = snapshot.activeElapsedSeconds;
-    return formatClockDigits(Math.floor(total / 60), total % 60);
-  }, [activeGameRecord, nowMs, pauseToggles.data]);
+  const clock = activeGameData?.clock ?? null;
+  const matchStatus = matchStatusFromClock(clock);
+  const { isRunning, minutes, seconds } = useMatchClock(clock, initialNowMs);
 
   const readyTeamPlayerCount = useMemo(() => {
     if (teams.data.length === 0) {
@@ -168,7 +93,7 @@ function HomeHub({ initialNowMs }: { initialNowMs: number }) {
               <p data-testid="home-hub-match-status">
                 {formatMatchPhase(matchStatus)} ·{" "}
                 {formatClockRunningState(matchStatus, isRunning)} ·{" "}
-                {clockDigits}
+                {formatClockDigits(minutes, seconds)}
               </p>
             )}
             <Button variant="primary" onClick={() => router.push(hub.ctaHref)}>

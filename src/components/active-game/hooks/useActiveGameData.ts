@@ -4,7 +4,6 @@ import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { useMemo } from "react";
 import {
   activeGameLiveQuery,
-  gamesLiveQuery,
   playerEventsLiveQuery,
   quickSubPairsLiveQuery,
   teamPlayersLiveQuery,
@@ -12,12 +11,10 @@ import {
 } from "@/collections";
 import { getActivePlayers } from "@/components/active-game/utils/activePlayers";
 import { getActiveSuspensions } from "@/components/active-game/utils/activeSuspensions";
-import type { MatchStatus } from "@/lib/matchControls";
+import { matchStatusFromClock } from "@/lib/matchControls";
 
-export function useActiveGameData(matchStatus: MatchStatus | null) {
+export function useActiveGameData() {
   const playerEvents = useLiveSuspenseQuery(playerEventsLiveQuery);
-
-  const games = useLiveSuspenseQuery(gamesLiveQuery);
 
   const activeGame = useLiveSuspenseQuery(activeGameLiveQuery);
 
@@ -28,14 +25,7 @@ export function useActiveGameData(matchStatus: MatchStatus | null) {
   const quickSubPairs = useLiveSuspenseQuery(quickSubPairsLiveQuery);
 
   const activeGameData = activeGame.data ?? null;
-
-  const activeGameRecord = useMemo(
-    () =>
-      activeGameData
-        ? (games.data.find((game) => game.id === activeGameData.gameId) ?? null)
-        : null,
-    [activeGameData, games.data],
-  );
+  const matchStatus = matchStatusFromClock(activeGameData?.clock ?? null);
 
   const selectedTeamPlayers = useMemo(
     () =>
@@ -128,12 +118,12 @@ export function useActiveGameData(matchStatus: MatchStatus | null) {
   return {
     activeGame,
     activeGameData,
-    activeGameRecord,
     activeGameEvents,
     activePlayerNumbers,
     activeSuspensions,
     currentHalfForStarting,
     firstHalfStartingPlayerNumbers,
+    matchStatus,
     secondHalfStartingPlayerNumbers,
     selectedTeamPlayers,
     startingPlayerNumbers,

@@ -62,6 +62,14 @@ Browser tests need the Clerk values and an existing test user in `E2E_CLERK_EMAI
 
 After changing `src/themes/arcazzi/arcazziTheme.ts`, run `bun run theme:build` and commit the generated files.
 
+## Match clock
+
+The clock is stored on the game row: the phase, the play time already accumulated, when the current run began (empty while stopped), and a version. Only the server changes it, through `POST /api/collections/match-clock/:gameId`.
+
+- Each command is one conditional update. A repeated or outdated command changes nothing and returns the current clock.
+- Clients poll the active match every two seconds while the page is visible, so other tabs and devices follow along. They ignore responses with an older version.
+- Clients count from the server's time, measured on every response, so a wrong device clock doesn't matter.
+
 ## Voice input
 
 Open Voice settings during a match to choose speech recognition and event matching independently. Hold to record, or tap to start and stop. Cancel before finishing to discard the clip. Every event is reviewed before it is saved.
