@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useMatch } from "@/components/MatchProvider";
 import type { ActiveGame } from "@/datamodel";
+import { subscribeActiveMatchVisibilityRefresh } from "@/lib/activeMatchSync";
 import {
   initialActiveGameControlsState,
   type MatchStatus,
@@ -62,15 +63,16 @@ export function useActiveGameControls({
       sendCommand({ type: isRunning ? "pause" : "resume", half: activeHalf });
   }, [activeHalf, isRunning, sendCommand]);
 
-  // Another device may have set a lineup or recorded events before the change.
-  const previousStatus = useRef(matchStatus);
-  useEffect(() => {
-    if (previousStatus.current === matchStatus) return;
-    previousStatus.current = matchStatus;
-    playerEventsCollection.utils.refetch().catch((error: unknown) => {
-      console.error("Failed to refresh events after a phase change", error);
-    });
-  }, [matchStatus, playerEventsCollection]);
+  // Refresh both active-game state and events whenever this tab becomes
+  // visible or regains focus so multi-tab edits appear immediately.
+  useEffect(
+    () =>
+      subscribeActiveMatchVisibilityRefresh({
+        activeGameCollection,
+        playerEventsCollection,
+      }),
+    [activeGameCollection, playerEventsCollection],
+  );
 
   const handleEndMatch = useCallback(async () => {
     if (!activeGameData || endMatchPendingRef.current) {

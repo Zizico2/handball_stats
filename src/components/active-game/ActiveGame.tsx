@@ -31,8 +31,14 @@ import type {
 } from "@/datamodel";
 import { eventMachine } from "@/event_form_fsm";
 import { usePlayerLabelMap } from "@/hooks/usePlayerLabelMap";
+import {
+  getStaleMatchConflictMessage,
+  refreshActiveMatchCollections,
+  STALE_EVENT_REMOVED_MESSAGE,
+} from "@/lib/activeMatchSync";
 import { createClientId } from "@/lib/clientId";
 import { countGoals } from "@/lib/display/countGoals";
+import { hasUnresolvedMatchMutation } from "@/matchSync";
 import { useAppCollections } from "@/useAppCollections";
 import type { DeepPartial } from "@/utils";
 
@@ -113,6 +119,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
               await awaitPlayerEventPersistence(collections, tx);
               markMatchSaved();
             } catch (error) {
+              const conflictMessage = getStaleMatchConflictMessage(error);
+              if (conflictMessage) {
+                markMatchFailed(conflictMessage, null);
+                return;
+              }
               console.error("Failed to persist player event", error);
               throw error;
             }
@@ -167,6 +178,12 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         markMatchSaved();
         return true;
       } catch (error) {
+        const conflictMessage = getStaleMatchConflictMessage(error);
+        if (conflictMessage) {
+          setPendingExternalSuspensionAction(null);
+          markMatchFailed(conflictMessage, null);
+          return false;
+        }
         console.error("Failed to end suspension", error);
         markMatchFailed(
           "Could not end the suspension. Retry, or reload the match.",
@@ -234,6 +251,16 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         const deleteTxs = existingStarting.map((event) =>
           collections.playerEventsCollection.delete(event.id),
         );
+        await Promise.all(
+          deleteTxs.map((tx, index) =>
+            awaitPlayerEventDeletionPersistence(
+              collections,
+              tx,
+              existingStarting[index].id,
+            ),
+          ),
+        );
+
         const insertTxs = numbers.map((num, index) =>
           insertPlayerEvent(collections, {
             id: eventIds[index],
@@ -246,22 +273,19 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           }),
         );
 
-        await Promise.all([
-          ...deleteTxs.map((tx, index) =>
-            awaitPlayerEventDeletionPersistence(
-              collections,
-              tx,
-              existingStarting[index].id,
-            ),
-          ),
-          ...insertTxs.map((tx) =>
-            awaitPlayerEventPersistence(collections, tx),
-          ),
-        ]);
+        await Promise.all(
+          insertTxs.map((tx) => awaitPlayerEventPersistence(collections, tx)),
+        );
 
         markMatchSaved();
         setStarting7DialogOpen(false);
       } catch (error) {
+        const conflictMessage = getStaleMatchConflictMessage(error);
+        if (conflictMessage) {
+          setStarting7DialogOpen(false);
+          markMatchFailed(conflictMessage, null);
+          return;
+        }
         console.error("Failed to save starting lineup", error);
         markMatchFailed(
           "Could not save the starting lineup. Please try again.",
@@ -318,6 +342,12 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         markMatchSaved();
         setQuickSubDialogOpen(false);
       } catch (error) {
+        const conflictMessage = getStaleMatchConflictMessage(error);
+        if (conflictMessage) {
+          setQuickSubDialogOpen(false);
+          markMatchFailed(conflictMessage, null);
+          return;
+        }
         console.error("Failed to save substitution", error);
         markMatchFailed(
           "Could not save the substitution. Please try again.",
@@ -455,9 +485,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
       try {
         if (collections.playerEventsCollection.get(eventId) === undefined) {
-          await collections.playerEventsCollection.utils.refetch();
+          await refreshActiveMatchCollections(collections);
           if (collections.playerEventsCollection.get(eventId) === undefined) {
-            markMatchSaved();
+            markMatchFailed(STALE_EVENT_REMOVED_MESSAGE, null);
             return;
           }
         }
@@ -466,6 +496,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         await awaitPlayerEventDeletionPersistence(collections, tx, eventId);
         markMatchSaved();
       } catch (error) {
+        const conflictMessage = getStaleMatchConflictMessage(error);
+        if (conflictMessage) {
+          markMatchFailed(conflictMessage, null);
+          return;
+        }
         console.error("Failed to undo last event", error);
         markMatchFailed(
           "Could not undo the last event. Please try again.",
@@ -510,8 +545,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     });
   }
 
-  const hasUnresolvedMutation =
-    matchSync.status === "saving" || matchSync.status === "failed";
+  const hasUnresolvedMutation = hasUnresolvedMatchMutation(matchSync);
 
   return (
     <>
@@ -568,9 +602,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         activePlayerNumbers={activePlayerNumbers}
         activeSuspensions={activeSuspensions}
         getPlayerLabel={getPlayerLabel}
-        isSuspensionEndBlocked={
-          matchSync.status === "saving" || matchSync.status === "failed"
-        }
+        isSuspensionEndBlocked={hasUnresolvedMutation}
         isSavingQuickSub={isSavingQuickSub}
         isSavingStarting7={isSavingStarting7}
         quickSubDialogOpen={quickSubDialogOpen}
@@ -612,9 +644,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       {pendingExternalSuspensionAction ? (
         <SuspensionWarningDialog
           getPlayerLabel={getPlayerLabel}
-          isBlocked={
-            matchSync.status === "saving" || matchSync.status === "failed"
-          }
+          isBlocked={hasUnresolvedMutation}
           isEnding={endingExternalSuspensionId !== null}
           onCancel={() => {
             const action = pendingExternalSuspensionAction.onCancel;
@@ -622,10 +652,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
             // Leave the parent picker open so the user can choose a different
             // player. Close it only when sync is blocked, because Continue/End
             // are disabled and cancel is the only way out of that dialog.
-            if (
-              matchSync.status === "saving" ||
-              matchSync.status === "failed"
-            ) {
+            if (hasUnresolvedMutation) {
               action();
             }
           }}

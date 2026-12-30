@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createActor } from "xstate";
 import {
+  hasUnresolvedMatchMutation,
   isMatchSyncChipVisible,
   SAVED_FLASH_MS,
   SAVING_DELAY_MS,
@@ -77,6 +78,20 @@ describe("syncMachine delay-gated chip", () => {
 
     vi.advanceTimersByTime(SAVING_DELAY_MS);
     expect(syncState().status).toBe("failed");
+    expect(isMatchSyncChipVisible(syncState())).toBe(true);
+  });
+
+  test("only retryable failures and in-flight saves block match actions", () => {
+    expect(hasUnresolvedMatchMutation(syncState())).toBe(false);
+
+    beginMatchSaving();
+    expect(hasUnresolvedMatchMutation(syncState())).toBe(true);
+
+    markMatchFailed("Transient failure", () => undefined);
+    expect(hasUnresolvedMatchMutation(syncState())).toBe(true);
+
+    markMatchFailed("Stale conflict refreshed", null);
+    expect(hasUnresolvedMatchMutation(syncState())).toBe(false);
     expect(isMatchSyncChipVisible(syncState())).toBe(true);
   });
 });
