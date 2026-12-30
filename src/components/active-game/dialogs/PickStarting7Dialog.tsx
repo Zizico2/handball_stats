@@ -1,9 +1,15 @@
 "use client";
 
 import { Grid } from "@astryxdesign/core/Grid";
+import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
-import { resolveInitialStartingSelection } from "@/components/active-game/utils/resolveInitialStartingSelection";
+import {
+  computeStartingLineupConstraints,
+  formatStartingLineupStatus,
+  isStartingTileDisabled,
+  toggleStartingSelection,
+} from "@/components/active-game/utils/resolveInitialStartingSelection";
 import { Action as Button, Picker, PlayerLabel } from "@/components/ui/Court";
 import type { ClientId, TeamPlayer } from "@/datamodel";
 import { formatPlayerLabelById } from "@/lib/display/formatPlayerLabel";
@@ -31,41 +37,38 @@ export function PickStarting7Dialog({
   onSave,
   onClose,
 }: PickStarting7DialogProps) {
-  const eligiblePlayers = players.filter(
-    (player) => !disqualifiedPlayerIds.has(player.id),
-  );
-  const targetCount = Math.min(7, eligiblePlayers.length);
+  const constraints = computeStartingLineupConstraints({
+    players,
+    currentStartingIds,
+    activePlayerIds,
+    activeSuspensions,
+    disqualifiedPlayerIds,
+  });
 
-  const [selected, setSelected] = useState<ClientId[]>(() =>
-    resolveInitialStartingSelection(
-      currentStartingIds,
-      activePlayerIds,
-      new Set(players.map((player) => player.id)),
-      disqualifiedPlayerIds,
-    ).slice(0, targetCount),
+  const [selected, setSelected] = useState<ClientId[]>(
+    () => constraints.initialSelection,
   );
 
+  const { targetCount } = constraints;
   const validSelected = selected
     .filter((id) => !disqualifiedPlayerIds.has(id))
     .slice(0, targetCount);
 
   const handleToggle = (playerId: ClientId) => {
-    if (disqualifiedPlayerIds.has(playerId)) {
-      return;
-    }
-    setSelected((prev) => {
-      const cleaned = prev.filter((id) => !disqualifiedPlayerIds.has(id));
-      if (cleaned.includes(playerId)) {
-        return cleaned.filter((id) => id !== playerId);
-      }
-      if (cleaned.length >= targetCount) {
-        return cleaned;
-      }
-      return [...cleaned, playerId];
-    });
+    setSelected((prev) =>
+      toggleStartingSelection(
+        prev.filter((id) => !disqualifiedPlayerIds.has(id)),
+        playerId,
+        targetCount,
+        disqualifiedPlayerIds,
+      ),
+    );
   };
 
-  const isValid = targetCount > 0 && validSelected.length === targetCount;
+  const disqualifiedInRosterCount = players.filter((player) =>
+    disqualifiedPlayerIds.has(player.id),
+  ).length;
+  const isValid = validSelected.length === targetCount;
 
   return (
     <Picker
@@ -83,28 +86,41 @@ export function PickStarting7Dialog({
         </Button>
       }
     >
-      <strong>
-        {validSelected.length} of {targetCount}
-      </strong>
+      <Text type="label" weight="semibold" display="block">
+        {formatStartingLineupStatus(
+          validSelected.length,
+          targetCount,
+          activeSuspensions.length,
+          disqualifiedInRosterCount,
+        )}
+      </Text>
       <Grid columns={3} gap={1}>
         {players.map((p) => {
-          const disqualified = disqualifiedPlayerIds.has(p.id);
-          const suspended = activeSuspensions.some(
+          const isSelected = validSelected.includes(p.id);
+          const isSuspended = activeSuspensions.some(
             (s) => s.servedById === p.id || s.offenderId === p.id,
           );
-          const isSelected = validSelected.includes(p.id);
+          const isDisqualified = disqualifiedPlayerIds.has(p.id);
+          const isDisabled = isStartingTileDisabled({
+            playerId: p.id,
+            selected: validSelected,
+            targetCount,
+            disqualifiedPlayerIds,
+            isSaving,
+          });
           const statusSuffix = [
-            suspended ? "2 min" : null,
-            disqualified ? "Red card" : null,
+            isSuspended ? "2 min" : null,
+            isDisqualified ? "Red card" : null,
           ]
             .filter(Boolean)
             .join(" · ");
           const ariaLabel = [
             formatPlayerLabelById(p.id, [p]),
-            disqualified ? "Red card" : null,
+            isDisqualified ? "Red card" : null,
           ]
             .filter(Boolean)
             .join(" · ");
+
           return (
             <Button
               tile
@@ -112,7 +128,7 @@ export function PickStarting7Dialog({
               aria-label={ariaLabel}
               aria-pressed={isSelected}
               variant={isSelected ? "primary" : "secondary"}
-              isDisabled={isSaving || disqualified}
+              isDisabled={isDisabled}
               onClick={() => handleToggle(p.id)}
             >
               <PlayerLabel

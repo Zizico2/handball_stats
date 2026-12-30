@@ -1,6 +1,7 @@
 "use client";
 
 import { Stack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
 import { Action as Button, Picker } from "@/components/ui/Court";
 import type { ClientId } from "@/datamodel";
@@ -36,26 +37,28 @@ export function SuspensionWarningDialog({
         if (!isEnding) onCancel();
       }}
     >
-      {" "}
-      <p>
+      <Text as="p" display="block">
         {playerLabel} is linked to an active 2 minute suspension. Do you want to
         record this event anyway?
-      </p>
+      </Text>
       <Stack gap={2}>
         {suspensions.map((suspension) => (
-          <Stack gap={2} key={suspension.id}>
-            <p>{getPlayerLabel(suspension.offenderId)}</p>
-            <p>
+          <Stack gap={1.5} key={suspension.id}>
+            <Text type="label" display="block">
+              {getPlayerLabel(suspension.offenderId)}
+            </Text>
+            <Text type="supporting" display="block">
               Served by {getPlayerLabel(suspension.servedById)} ·{" "}
               {suspension.half === "firstHalf" ? "1st Half" : "2nd Half"}{" "}
               {formatTime(suspension.ellapsedSeconds)}
-            </p>
+            </Text>
             {onEndAndContinue ? (
               <Button
                 isDisabled={isEnding || isBlocked}
                 isLoading={isEnding}
                 size="sm"
                 variant="secondary"
+                width="100%"
                 onClick={() => onEndAndContinue(suspension)}
               >
                 End suspension & continue
@@ -64,16 +67,24 @@ export function SuspensionWarningDialog({
           </Stack>
         ))}
       </Stack>
-      <Button isDisabled={isEnding} variant="ghost" onClick={onCancel}>
-        Cancel
-      </Button>
-      <Button
-        isDisabled={isEnding || isBlocked}
-        variant="primary"
-        onClick={onContinue}
-      >
-        Continue anyway
-      </Button>
+      <Stack gap={2}>
+        <Button
+          isDisabled={isEnding || isBlocked}
+          variant="primary"
+          width="100%"
+          onClick={onContinue}
+        >
+          Continue anyway
+        </Button>
+        <Button
+          isDisabled={isEnding}
+          variant="ghost"
+          width="100%"
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+      </Stack>
     </Picker>
   );
 }

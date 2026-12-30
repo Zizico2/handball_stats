@@ -1,14 +1,27 @@
 import type { ClientId, PlayerEvent, PlayerEventDraft } from "@/datamodel";
 
+export const DISQUALIFICATION_SUSPENSION_COUNT = 3;
+
 export type DisqualificationEvent = Pick<PlayerEvent, "eventType" | "playerId">;
 
+/**
+ * Derives players disqualified for the rest of the match — either via a direct
+ * red card or by accumulating 3 two-minute suspensions (IHF 16:6a).
+ */
 export function getDisqualifiedPlayerIds(
   events: readonly DisqualificationEvent[],
 ): Set<ClientId> {
   const disqualified = new Set<ClientId>();
+  const suspensionCounts = new Map<ClientId, number>();
   for (const event of events) {
     if (event.eventType === "redCard") {
       disqualified.add(event.playerId);
+    } else if (event.eventType === "twoMinuteSuspension") {
+      const count = (suspensionCounts.get(event.playerId) ?? 0) + 1;
+      suspensionCounts.set(event.playerId, count);
+      if (count >= DISQUALIFICATION_SUSPENSION_COUNT) {
+        disqualified.add(event.playerId);
+      }
     }
   }
   return disqualified;
@@ -17,7 +30,7 @@ export function getDisqualifiedPlayerIds(
 /**
  * Returns the disqualified player ID involved in `event`, or `null` if allowed.
  * `twoMinuteSuspensionEnded` is exempt so an earlier active suspension for a
- * player who was subsequently red-carded can still be ended cleanly.
+ * player who was subsequently disqualified can still be ended cleanly.
  */
 export function getDisqualifiedParticipantId(
   event: PlayerEvent,

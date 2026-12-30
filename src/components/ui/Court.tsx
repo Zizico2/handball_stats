@@ -3,7 +3,7 @@ import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { Layout } from "@astryxdesign/core/Layout";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack, StackItem } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
 import {
   type ComponentProps,
@@ -143,11 +143,15 @@ export function Picker({
   };
   const body = (
     <Stack gap={3} padding={3}>
-      <Stack direction="horizontal" justify="between" align="center">
-        <h2>{title}</h2>
-        <Action variant="ghost" onClick={onClose}>
-          Close
-        </Action>
+      <Stack direction="horizontal" justify="between" align="center" gap={2}>
+        <StackItem size="fill">
+          <h2>{title}</h2>
+        </StackItem>
+        <StackItem size="static">
+          <Action variant="ghost" onClick={onClose}>
+            Close
+          </Action>
+        </StackItem>
       </Stack>
       {children}
       {footer && <Stack xstyle={styles.save}>{footer}</Stack>}

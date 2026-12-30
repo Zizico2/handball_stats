@@ -10,6 +10,7 @@ import { useActiveGameControls } from "@/components/active-game/hooks/useActiveG
 import { useActiveGameData } from "@/components/active-game/hooks/useActiveGameData";
 import {
   type ActiveSuspension,
+  getTimedActiveSuspensions,
   suspensionsForPlayer,
 } from "@/components/active-game/utils/activeSuspensions";
 import {
@@ -644,6 +645,22 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   }
 
   const hasUnresolvedMutation = hasUnresolvedMatchMutation(matchSync);
+  const isMutationBusy =
+    hasUnresolvedMutation ||
+    isPersistingEvent ||
+    isSavingStarting7 ||
+    isSavingQuickSub ||
+    isUndoingLastEvent;
+
+  const firstHalfDurationMs = activeGameData?.clock.firstHalfDurationMs ?? null;
+  const timedActiveSuspensions = getTimedActiveSuspensions(activeGameEvents, {
+    matchStatus,
+    currentHalfElapsedSeconds: eventElapsedSeconds,
+    firstHalfDurationSeconds:
+      firstHalfDurationMs === null
+        ? null
+        : Math.floor(firstHalfDurationMs / 1000),
+  });
 
   return (
     <>
@@ -656,17 +673,15 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           selectedTeamPlayers.length === 0 ||
           startingPlayerIds.length === 0 ||
           activeHalf === null ||
-          hasUnresolvedMutation ||
-          isPersistingEvent ||
-          isSavingStarting7 ||
-          isSavingQuickSub ||
-          isUndoingLastEvent
+          isMutationBusy
         }
         activeSuspensions={activeSuspensions}
         disqualifiedPlayerIds={disqualifiedPlayerIds}
+        endSuspensionDisabled={isMutationBusy}
         getPlayerLabel={getPlayerLabel}
         hasActiveGame={activeGameData != null}
         matchClock={{ minutes, seconds }}
+        timedActiveSuspensions={timedActiveSuspensions}
         voiceStamp={
           activeGameData && activeHalf
             ? {
@@ -687,14 +702,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         onUndoLastEvent={handleUndoLastEvent}
         selectedTeamPlayers={selectedTeamPlayers}
         startingPlayerIds={startingPlayerIds}
-        undoDisabled={
-          lastUndoableEvent == null ||
-          hasUnresolvedMutation ||
-          isPersistingEvent ||
-          isSavingStarting7 ||
-          isSavingQuickSub ||
-          isUndoingLastEvent
-        }
+        undoDisabled={lastUndoableEvent == null || isMutationBusy}
         undoEventLabel={undoEventLabel}
       />
       <ActiveGameEventDialogs

@@ -91,6 +91,7 @@ export const games = sqliteTable(
     clockPhase: text("clock_phase").notNull().default("notStarted"),
     clockAccumulatedMs: integer("clock_accumulated_ms").notNull().default(0),
     clockRunningSinceMs: integer("clock_running_since_ms"),
+    firstHalfDurationMs: integer("first_half_duration_ms"),
     clockVersion: integer("clock_version").notNull().default(0),
   },
   (table) => [

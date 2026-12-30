@@ -46,6 +46,7 @@ function activeGame(
       phase,
       accumulatedMs,
       runningSinceMs: null,
+      firstHalfDurationMs: null,
       version,
     },
   };

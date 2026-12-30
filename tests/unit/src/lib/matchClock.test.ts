@@ -6,6 +6,7 @@ const running: MatchClock = {
   phase: "firstHalf",
   accumulatedMs: 600_000,
   runningSinceMs: 645_000,
+  firstHalfDurationMs: null,
   version: 3,
 };
 

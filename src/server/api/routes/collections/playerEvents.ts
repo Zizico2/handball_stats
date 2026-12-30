@@ -14,6 +14,7 @@ import {
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
 import {
+  DISQUALIFICATION_SUSPENSION_COUNT,
   formatDisqualifiedPlayerMessage,
   getDisqualifiedParticipantId,
 } from "@/lib/disqualifiedPlayers";
@@ -205,10 +206,12 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     const rosterByGameId = await loadGameRosterInternalIds(db, userId, gameIds);
 
     const disqualifiedByGameId = new Map<number, Set<ClientId>>();
+    const suspensionCountsByGameId = new Map<number, Map<ClientId, number>>();
     if (gameIds.length > 0) {
-      const existingRedCards = await db
+      const existingSanctions = await db
         .select({
           gameId: schema.playerEvents.gameId,
+          eventType: schema.playerEvents.eventType,
           playerClientId: schema.teamPlayers.clientId,
         })
         .from(schema.playerEvents)
@@ -223,16 +226,33 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           and(
             eq(schema.playerEvents.userId, userId),
             inArray(schema.playerEvents.gameId, gameIds),
-            eq(schema.playerEvents.eventType, "redCard"),
+            inArray(schema.playerEvents.eventType, [
+              "redCard",
+              "twoMinuteSuspension",
+            ]),
           ),
         );
-      for (const row of existingRedCards) {
+      for (const row of existingSanctions) {
         let disqualified = disqualifiedByGameId.get(row.gameId);
         if (!disqualified) {
           disqualified = new Set<ClientId>();
           disqualifiedByGameId.set(row.gameId, disqualified);
         }
-        disqualified.add(parseClientId(row.playerClientId));
+        const playerClientId = parseClientId(row.playerClientId);
+        if (row.eventType === "redCard") {
+          disqualified.add(playerClientId);
+        } else {
+          let counts = suspensionCountsByGameId.get(row.gameId);
+          if (!counts) {
+            counts = new Map<ClientId, number>();
+            suspensionCountsByGameId.set(row.gameId, counts);
+          }
+          const nextCount = (counts.get(playerClientId) ?? 0) + 1;
+          counts.set(playerClientId, nextCount);
+          if (nextCount >= DISQUALIFICATION_SUSPENSION_COUNT) {
+            disqualified.add(playerClientId);
+          }
+        }
       }
     }
 
@@ -287,6 +307,17 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       }
       if (item.eventType === "redCard") {
         disqualified.add(item.playerId);
+      } else if (item.eventType === "twoMinuteSuspension") {
+        let counts = suspensionCountsByGameId.get(game.id);
+        if (!counts) {
+          counts = new Map<ClientId, number>();
+          suspensionCountsByGameId.set(game.id, counts);
+        }
+        const nextCount = (counts.get(item.playerId) ?? 0) + 1;
+        counts.set(item.playerId, nextCount);
+        if (nextCount >= DISQUALIFICATION_SUSPENSION_COUNT) {
+          disqualified.add(item.playerId);
+        }
       }
 
       resolvedPlayerIdsByEvent.set(item.id, {

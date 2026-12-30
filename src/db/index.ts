@@ -317,6 +317,7 @@ export function dbRowToMatchClock(row: DbGame): MatchClock {
     phase: row.clockPhase,
     accumulatedMs: row.clockAccumulatedMs,
     runningSinceMs: row.clockRunningSinceMs,
+    firstHalfDurationMs: row.firstHalfDurationMs ?? null,
     version: row.clockVersion,
   });
 }
