@@ -11,6 +11,7 @@ import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
 interface PickSuspensionServerDialogProps {
   activePlayerNumbers: Set<number>;
   activeSuspensions: ActiveSuspension[];
+  disqualifiedPlayerNumbers?: ReadonlySet<number>;
   offender: Player;
   open: boolean;
   players: TeamPlayer[];
@@ -20,15 +21,20 @@ interface PickSuspensionServerDialogProps {
 export function PickSuspensionServerDialog({
   activePlayerNumbers,
   activeSuspensions,
+  disqualifiedPlayerNumbers = new Set(),
   offender,
   open,
   players,
   onPickServer,
 }: PickSuspensionServerDialogProps) {
-  const onCourtPlayers = players.filter((player) =>
-    activePlayerNumbers.has(player.number),
+  const onCourtPlayers = players.filter(
+    (player) =>
+      activePlayerNumbers.has(player.number) &&
+      !disqualifiedPlayerNumbers.has(player.number),
   );
-  const offenderOnCourt = activePlayerNumbers.has(offender);
+  const offenderOnCourt =
+    activePlayerNumbers.has(offender) &&
+    !disqualifiedPlayerNumbers.has(offender);
   const defaultServer = offenderOnCourt ? offender : null;
 
   const [selectedServer, setSelectedServer] = useState<number | null>(

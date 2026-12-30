@@ -14,6 +14,7 @@ interface PickStarting7DialogProps {
   currentStartingNumbers: number[];
   activePlayerNumbers: Set<number>;
   activeSuspensions?: ActiveSuspension[];
+  disqualifiedPlayerNumbers?: ReadonlySet<number>;
   isSaving?: boolean;
   onSave: (numbers: number[]) => void;
   onClose: () => void;
@@ -25,28 +26,46 @@ export function PickStarting7Dialog({
   currentStartingNumbers,
   activePlayerNumbers,
   activeSuspensions = [],
+  disqualifiedPlayerNumbers = new Set(),
   isSaving = false,
   onSave,
   onClose,
 }: PickStarting7DialogProps) {
+  const eligiblePlayers = players.filter(
+    (player) => !disqualifiedPlayerNumbers.has(player.number),
+  );
+  const targetCount = Math.min(7, eligiblePlayers.length);
+
   const [selected, setSelected] = useState(() =>
     resolveInitialStartingSelection(
       currentStartingNumbers,
       activePlayerNumbers,
       new Set(players.map((player) => player.number)),
-    ),
+      disqualifiedPlayerNumbers,
+    ).slice(0, targetCount),
   );
 
+  const validSelected = selected
+    .filter((number) => !disqualifiedPlayerNumbers.has(number))
+    .slice(0, targetCount);
+
   const handleToggle = (number: number) => {
-    setSelected((prev) =>
-      prev.includes(number)
-        ? prev.filter((n) => n !== number)
-        : [...prev, number],
-    );
+    if (disqualifiedPlayerNumbers.has(number)) {
+      return;
+    }
+    setSelected((prev) => {
+      const cleaned = prev.filter((n) => !disqualifiedPlayerNumbers.has(n));
+      if (cleaned.includes(number)) {
+        return cleaned.filter((n) => n !== number);
+      }
+      if (cleaned.length >= targetCount) {
+        return cleaned;
+      }
+      return [...cleaned, number];
+    });
   };
 
-  const targetCount = Math.min(7, players.length);
-  const isValid = selected.length === targetCount;
+  const isValid = targetCount > 0 && validSelected.length === targetCount;
 
   return (
     <Picker
@@ -58,39 +77,51 @@ export function PickStarting7Dialog({
           variant="primary"
           isDisabled={!isValid || isSaving}
           isLoading={isSaving}
-          onClick={() => onSave(selected)}
+          onClick={() => onSave(validSelected)}
         >
           Save Lineup
         </Button>
       }
     >
       <strong>
-        {selected.length} of {targetCount}
+        {validSelected.length} of {targetCount}
       </strong>
       <Grid columns={3} gap={1}>
-        {players.map((p) => (
-          <Button
-            tile
-            key={p.id}
-            aria-label={formatPlayerLabel(p.number, [p])}
-            aria-pressed={selected.includes(p.number)}
-            variant={selected.includes(p.number) ? "primary" : "secondary"}
-            isDisabled={isSaving}
-            onClick={() => handleToggle(p.number)}
-          >
-            <PlayerLabel
-              number={p.number}
-              name={
-                p.name +
-                (activeSuspensions.some(
-                  (s) => s.servedBy === p.number || s.offender === p.number,
-                )
-                  ? " · 2 min"
-                  : "")
-              }
-            />
-          </Button>
-        ))}
+        {players.map((p) => {
+          const disqualified = disqualifiedPlayerNumbers.has(p.number);
+          const suspended = activeSuspensions.some(
+            (s) => s.servedBy === p.number || s.offender === p.number,
+          );
+          const isSelected = validSelected.includes(p.number);
+          const statusSuffix = [
+            suspended ? "2 min" : null,
+            disqualified ? "Red card" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          const ariaLabel = [
+            formatPlayerLabel(p.number, [p]),
+            disqualified ? "Red card" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <Button
+              tile
+              key={p.id}
+              aria-label={ariaLabel}
+              aria-pressed={isSelected}
+              variant={isSelected ? "primary" : "secondary"}
+              isDisabled={isSaving || disqualified}
+              onClick={() => handleToggle(p.number)}
+            >
+              <PlayerLabel
+                number={p.number}
+                name={statusSuffix ? `${p.name} · ${statusSuffix}` : p.name}
+              />
+            </Button>
+          );
+        })}
       </Grid>
     </Picker>
   );

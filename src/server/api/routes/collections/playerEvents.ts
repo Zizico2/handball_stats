@@ -11,6 +11,10 @@ import {
 } from "@/db";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
+import {
+  formatDisqualifiedPlayerMessage,
+  getDisqualifiedParticipant,
+} from "@/lib/disqualifiedPlayers";
 import { activeHalf, elapsedSeconds } from "@/lib/matchClock";
 import type { ApiEnv } from "@/server/api/types";
 import { getDb } from "@/server/db";
@@ -74,6 +78,53 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       throw new HTTPException(400, {
         message: "Player events must reference an existing game",
       });
+    }
+
+    const gameIds = [
+      ...new Set([...gamesByClientId.values()].map((game) => game.id)),
+    ];
+    const disqualifiedByGameId = new Map<number, Set<number>>();
+    if (gameIds.length > 0) {
+      const existingRedCards = await db
+        .select({
+          gameId: schema.playerEvents.gameId,
+          player: schema.playerEvents.player,
+        })
+        .from(schema.playerEvents)
+        .where(
+          and(
+            eq(schema.playerEvents.userId, userId),
+            inArray(schema.playerEvents.gameId, gameIds),
+            eq(schema.playerEvents.eventType, "redCard"),
+          ),
+        );
+      for (const row of existingRedCards) {
+        let disqualified = disqualifiedByGameId.get(row.gameId);
+        if (!disqualified) {
+          disqualified = new Set<number>();
+          disqualifiedByGameId.set(row.gameId, disqualified);
+        }
+        disqualified.add(row.player);
+      }
+    }
+
+    for (const item of items) {
+      const game = gamesByClientId.get(item.game_id);
+      if (!game) continue;
+      let disqualified = disqualifiedByGameId.get(game.id);
+      if (!disqualified) {
+        disqualified = new Set<number>();
+        disqualifiedByGameId.set(game.id, disqualified);
+      }
+      const disqualifiedPlayer = getDisqualifiedParticipant(item, disqualified);
+      if (disqualifiedPlayer !== null) {
+        throw new HTTPException(409, {
+          message: formatDisqualifiedPlayerMessage(disqualifiedPlayer),
+        });
+      }
+      if (item.eventType === "redCard") {
+        disqualified.add(item.player);
+      }
     }
 
     const endItems = items.filter(

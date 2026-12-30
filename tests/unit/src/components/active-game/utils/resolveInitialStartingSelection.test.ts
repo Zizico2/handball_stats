@@ -27,4 +27,24 @@ describe("resolveInitialStartingSelection", () => {
       resolveInitialStartingSelection([], new Set([7, 12]), new Set([12, 9])),
     ).toEqual([12]);
   });
+
+  test("excludes disqualified players from active and saved selections", () => {
+    expect(
+      resolveInitialStartingSelection(
+        [],
+        new Set([4, 7, 12]),
+        new Set([4, 7, 12]),
+        new Set([4]),
+      ),
+    ).toEqual([7, 12]);
+
+    expect(
+      resolveInitialStartingSelection(
+        [4, 7, 12],
+        new Set([7, 12]),
+        new Set([4, 7, 12]),
+        new Set([4]),
+      ),
+    ).toEqual([7, 12]);
+  });
 });

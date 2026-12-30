@@ -14,6 +14,7 @@ interface QuickSubDialogProps {
   players: TeamPlayer[];
   activePlayerNumbers: Set<number>;
   activeSuspensions?: ActiveSuspension[];
+  disqualifiedPlayerNumbers?: ReadonlySet<number>;
   isSaving?: boolean;
   onQuickSub: (playerOut: number, playerIn: number) => void;
   onPickManually: () => void;
@@ -26,6 +27,7 @@ export function QuickSubDialog({
   players,
   activePlayerNumbers,
   activeSuspensions = [],
+  disqualifiedPlayerNumbers = new Set(),
   isSaving = false,
   onQuickSub,
   onPickManually,
@@ -39,14 +41,16 @@ export function QuickSubDialog({
     ).length;
   const renderPlayerLabel = (num: number) => {
     const suspensionCount = getSuspensionCount(num);
+    const disqualified = disqualifiedPlayerNumbers.has(num);
     return (
       <span>
         {suspensionCount > 0 ? (
           <strong>
-            {suspensionCount > 1 ? `2 min ×${suspensionCount}` : "2 min"}
+            {suspensionCount > 1 ? `2 min ×${suspensionCount}` : "2 min"}{" "}
           </strong>
         ) : null}
         {getPlayerLabel(num)}
+        {disqualified ? " · Red card" : ""}
       </span>
     );
   };
@@ -59,6 +63,12 @@ export function QuickSubDialog({
           <p>Quick Substitutions</p>
           <Stack gap={2}>
             {rosteredPairs.map((pair) => {
+              const aDisqualified = disqualifiedPlayerNumbers.has(
+                pair.playerNumberA,
+              );
+              const bDisqualified = disqualifiedPlayerNumbers.has(
+                pair.playerNumberB,
+              );
               const aOnCourt = activePlayerNumbers.has(pair.playerNumberA);
               const bOnCourt = activePlayerNumbers.has(pair.playerNumberB);
 
@@ -66,7 +76,9 @@ export function QuickSubDialog({
               let playerIn: number | null = null;
               let disabledReason: string | null = null;
 
-              if (aOnCourt && bOnCourt) {
+              if (aDisqualified || bDisqualified) {
+                disabledReason = "Disqualified (Red card)";
+              } else if (aOnCourt && bOnCourt) {
                 disabledReason = "Both on court";
               } else if (!aOnCourt && !bOnCourt) {
                 disabledReason = "Both on bench";

@@ -11,6 +11,7 @@ import {
 } from "@/collections";
 import { getActivePlayers } from "@/components/active-game/utils/activePlayers";
 import { getActiveSuspensions } from "@/components/active-game/utils/activeSuspensions";
+import { getDisqualifiedPlayers } from "@/lib/disqualifiedPlayers";
 import { matchStatusFromClock } from "@/lib/matchControls";
 
 export function useActiveGameData() {
@@ -97,6 +98,11 @@ export function useActiveGameData() {
     [activeGameEvents],
   );
 
+  const disqualifiedPlayerNumbers = useMemo(
+    () => getDisqualifiedPlayers(activeGameEvents),
+    [activeGameEvents],
+  );
+
   const teamQuickSubPairs = useMemo(
     () =>
       quickSubPairs.data.filter(
@@ -122,6 +128,7 @@ export function useActiveGameData() {
     activePlayerNumbers,
     activeSuspensions,
     currentHalfForStarting,
+    disqualifiedPlayerNumbers,
     firstHalfStartingPlayerNumbers,
     matchStatus,
     secondHalfStartingPlayerNumbers,

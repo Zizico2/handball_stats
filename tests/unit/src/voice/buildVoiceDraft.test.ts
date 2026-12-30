@@ -423,10 +423,79 @@ test("rejects inconsistent lineups and duplicate suspension identifiers", () => 
   for (const patch of [
     { activePlayerNumbers: [7, 7] },
     { activePlayerNumbers: [99] },
+    { disqualifiedPlayerNumbers: [7, 7] },
     { activeSuspensions: [suspension, suspension] },
     { players: [{ number: 7.5, name: "Alex" }] },
   ])
     expect(
       voiceMatchContextSchema.safeParse({ ...context, ...patch }).success,
     ).toBe(false);
+});
+
+describe("disqualified players", () => {
+  const disqualifiedContext: VoiceMatchContext = {
+    players: [
+      { number: 4, name: "Sam" },
+      { number: 7, name: "Alex" },
+      { number: 12, name: "Blake" },
+    ],
+    activePlayerNumbers: [7],
+    disqualifiedPlayerNumbers: [4],
+    activeSuspensions: [{ id, offender: 4, servedBy: 7 }],
+  };
+
+  test("blocks events involving a disqualified player as player, playerIn, or servedBy", () => {
+    expect(
+      match(
+        { eventType: "shot", player: 4, goal: true, position: "9m+" },
+        disqualifiedContext,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "Player #4 is disqualified with a red card",
+    });
+
+    expect(
+      match(
+        { eventType: "substitution", player: 7, playerIn: 4 },
+        disqualifiedContext,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "Player #4 is disqualified with a red card",
+    });
+
+    expect(
+      validateDraftAgainstMatch(
+        {
+          eventType: "twoMinuteSuspension",
+          eventGroup: "sanction",
+          player: 7,
+          event: { servedBy: 4 },
+        },
+        disqualifiedContext,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "Player #4 is disqualified with a red card",
+    });
+  });
+
+  test("allows ending an existing suspension for a player who was red-carded", () => {
+    expect(
+      match(
+        { eventType: "twoMinuteSuspensionEnded", player: 4 },
+        disqualifiedContext,
+      ),
+    ).toEqual({
+      ok: true,
+      draft: {
+        eventType: "twoMinuteSuspensionEnded",
+        eventGroup: "sanction",
+        player: 4,
+        event: { suspensionId: id },
+      },
+      notes: [],
+    });
+  });
 });

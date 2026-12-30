@@ -128,6 +128,7 @@ export function VoiceReviewDialog({
   const {
     warning,
     disabled,
+    saveBlocked,
     waiting,
     transcript,
     error,
@@ -169,7 +170,7 @@ export function VoiceReviewDialog({
           <ReviewNotes notes={notes} />
           <Stack gap={2}>
             <Button
-              isDisabled={disabled || waiting}
+              isDisabled={disabled || waiting || saveBlocked}
               variant="primary"
               icon={<Check size={18} aria-hidden />}
               onClick={() => save()}

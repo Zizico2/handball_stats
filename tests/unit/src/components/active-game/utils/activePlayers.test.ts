@@ -57,6 +57,23 @@ function shot(id: number, player: number): PlayerEvent {
   };
 }
 
+function redCard(
+  id: number,
+  player: number,
+  half: "firstHalf" | "secondHalf" = "firstHalf",
+): PlayerEvent {
+  return {
+    id: testClientId(id),
+    sequence: id,
+    player,
+    game_id: testClientId(100),
+    ellapsed_seconds: 45,
+    half,
+    eventType: "redCard",
+    eventGroup: "sanction",
+  };
+}
+
 function sortedPlayers(events: PlayerEvent[]) {
   return [...getActivePlayers(events)].sort((a, b) => a - b);
 }
@@ -94,5 +111,27 @@ describe("getActivePlayers", () => {
         starter(20, 12),
       ]),
     ).toEqual([7, 12]);
+  });
+
+  test("removes a red-carded player immediately and prevents re-entry", () => {
+    const events = [
+      starter(1, 4),
+      starter(2, 7),
+      redCard(3, 4),
+      substitution(4, 7, 4),
+      starter(5, 4, "secondHalf"),
+      starter(6, 7, "secondHalf"),
+    ];
+    expect(sortedPlayers(events.slice(0, 3))).toEqual([7]);
+    expect(sortedPlayers(events.slice(0, 4))).toEqual([]);
+    expect(sortedPlayers(events)).toEqual([7]);
+  });
+
+  test("restores a player to court when their red card is undone", () => {
+    const events = [starter(1, 4), starter(2, 7), redCard(3, 4)];
+    expect(sortedPlayers(events)).toEqual([7]);
+
+    const afterUndo = events.filter((event) => event.id !== testClientId(3));
+    expect(sortedPlayers(afterUndo)).toEqual([4, 7]);
   });
 });

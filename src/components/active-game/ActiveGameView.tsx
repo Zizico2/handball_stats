@@ -52,6 +52,7 @@ interface ActiveGameViewProps {
   activeGameEvents: PlayerEvent[];
   activePlayerNumbers: Set<number>;
   activeSuspensions: ActiveSuspension[];
+  disqualifiedPlayerNumbers: ReadonlySet<number>;
   eventButtonsDisabled: boolean;
   getPlayerLabel: (number: number) => string;
   hasActiveGame: boolean;
@@ -96,6 +97,7 @@ export function ActiveGameView({
   activeGameEvents,
   activePlayerNumbers,
   activeSuspensions,
+  disqualifiedPlayerNumbers,
   eventButtonsDisabled,
   getPlayerLabel,
   hasActiveGame,
@@ -115,6 +117,7 @@ export function ActiveGameView({
     players: selectedTeamPlayers,
     activePlayerNumbers,
     activeSuspensions,
+    disqualifiedPlayerNumbers,
     stamp: voiceStamp,
     disabled: eventButtonsDisabled,
     onCommit: onCommitVoiceEvent,
@@ -173,6 +176,7 @@ export function ActiveGameView({
       ) : (
         <OnCourtChips
           activePlayerNumbers={activePlayerNumbers}
+          disqualifiedPlayerNumbers={disqualifiedPlayerNumbers}
           selectedTeamPlayers={selectedTeamPlayers}
         />
       )}
