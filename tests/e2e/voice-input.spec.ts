@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { playerEventSchema } from "@/datamodel";
 import {
+  confirmStartHalftime,
   ensureBenchPlayer,
   startGameWithLineupAndFirstHalf,
 } from "./helpers/activeGame";
@@ -672,9 +673,7 @@ test.describe("voice event input", () => {
     await expectCountdownDecrease(page.getByTestId("voice-countdown"));
     await page.getByRole("button", { name: "Stop recording" }).click();
     await started.promise;
-    await page
-      .getByRole("button", { name: "Start halftime", exact: true })
-      .click();
+    await confirmStartHalftime(page);
     await expect(voice(page)).toBeDisabled();
     await expect(page.getByText("Transcribing…")).toHaveCount(0);
     release.resolve();
@@ -799,9 +798,7 @@ test.describe("voice event input", () => {
     await selectVoiceOptions(page, "OpenAI", "Rules");
     await voice(page).click();
     await expect(page.getByText(/Listening/)).toBeVisible();
-    await page
-      .getByRole("button", { name: "Start halftime", exact: true })
-      .click();
+    await confirmStartHalftime(page);
     await expect(voice(page)).toBeDisabled();
     await expect(page.getByText(/Listening/)).toHaveCount(0);
     await expect(save(page)).toHaveCount(0);

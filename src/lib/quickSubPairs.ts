@@ -6,8 +6,7 @@ export function quickSubPairReferencesPlayer(
 ): boolean {
   return (
     pair.teamId === player.teamId &&
-    (pair.playerNumberA === player.number ||
-      pair.playerNumberB === player.number)
+    (pair.playerAId === player.id || pair.playerBId === player.id)
   );
 }
 
@@ -16,12 +15,12 @@ export function filterQuickSubPairsForRoster(
   players: TeamPlayer[],
 ): QuickSubPair[] {
   const rosterKeys = new Set(
-    players.map((player) => `${player.teamId}:${player.number}`),
+    players.map((player) => `${player.teamId}:${player.id}`),
   );
 
   return pairs.filter(
     (pair) =>
-      rosterKeys.has(`${pair.teamId}:${pair.playerNumberA}`) &&
-      rosterKeys.has(`${pair.teamId}:${pair.playerNumberB}`),
+      rosterKeys.has(`${pair.teamId}:${pair.playerAId}`) &&
+      rosterKeys.has(`${pair.teamId}:${pair.playerBId}`),
   );
 }

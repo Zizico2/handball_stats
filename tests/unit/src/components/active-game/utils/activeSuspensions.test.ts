@@ -2,10 +2,9 @@ import { describe, expect, test } from "vitest";
 import {
   DISQUALIFICATION_SUSPENSION_COUNT,
   formatSuspensionCountdown,
-  getActiveSuspensionPlayerNumbers,
+  getActiveSuspensionPlayerIds,
   getActiveSuspensions,
   getActiveSuspensionsForPlayer,
-  getDisqualifiedPlayerNumbers,
   getPlayerSuspensionCounts,
   getSuspensionRemainingSeconds,
   getTimedActiveSuspensions,
@@ -13,25 +12,32 @@ import {
   suspensionsForPlayer,
   warningParticipant,
 } from "@/components/active-game/utils/activeSuspensions";
-import type { MatchHalf, PlayerEvent } from "@/datamodel";
+import type { ClientId, MatchHalf, PlayerEvent } from "@/datamodel";
+import { getDisqualifiedPlayerIds } from "@/lib/disqualifiedPlayers";
 import { testClientId } from "@/testing/clientId";
+
+const P5 = testClientId(50);
+const P7 = testClientId(70);
+const P8 = testClientId(80);
+const P9 = testClientId(90);
+const P12 = testClientId(120);
 
 function suspension(
   id: number,
-  offender: number,
-  servedBy = offender,
+  offenderId: ClientId,
+  servedById = offenderId,
   options?: { half?: MatchHalf; ellapsedSeconds?: number },
 ): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
-    player: offender,
+    playerId: offenderId,
     game_id: testClientId(100),
     ellapsed_seconds: options?.ellapsedSeconds ?? id * 10,
     half: options?.half ?? (id % 2 === 0 ? "secondHalf" : "firstHalf"),
     eventType: "twoMinuteSuspension",
     eventGroup: "sanction",
-    event: { servedBy },
+    event: { servedById },
   };
 }
 
@@ -43,7 +49,7 @@ function ended(
   return {
     id: testClientId(id),
     sequence: id,
-    player: 7,
+    playerId: P7,
     game_id: testClientId(100),
     ellapsed_seconds: options?.ellapsedSeconds ?? id * 10,
     half: options?.half ?? "secondHalf",
@@ -55,24 +61,24 @@ function ended(
 
 describe("active suspensions", () => {
   test("keeps a suspension active until its matching end event", () => {
-    const events = [suspension(1, 7, 12), ended(2, 1)];
+    const events = [suspension(1, P7, P12), ended(2, 1)];
 
     expect(getActiveSuspensions(events)).toEqual([]);
-    expect(getActiveSuspensionPlayerNumbers(events)).toEqual(new Set());
+    expect(getActiveSuspensionPlayerIds(events)).toEqual(new Set());
   });
 
   test("marks both offender and serving player", () => {
-    const events = [suspension(1, 7, 12), suspension(2, 9)];
+    const events = [suspension(1, P7, P12), suspension(2, P9)];
 
-    expect(getActiveSuspensionPlayerNumbers(events)).toEqual(
-      new Set([7, 12, 9]),
+    expect(getActiveSuspensionPlayerIds(events)).toEqual(
+      new Set([P7, P12, P9]),
     );
-    expect(getActiveSuspensionsForPlayer(events, 12)).toHaveLength(1);
-    expect(getActiveSuspensionsForPlayer(events, 7)).toHaveLength(1);
+    expect(getActiveSuspensionsForPlayer(events, P12)).toHaveLength(1);
+    expect(getActiveSuspensionsForPlayer(events, P7)).toHaveLength(1);
   });
 
   test("supports repeated and unordered events", () => {
-    const events = [ended(5, 1), suspension(2, 9), suspension(1, 7, 12)];
+    const events = [ended(5, 1), suspension(2, P9), suspension(1, P7, P12)];
 
     expect(getActiveSuspensions(events).map((item) => item.id)).toEqual([
       testClientId(2),
@@ -80,11 +86,11 @@ describe("active suspensions", () => {
   });
 
   test("returns suspension metadata for warning details", () => {
-    expect(getActiveSuspensions([suspension(3, 7, 12)])).toEqual([
+    expect(getActiveSuspensions([suspension(3, P7, P12)])).toEqual([
       {
         id: testClientId(3),
-        offender: 7,
-        servedBy: 12,
+        offenderId: P7,
+        servedById: P12,
         half: "firstHalf",
         ellapsedSeconds: 30,
       },
@@ -92,7 +98,7 @@ describe("active suspensions", () => {
   });
 
   test("does not expire during a first-half overrun or halftime", () => {
-    const overrunStart = suspension(7, 7, 12);
+    const overrunStart = suspension(7, P7, P12);
     overrunStart.ellapsed_seconds = 1905;
     const secondHalfEnd = ended(8, 7);
     secondHalfEnd.half = "secondHalf";
@@ -103,7 +109,7 @@ describe("active suspensions", () => {
   });
 
   test("restores and removes warnings as matching events are undone", () => {
-    const start = suspension(9, 7, 12);
+    const start = suspension(9, P7, P12);
     const end = ended(10, 9);
 
     expect(getActiveSuspensions([start, end])).toEqual([]);
@@ -195,8 +201,8 @@ describe("suspension timing and carryover (IHF 16:5-8)", () => {
 
   test("tracks overlapping suspensions independently across halves", () => {
     const events = [
-      suspension(1, 5, 5, { half: "firstHalf", ellapsedSeconds: 1750 }),
-      suspension(2, 8, 8, { half: "secondHalf", ellapsedSeconds: 10 }),
+      suspension(1, P5, P5, { half: "firstHalf", ellapsedSeconds: 1750 }),
+      suspension(2, P8, P8, { half: "secondHalf", ellapsedSeconds: 10 }),
     ];
 
     const timed = getTimedActiveSuspensions(events, {
@@ -208,7 +214,7 @@ describe("suspension timing and carryover (IHF 16:5-8)", () => {
     expect(timed).toHaveLength(2);
     // #5: 50s in 1st half + 30s in 2nd half = 80s elapsed -> 40s remaining
     expect(timed[0]).toMatchObject({
-      offender: 5,
+      offenderId: P5,
       remainingSeconds: 40,
       isExpired: false,
       offenderSuspensionCount: 1,
@@ -216,7 +222,7 @@ describe("suspension timing and carryover (IHF 16:5-8)", () => {
     });
     // #8: 20s in 2nd half -> 100s remaining
     expect(timed[1]).toMatchObject({
-      offender: 8,
+      offenderId: P8,
       remainingSeconds: 100,
       isExpired: false,
       offenderSuspensionCount: 1,
@@ -227,16 +233,16 @@ describe("suspension timing and carryover (IHF 16:5-8)", () => {
   test("identifies 3rd suspension disqualification per offender", () => {
     expect(DISQUALIFICATION_SUSPENSION_COUNT).toBe(3);
     const events = [
-      suspension(1, 5, 5, { half: "firstHalf", ellapsedSeconds: 100 }),
+      suspension(1, P5, P5, { half: "firstHalf", ellapsedSeconds: 100 }),
       ended(2, 1, { half: "firstHalf", ellapsedSeconds: 220 }),
-      suspension(3, 5, 5, { half: "firstHalf", ellapsedSeconds: 400 }),
+      suspension(3, P5, P5, { half: "firstHalf", ellapsedSeconds: 400 }),
       ended(4, 3, { half: "firstHalf", ellapsedSeconds: 520 }),
-      suspension(5, 5, 12, { half: "secondHalf", ellapsedSeconds: 60 }),
+      suspension(5, P5, P12, { half: "secondHalf", ellapsedSeconds: 60 }),
     ];
 
-    expect(getPlayerSuspensionCounts(events).get(5)).toBe(3);
-    expect(getPlayerSuspensionCounts(events).get(12)).toBeUndefined();
-    expect(getDisqualifiedPlayerNumbers(events)).toEqual(new Set([5]));
+    expect(getPlayerSuspensionCounts(events).get(P5)).toBe(3);
+    expect(getPlayerSuspensionCounts(events).get(P12)).toBeUndefined();
+    expect(getDisqualifiedPlayerIds(events)).toEqual(new Set([P5]));
 
     const timed = getTimedActiveSuspensions(events, {
       matchStatus: "secondHalf",
@@ -245,8 +251,8 @@ describe("suspension timing and carryover (IHF 16:5-8)", () => {
     });
     expect(timed).toHaveLength(1);
     expect(timed[0]).toMatchObject({
-      offender: 5,
-      servedBy: 12,
+      offenderId: P5,
+      servedById: P12,
       remainingSeconds: 0,
       isExpired: true,
       offenderSuspensionCount: 3,
@@ -264,9 +270,9 @@ describe("suspension timing and carryover (IHF 16:5-8)", () => {
 });
 
 test("warns about the incoming player and skips suspension ends", () => {
-  const active = getActiveSuspensions([suspension(1, 7, 12)]);
-  expect(suspensionsForPlayer(active, 12)).toEqual(active);
-  expect(suspensionsForPlayer(active, 7)).toEqual(active);
+  const active = getActiveSuspensions([suspension(1, P7, P12)]);
+  expect(suspensionsForPlayer(active, P12)).toEqual(active);
+  expect(suspensionsForPlayer(active, P7)).toEqual(active);
   expect(
     warningParticipant({
       player: 7,

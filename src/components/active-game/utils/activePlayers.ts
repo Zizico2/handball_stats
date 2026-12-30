@@ -1,53 +1,65 @@
 import type { ClientId, PlayerEvent } from "@/datamodel";
-import { DISQUALIFICATION_SUSPENSION_COUNT } from "./activeSuspensions";
+import { DISQUALIFICATION_SUSPENSION_COUNT } from "@/lib/disqualifiedPlayers";
 import { comparePlayerEventOrder } from "./playerEventOrder";
 
 interface TrackedSuspension {
-  offender: number;
-  servedBy: number;
+  offenderId: ClientId;
+  servedById: ClientId;
   wasOnCourt: boolean;
   subbedOut: boolean;
   ended: boolean;
 }
 
-export function getActivePlayers(events: PlayerEvent[]): Set<number> {
-  const active = new Set<number>();
-  const sorted = [...events].sort(comparePlayerEventOrder);
-  const suspensionCounts = new Map<number, number>();
+export function getActivePlayers(events: PlayerEvent[]): Set<ClientId> {
+  const active = new Set<ClientId>();
+  const disqualified = new Set<ClientId>();
+  const suspensionCounts = new Map<ClientId, number>();
   const suspensionsById = new Map<ClientId, TrackedSuspension>();
+  const sorted = [...events].sort(comparePlayerEventOrder);
   let clearedForSecondHalf = false;
 
   for (const event of sorted) {
-    if (event.eventType === "startingPlayer") {
+    if (event.eventType === "redCard") {
+      disqualified.add(event.playerId);
+      active.delete(event.playerId);
+    } else if (event.eventType === "startingPlayer") {
       if (event.half === "secondHalf" && !clearedForSecondHalf) {
         active.clear();
         clearedForSecondHalf = true;
       }
-      active.add(event.player);
+      if (!disqualified.has(event.playerId)) {
+        active.add(event.playerId);
+      }
     } else if (event.eventType === "substitution") {
-      active.delete(event.player);
-      active.add(event.event.playerIn);
+      active.delete(event.playerId);
+      if (!disqualified.has(event.event.playerInId)) {
+        active.add(event.event.playerInId);
+      }
       for (const suspension of suspensionsById.values()) {
-        if (!suspension.ended && suspension.servedBy === event.player) {
+        if (!suspension.ended && suspension.servedById === event.playerId) {
           suspension.subbedOut = true;
         }
       }
     } else if (event.eventType === "twoMinuteSuspension") {
-      const count = (suspensionCounts.get(event.player) ?? 0) + 1;
-      suspensionCounts.set(event.player, count);
-      const servedBy = event.event.servedBy;
+      const count = (suspensionCounts.get(event.playerId) ?? 0) + 1;
+      suspensionCounts.set(event.playerId, count);
+      if (count >= DISQUALIFICATION_SUSPENSION_COUNT) {
+        disqualified.add(event.playerId);
+        active.delete(event.playerId);
+      }
+      const servedById = event.event.servedById;
       const alreadyServingFromCourt = Array.from(suspensionsById.values()).some(
         (other) =>
-          !other.ended && other.servedBy === servedBy && other.wasOnCourt,
+          !other.ended && other.servedById === servedById && other.wasOnCourt,
       );
       suspensionsById.set(event.id, {
-        offender: event.player,
-        servedBy,
-        wasOnCourt: active.has(servedBy) || alreadyServingFromCourt,
+        offenderId: event.playerId,
+        servedById,
+        wasOnCourt: active.has(servedById) || alreadyServingFromCourt,
         subbedOut: false,
         ended: false,
       });
-      active.delete(servedBy);
+      active.delete(servedById);
     } else if (event.eventType === "twoMinuteSuspensionEnded") {
       const suspension = suspensionsById.get(event.event.suspensionId);
       if (!suspension || suspension.ended) {
@@ -55,20 +67,19 @@ export function getActivePlayers(events: PlayerEvent[]): Set<number> {
       }
       suspension.ended = true;
 
-      const serverDisqualified =
-        (suspensionCounts.get(suspension.servedBy) ?? 0) >=
-        DISQUALIFICATION_SUSPENSION_COUNT;
       const hasOtherActiveSuspension = Array.from(
         suspensionsById.values(),
-      ).some((other) => !other.ended && other.servedBy === suspension.servedBy);
+      ).some(
+        (other) => !other.ended && other.servedById === suspension.servedById,
+      );
 
       if (
         suspension.wasOnCourt &&
         !suspension.subbedOut &&
-        !serverDisqualified &&
+        !disqualified.has(suspension.servedById) &&
         !hasOtherActiveSuspension
       ) {
-        active.add(suspension.servedBy);
+        active.add(suspension.servedById);
       }
     }
   }

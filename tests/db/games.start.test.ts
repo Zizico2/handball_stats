@@ -136,8 +136,10 @@ describe("games start API (libSQL)", () => {
 
     const db = getTestDb();
     const games = await db.select().from(schema.games);
+    const gamePlayers = await db.select().from(schema.gamePlayers);
     const active = await db.select().from(schema.activeGame);
     expect(games).toHaveLength(0);
+    expect(gamePlayers).toHaveLength(0);
     expect(active).toHaveLength(0);
   });
 
@@ -154,8 +156,10 @@ describe("games start API (libSQL)", () => {
     expect(res.status).toBe(400);
 
     const games = await db.select().from(schema.games);
+    const gamePlayers = await db.select().from(schema.gamePlayers);
     const active = await db.select().from(schema.activeGame);
     expect(games).toHaveLength(0);
+    expect(gamePlayers).toHaveLength(0);
     expect(active).toHaveLength(0);
   });
 
@@ -184,8 +188,10 @@ describe("games start API (libSQL)", () => {
     ).rejects.toThrow();
 
     const games = await db.select().from(schema.games);
+    const gamePlayers = await db.select().from(schema.gamePlayers);
     const active = await db.select().from(schema.activeGame);
     expect(games).toHaveLength(0);
+    expect(gamePlayers).toHaveLength(0);
     expect(active).toHaveLength(0);
   });
 

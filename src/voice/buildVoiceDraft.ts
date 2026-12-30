@@ -9,6 +9,10 @@ import {
   shotPosition,
   teamPlayerSchema,
 } from "@/datamodel";
+import {
+  formatDisqualifiedPlayerMessage,
+  getDisqualifiedDraftParticipant,
+} from "@/lib/disqualifiedPlayers";
 
 export const voiceMatchContextSchema = z
   .object({
@@ -21,6 +25,7 @@ export const voiceMatchContextSchema = z
         "Player numbers must be unique",
       ),
     activePlayerNumbers: z.array(playerSchema).readonly().optional(),
+    disqualifiedPlayerNumbers: z.array(playerSchema).readonly().optional(),
     activeSuspensions: z
       .array(
         z.object({
@@ -43,6 +48,12 @@ export const voiceMatchContextSchema = z
       new Set(activeSuspensions.map((s) => s.id)).size ===
       activeSuspensions.length,
     "Suspension IDs must be unique",
+  )
+  .refine(
+    ({ disqualifiedPlayerNumbers = [] }) =>
+      new Set(disqualifiedPlayerNumbers).size ===
+      disqualifiedPlayerNumbers.length,
+    "Disqualified players must be distinct",
   );
 export type VoiceMatchContext = z.infer<typeof voiceMatchContextSchema>;
 
@@ -114,6 +125,18 @@ export function validateDraftAgainstMatch(
 ): MatchFailure | null {
   const missing = rosterMiss(draft.player, context, "Player");
   if (missing) return missing;
+  if (context.disqualifiedPlayerNumbers?.length) {
+    const disqualifiedPlayer = getDisqualifiedDraftParticipant(
+      draft,
+      new Set(context.disqualifiedPlayerNumbers),
+    );
+    if (disqualifiedPlayer !== null) {
+      return {
+        ok: false,
+        reason: formatDisqualifiedPlayerMessage(disqualifiedPlayer),
+      };
+    }
+  }
   if (draft.eventType === "substitution") {
     if (draft.event.playerIn === draft.player) {
       return { ok: false, reason: "Say who comes in for whom" };

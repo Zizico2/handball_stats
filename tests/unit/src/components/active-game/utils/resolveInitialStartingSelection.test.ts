@@ -7,12 +7,24 @@ import {
   resolveInitialStartingSelection,
   toggleStartingSelection,
 } from "@/components/active-game/utils/resolveInitialStartingSelection";
-import type { TeamPlayer } from "@/datamodel";
+import type { ClientId, TeamPlayer } from "@/datamodel";
 import { testClientId } from "@/testing/clientId";
 
+const pid = (number: number) => testClientId(200 + number);
+const P1 = pid(1);
+const P2 = pid(2);
+const P3 = pid(3);
+const P4 = pid(4);
+const P5 = pid(5);
+const P6 = pid(6);
+const P7 = pid(7);
+const P8 = pid(8);
+const P9 = pid(9);
+const P12 = pid(12);
+
 function makePlayers(numbers: number[]): TeamPlayer[] {
-  return numbers.map((number, index) => ({
-    id: testClientId(200 + index),
+  return numbers.map((number) => ({
+    id: pid(number),
     teamId: testClientId(1),
     name: `Player ${number}`,
     number,
@@ -21,13 +33,13 @@ function makePlayers(numbers: number[]): TeamPlayer[] {
 
 function makeSuspension(
   id: number,
-  offender: number,
-  servedBy = offender,
+  offenderId: ClientId,
+  servedById = offenderId,
 ): ActiveSuspension {
   return {
     id: testClientId(id),
-    offender,
-    servedBy,
+    offenderId,
+    servedById,
     half: "firstHalf",
     ellapsedSeconds: 1750,
   };
@@ -37,39 +49,63 @@ describe("resolveInitialStartingSelection", () => {
   test("uses saved starters when present, ignoring active players", () => {
     expect(
       resolveInitialStartingSelection(
-        [7, 12],
-        new Set([9, 12]),
-        new Set([7, 9, 12]),
+        [P7, P12],
+        new Set([P9, P12]),
+        new Set([P7, P9, P12]),
       ),
-    ).toEqual([7, 12]);
+    ).toEqual([P7, P12]);
   });
 
   test("falls back to active players when no saved starters", () => {
     expect(
       resolveInitialStartingSelection(
         [],
-        new Set([9, 12]),
-        new Set([7, 9, 12]),
+        new Set([P9, P12]),
+        new Set([P7, P9, P12]),
       ),
-    ).toEqual([9, 12]);
+    ).toEqual([P9, P12]);
   });
 
-  test("filters out numbers no longer on the roster", () => {
+  test("filters out players no longer on the roster", () => {
     expect(
-      resolveInitialStartingSelection([], new Set([7, 12]), new Set([12, 9])),
-    ).toEqual([12]);
+      resolveInitialStartingSelection(
+        [],
+        new Set([P7, P12]),
+        new Set([P12, P9]),
+      ),
+    ).toEqual([P12]);
+  });
+
+  test("excludes disqualified players from active and saved selections", () => {
+    expect(
+      resolveInitialStartingSelection(
+        [],
+        new Set([P4, P7, P12]),
+        new Set([P4, P7, P12]),
+        new Set([P4]),
+      ),
+    ).toEqual([P7, P12]);
+
+    expect(
+      resolveInitialStartingSelection(
+        [P4, P7, P12],
+        new Set([P7, P12]),
+        new Set([P4, P7, P12]),
+        new Set([P4]),
+      ),
+    ).toEqual([P7, P12]);
   });
 
   test("excludes suspended and disqualified players and enforces maxCount", () => {
     expect(
       resolveInitialStartingSelection(
-        [1, 2, 3, 4, 5, 6, 7],
+        [P1, P2, P3, P4, P5, P6, P7],
         new Set(),
-        new Set([1, 2, 3, 4, 5, 6, 7, 8]),
-        new Set([5, 7]),
+        new Set([P1, P2, P3, P4, P5, P6, P7, P8]),
+        new Set([P5, P7]),
         4,
       ),
-    ).toEqual([1, 2, 3, 4]);
+    ).toEqual([P1, P2, P3, P4]);
   });
 });
 
@@ -78,75 +114,77 @@ describe("computeStartingLineupConstraints", () => {
     const players = makePlayers([1, 2, 3, 4, 5, 6, 7, 8]);
     const constraints = computeStartingLineupConstraints({
       players,
-      currentStartingNumbers: [],
-      activePlayerNumbers: new Set([1, 2, 3, 4, 5, 6, 7]),
+      currentStartingIds: [],
+      activePlayerIds: new Set([P1, P2, P3, P4, P5, P6, P7]),
     });
 
     expect(constraints.targetCount).toBe(7);
-    expect(constraints.initialSelection).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(constraints.initialSelection).toEqual([P1, P2, P3, P4, P5, P6, P7]);
   });
 
   test("supports reduced second-half lineups for carried-over suspensions and excludes suspended players", () => {
     const players = makePlayers([1, 2, 3, 4, 5, 6, 7, 8]);
     const constraints = computeStartingLineupConstraints({
       players,
-      currentStartingNumbers: [],
-      activePlayerNumbers: new Set([1, 2, 3, 4, 5, 6, 7]),
-      activeSuspensions: [makeSuspension(1, 5, 5)],
+      currentStartingIds: [],
+      activePlayerIds: new Set([P1, P2, P3, P4, P5, P6, P7]),
+      activeSuspensions: [makeSuspension(1, P5, P5)],
     });
 
     expect(constraints.targetCount).toBe(6);
-    expect(constraints.initialSelection).toEqual([1, 2, 3, 4, 6, 7]);
-    expect(constraints.initialSelection).not.toContain(5);
+    expect(constraints.initialSelection).toEqual([P1, P2, P3, P4, P6, P7]);
+    expect(constraints.initialSelection).not.toContain(P5);
   });
 
   test("reduces target count further for overlapping suspensions and small rosters", () => {
     const fullRoster = makePlayers([1, 2, 3, 4, 5, 6, 7, 8]);
     const twoSuspended = computeStartingLineupConstraints({
       players: fullRoster,
-      currentStartingNumbers: [],
-      activePlayerNumbers: new Set([1, 2, 3, 4, 6]),
-      activeSuspensions: [makeSuspension(1, 5, 5), makeSuspension(2, 7, 7)],
+      currentStartingIds: [],
+      activePlayerIds: new Set([P1, P2, P3, P4, P6]),
+      activeSuspensions: [makeSuspension(1, P5, P5), makeSuspension(2, P7, P7)],
     });
     expect(twoSuspended.targetCount).toBe(5);
-    expect(twoSuspended.initialSelection).toEqual([1, 2, 3, 4, 6]);
+    expect(twoSuspended.initialSelection).toEqual([P1, P2, P3, P4, P6]);
 
     // 2-player roster with 1 suspended -> reduced target of 1
     const smallRoster = makePlayers([7, 12]);
     const smallConstraints = computeStartingLineupConstraints({
       players: smallRoster,
-      currentStartingNumbers: [],
-      activePlayerNumbers: new Set([12]),
-      activeSuspensions: [makeSuspension(3, 7, 7)],
+      currentStartingIds: [],
+      activePlayerIds: new Set([P12]),
+      activeSuspensions: [makeSuspension(3, P7, P7)],
     });
     expect(smallConstraints.targetCount).toBe(1);
-    expect(smallConstraints.initialSelection).toEqual([12]);
+    expect(smallConstraints.initialSelection).toEqual([P12]);
   });
 
   test("excludes 3rd-suspension disqualified players from eligible pool and initial selection", () => {
     const players = makePlayers([1, 2, 3, 4, 5, 6, 7]);
     const constraints = computeStartingLineupConstraints({
       players,
-      currentStartingNumbers: [],
-      activePlayerNumbers: new Set([1, 2, 3, 4, 5, 6, 7]),
-      disqualifiedPlayerNumbers: new Set([5]),
+      currentStartingIds: [],
+      activePlayerIds: new Set([P1, P2, P3, P4, P5, P6, P7]),
+      disqualifiedPlayerIds: new Set([P5]),
     });
 
     expect(constraints.targetCount).toBe(6);
-    expect(constraints.initialSelection).toEqual([1, 2, 3, 4, 6, 7]);
-    expect(constraints.excludedNumbers.has(5)).toBe(true);
+    expect(constraints.initialSelection).toEqual([P1, P2, P3, P4, P6, P7]);
+    expect(constraints.excludedIds.has(P5)).toBe(true);
   });
 });
 
 describe("PickStarting7Dialog cap and tile states", () => {
   test("prevents selecting more than targetCount (no 8 of 7 or 7 of 6) and re-enables on deselect", () => {
-    const sevenSelected = [1, 2, 3, 4, 5, 6, 7];
+    const sevenSelected = [P1, P2, P3, P4, P5, P6, P7];
 
     // Cannot add an 8th player when targetCount is 7
-    expect(toggleStartingSelection(sevenSelected, 8, 7)).toEqual(sevenSelected);
+    expect(toggleStartingSelection(sevenSelected, P8, 7)).toEqual(
+      sevenSelected,
+    );
     expect(
       isStartingTileDisabled({
-        playerNumber: 8,
+        playerId: P8,
         selected: sevenSelected,
         targetCount: 7,
       }),
@@ -155,58 +193,64 @@ describe("PickStarting7Dialog cap and tile states", () => {
     // Selected players remain enabled so user can deselect them
     expect(
       isStartingTileDisabled({
-        playerNumber: 7,
+        playerId: P7,
         selected: sevenSelected,
         targetCount: 7,
       }),
     ).toBe(false);
 
-    const sixSelected = toggleStartingSelection(sevenSelected, 7, 7);
-    expect(sixSelected).toEqual([1, 2, 3, 4, 5, 6]);
+    const sixSelected = toggleStartingSelection(sevenSelected, P7, 7);
+    expect(sixSelected).toEqual([P1, P2, P3, P4, P5, P6]);
     expect(
       isStartingTileDisabled({
-        playerNumber: 8,
+        playerId: P8,
         selected: sixSelected,
         targetCount: 7,
       }),
     ).toBe(false);
-    expect(toggleStartingSelection(sixSelected, 8, 7)).toEqual([
-      1, 2, 3, 4, 5, 6, 8,
+    expect(toggleStartingSelection(sixSelected, P8, 7)).toEqual([
+      P1,
+      P2,
+      P3,
+      P4,
+      P5,
+      P6,
+      P8,
     ]);
   });
 
   test("caps reduced lineups at 6 of 6 and disables disqualified players", () => {
-    const disqualified = new Set([5]);
-    const sixSelected = [1, 2, 3, 4, 6, 7];
+    const disqualified = new Set([P5]);
+    const sixSelected = [P1, P2, P3, P4, P6, P7];
 
-    expect(toggleStartingSelection(sixSelected, 8, 6, disqualified)).toEqual(
+    expect(toggleStartingSelection(sixSelected, P8, 6, disqualified)).toEqual(
       sixSelected,
     );
     expect(
       isStartingTileDisabled({
-        playerNumber: 8,
+        playerId: P8,
         selected: sixSelected,
         targetCount: 6,
-        disqualifiedPlayerNumbers: disqualified,
+        disqualifiedPlayerIds: disqualified,
       }),
     ).toBe(true);
 
     // Even below cap, a disqualified player cannot be selected
     const fiveSelected = toggleStartingSelection(
       sixSelected,
-      7,
+      P7,
       6,
       disqualified,
     );
-    expect(toggleStartingSelection(fiveSelected, 5, 6, disqualified)).toEqual(
+    expect(toggleStartingSelection(fiveSelected, P5, 6, disqualified)).toEqual(
       fiveSelected,
     );
     expect(
       isStartingTileDisabled({
-        playerNumber: 5,
+        playerId: P5,
         selected: fiveSelected,
         targetCount: 6,
-        disqualifiedPlayerNumbers: disqualified,
+        disqualifiedPlayerIds: disqualified,
       }),
     ).toBe(true);
   });

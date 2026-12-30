@@ -55,3 +55,12 @@ export async function startGameWithLineupAndFirstHalf(page: Page) {
   const attack = page.getByRole("button", { name: "Attack" });
   await expect(attack).toBeEnabled({ timeout: 15_000 });
 }
+
+export async function confirmStartHalftime(page: Page) {
+  await page.getByRole("button", { name: "Start halftime" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Start halftime?" });
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Start halftime", exact: true })
+    .click();
+}

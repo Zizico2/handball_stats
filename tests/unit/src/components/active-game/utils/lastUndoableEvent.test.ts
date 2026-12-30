@@ -4,21 +4,30 @@ import {
   formatUndoEventLabel,
   getLastUndoableEvent,
 } from "@/components/active-game/utils/lastUndoableEvent";
-import type { PlayerEvent } from "@/datamodel";
+import type { ClientId, PlayerEvent } from "@/datamodel";
 import { countGoals } from "@/lib/display/countGoals";
 import { testClientId } from "@/testing/clientId";
 
-const getPlayerLabel = (number: number) => `#${number}`;
+const P7 = testClientId(70);
+const P9 = testClientId(90);
+const P12 = testClientId(120);
+
+const labels: Record<ClientId, string> = {
+  [P7]: "#7",
+  [P9]: "#9",
+  [P12]: "#12",
+};
+const getPlayerLabel = (playerId: ClientId) => labels[playerId] ?? playerId;
 
 function startingPlayer(
   id: number,
-  player: number,
+  playerId: ClientId,
   half: "firstHalf" | "secondHalf" = "firstHalf",
 ): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
-    player,
+    playerId,
     game_id: testClientId(100),
     ellapsed_seconds: 0,
     half,
@@ -29,14 +38,14 @@ function startingPlayer(
 
 function shot(
   id: number,
-  player: number,
+  playerId: ClientId,
   goal: boolean,
   ellapsed_seconds = 60,
 ): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
-    player,
+    playerId,
     game_id: testClientId(100),
     ellapsed_seconds,
     half: "firstHalf",
@@ -53,28 +62,28 @@ function shot(
 
 function substitution(
   id: number,
-  playerOut: number,
-  playerIn: number,
+  playerOutId: ClientId,
+  playerInId: ClientId,
   ellapsed_seconds = 90,
 ): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
-    player: playerOut,
+    playerId: playerOutId,
     game_id: testClientId(100),
     ellapsed_seconds,
     half: "firstHalf",
     eventType: "substitution",
     eventGroup: "substitution",
-    event: { playerIn },
+    event: { playerInId },
   };
 }
 
-function yellowCard(id: number, player: number): PlayerEvent {
+function yellowCard(id: number, playerId: ClientId): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
-    player,
+    playerId,
     game_id: testClientId(100),
     ellapsed_seconds: 120,
     half: "firstHalf",
@@ -86,17 +95,17 @@ function yellowCard(id: number, player: number): PlayerEvent {
 describe("getLastUndoableEvent", () => {
   test("returns null when only starting lineup exists", () => {
     expect(
-      getLastUndoableEvent([startingPlayer(1, 7), startingPlayer(2, 12)]),
+      getLastUndoableEvent([startingPlayer(1, P7), startingPlayer(2, P12)]),
     ).toBeNull();
   });
 
   test("skips startingPlayer and returns highest id gameplay event", () => {
     const events: PlayerEvent[] = [
-      startingPlayer(1, 7),
-      startingPlayer(2, 12),
-      shot(3, 7, true),
-      substitution(5, 7, 9),
-      yellowCard(4, 12),
+      startingPlayer(1, P7),
+      startingPlayer(2, P12),
+      shot(3, P7, true),
+      substitution(5, P7, P9),
+      yellowCard(4, P12),
     ];
 
     const last = getLastUndoableEvent(events);
@@ -107,16 +116,16 @@ describe("getLastUndoableEvent", () => {
 
 describe("formatUndoEventLabel", () => {
   test("formats shots, substitutions, and sanctions", () => {
-    expect(formatUndoEventLabel(shot(1, 7, true), getPlayerLabel)).toBe(
+    expect(formatUndoEventLabel(shot(1, P7, true), getPlayerLabel)).toBe(
       "#7 — Shot (Goal)",
     );
-    expect(formatUndoEventLabel(shot(2, 7, false), getPlayerLabel)).toBe(
+    expect(formatUndoEventLabel(shot(2, P7, false), getPlayerLabel)).toBe(
       "#7 — Shot (Miss)",
     );
-    expect(formatUndoEventLabel(substitution(3, 7, 9), getPlayerLabel)).toBe(
+    expect(formatUndoEventLabel(substitution(3, P7, P9), getPlayerLabel)).toBe(
       "#7 → #9",
     );
-    expect(formatUndoEventLabel(yellowCard(4, 12), getPlayerLabel)).toBe(
+    expect(formatUndoEventLabel(yellowCard(4, P12), getPlayerLabel)).toBe(
       "#12 — Yellow Card",
     );
   });
@@ -125,9 +134,9 @@ describe("formatUndoEventLabel", () => {
 describe("undo derived state", () => {
   test("removing a goal shot updates countGoals", () => {
     const events: PlayerEvent[] = [
-      startingPlayer(1, 7),
-      shot(2, 7, true),
-      shot(3, 12, false),
+      startingPlayer(1, P7),
+      shot(2, P7, true),
+      shot(3, P12, false),
     ];
     expect(countGoals(events)).toBe(1);
 
@@ -143,18 +152,14 @@ describe("undo derived state", () => {
 
   test("removing a substitution restores on-court players", () => {
     const events: PlayerEvent[] = [
-      startingPlayer(1, 7),
-      startingPlayer(2, 12),
-      substitution(3, 7, 9),
+      startingPlayer(1, P7),
+      startingPlayer(2, P12),
+      substitution(3, P7, P9),
     ];
-    expect([...getActivePlayers(events)].sort((a, b) => a - b)).toEqual([
-      9, 12,
-    ]);
+    expect([...getActivePlayers(events)].sort()).toEqual([P9, P12].sort());
 
     const last = getLastUndoableEvent(events);
     const afterUndo = events.filter((event) => event.id !== last?.id);
-    expect([...getActivePlayers(afterUndo)].sort((a, b) => a - b)).toEqual([
-      7, 12,
-    ]);
+    expect([...getActivePlayers(afterUndo)].sort()).toEqual([P7, P12].sort());
   });
 });

@@ -21,7 +21,8 @@ export function useNewGameForm({
 }: UseNewGameFormParams) {
   const { beginMatchSaving, markMatchSaved, markMatchFailed } =
     useMatch().actions;
-  const { activeGameCollection, gamesCollection } = useAppCollections();
+  const { activeGameCollection, gamePlayersCollection, gamesCollection } =
+    useAppCollections();
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const pendingGameIdRef = useRef<ClientId | null>(null);
@@ -52,6 +53,7 @@ export function useNewGameForm({
       await Promise.all([
         gamesCollection.utils.refetch(),
         activeGameCollection.utils.refetch(),
+        gamePlayersCollection.utils.refetch(),
       ]);
 
       markMatchSaved();
@@ -62,6 +64,7 @@ export function useNewGameForm({
         await Promise.all([
           gamesCollection.utils.refetch(),
           activeGameCollection.utils.refetch(),
+          gamePlayersCollection.utils.refetch(),
         ]);
         const reconciledActiveGame = activeGameCollection.get(1);
         if (
@@ -88,6 +91,7 @@ export function useNewGameForm({
     }
   }, [
     activeGameCollection,
+    gamePlayersCollection,
     gamesCollection,
     isStarting,
     onStarted,

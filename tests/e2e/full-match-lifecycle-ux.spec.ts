@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { testClientId } from "@/testing/clientId";
 import { refreshE2eSession } from "./e2eAuth";
+import { confirmStartHalftime } from "./helpers/activeGame";
 
 const hasE2eCredentials = Boolean(
   process.env.CLERK_SECRET_KEY && process.env.E2E_RESET_TOKEN,
@@ -111,7 +112,7 @@ test.describe("full match lifecycle", () => {
     await page.getByRole("button", { name: "Resume" }).click();
     await expect(attack).toBeEnabled({ timeout: 15_000 });
 
-    await page.getByRole("button", { name: "Start Halftime" }).click();
+    await confirmStartHalftime(page);
     await expect(
       page.getByRole("button", { name: "Set Starting Lineup" }),
     ).toBeVisible({ timeout: 15_000 });

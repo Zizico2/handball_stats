@@ -6,7 +6,6 @@ import type {
   EventGroup,
   EventType,
   MatchHalf,
-  Player,
   PlayerEvent,
   ShotDirectionFields,
   ShotPosition,
@@ -34,11 +33,11 @@ export type Event =
   | { type: "PICK_DEFENSE_EVENT_TYPE"; eventType: EventType }
   | { type: "PICK_SANCTION_EVENT_TYPE"; eventType: EventType }
   //
-  | { type: "PICK_PLAYER"; player: Player }
-  | { type: "PICK_SUSPENSION_SERVER"; player: Player }
+  | { type: "PICK_PLAYER"; playerId: ClientId }
+  | { type: "PICK_SUSPENSION_SERVER"; playerId: ClientId }
   | {
       type: "PICK_SUSPENSION_TO_END";
-      player: Player;
+      playerId: ClientId;
       suspensionId: ClientId;
     }
   | { type: "PICK_SHOT_DIRECTION"; pick: ShotDirectionFields }
@@ -271,7 +270,10 @@ export const eventMachine = setup({
               context.playerEvent.eventType === "twoMinuteSuspension",
             actions: assign(({ context, event }) => {
               return {
-                playerEvent: { ...context.playerEvent, player: event.player },
+                playerEvent: {
+                  ...context.playerEvent,
+                  playerId: event.playerId,
+                },
               };
             }),
           },
@@ -294,7 +296,10 @@ export const eventMachine = setup({
               context.playerEvent.eventType === "twoMinuteSuspension",
             actions: assign(({ context, event }) => {
               return {
-                playerEvent: { ...context.playerEvent, player: event.player },
+                playerEvent: {
+                  ...context.playerEvent,
+                  playerId: event.playerId,
+                },
               };
             }),
           },
@@ -303,7 +308,10 @@ export const eventMachine = setup({
             guard: ({ context }) => context.playerEvent.eventType === "shot",
             actions: assign(({ context, event }) => {
               return {
-                playerEvent: { ...context.playerEvent, player: event.player },
+                playerEvent: {
+                  ...context.playerEvent,
+                  playerId: event.playerId,
+                },
               };
             }),
           },
@@ -313,7 +321,10 @@ export const eventMachine = setup({
               context.playerEvent.eventType === "substitution",
             actions: assign(({ context, event }) => {
               return {
-                playerEvent: { ...context.playerEvent, player: event.player },
+                playerEvent: {
+                  ...context.playerEvent,
+                  playerId: event.playerId,
+                },
               };
             }),
           },
@@ -329,7 +340,7 @@ export const eventMachine = setup({
               playerEvent: {
                 ...context.playerEvent,
                 event: {
-                  servedBy: event.player,
+                  servedById: event.playerId,
                 },
               },
             };
@@ -345,7 +356,7 @@ export const eventMachine = setup({
             return {
               playerEvent: {
                 ...context.playerEvent,
-                player: event.player,
+                playerId: event.playerId,
                 event: {
                   suspensionId: event.suspensionId,
                 },
@@ -364,7 +375,7 @@ export const eventMachine = setup({
               playerEvent: {
                 ...context.playerEvent,
                 event: {
-                  playerIn: event.player,
+                  playerInId: event.playerId,
                 },
               },
             };

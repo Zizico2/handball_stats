@@ -1,5 +1,8 @@
 import { expect, test } from "./fixtures";
-import { startGameWithLineupAndFirstHalf } from "./helpers/activeGame";
+import {
+  confirmStartHalftime,
+  startGameWithLineupAndFirstHalf,
+} from "./helpers/activeGame";
 
 const hasAuth = Boolean(process.env.CLERK_SECRET_KEY);
 
@@ -127,7 +130,7 @@ test.describe("two-minute suspension lifecycle", () => {
       timeout: 15_000,
     });
 
-    await page.getByRole("button", { name: "Start Halftime" }).click();
+    await confirmStartHalftime(page);
     await expect(
       page.getByRole("button", { name: "Set Starting Lineup" }),
     ).toBeVisible({ timeout: 15_000 });

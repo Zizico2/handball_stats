@@ -39,6 +39,16 @@ async function seedMatch(
       name: `${userId} team ${teamId}`,
     })
     .returning();
+  const [player] = await db
+    .insert(schema.teamPlayers)
+    .values({
+      userId,
+      clientId: testClientId(teamId + 1),
+      teamId: team.id,
+      name: "Alex",
+      number: 7,
+    })
+    .returning();
   const [game] = await db
     .insert(schema.games)
     .values({
@@ -49,14 +59,21 @@ async function seedMatch(
     })
     .returning();
   gameInternalIds.set(gameKey(userId, gameId), game.id);
+  await db.insert(schema.gamePlayers).values({
+    userId,
+    gameId: game.id,
+    teamPlayerId: player.id,
+    name: player.name,
+    number: player.number,
+  });
   await db.insert(schema.playerEvents).values({
     userId,
     clientId: testClientId(gameId),
-    player: 7,
+    playerId: player.id,
     gameId: game.id,
     ellapsedSeconds: 5,
-    eventType: "starting-player",
-    eventGroup: "starting-lineup",
+    eventType: "startingPlayer",
+    eventGroup: "substitution",
     half: "firstHalf",
   });
   if (isActive) {

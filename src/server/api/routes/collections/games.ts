@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, getColumns, sql } from "drizzle-orm";
+import { and, asc, eq, getColumns, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { startGameBodySchema } from "@/datamodel";
@@ -61,6 +61,33 @@ export const gamesRoutes = new Hono<ApiEnv>()
         }),
       )
       .returning();
+    for (const row of inserted) {
+      await db
+        .insert(schema.gamePlayers)
+        .select((qb) =>
+          qb
+            .select({
+              userId: schema.teamPlayers.userId,
+              gameId: sql<number>`${row.id}`.as("game_id"),
+              teamPlayerId: schema.teamPlayers.id,
+              name: schema.teamPlayers.name,
+              number: schema.teamPlayers.number,
+            })
+            .from(schema.teamPlayers)
+            .where(
+              and(
+                eq(schema.teamPlayers.userId, userId),
+                eq(schema.teamPlayers.teamId, row.homeTeamId),
+                isNull(schema.teamPlayers.archivedAt),
+              ),
+            )
+            .orderBy(
+              asc(schema.teamPlayers.number),
+              asc(schema.teamPlayers.id),
+            ),
+        )
+        .onConflictDoNothing();
+    }
     const itemsByClientId = new Map(items.map((item) => [item.id, item]));
 
     return c.json(
@@ -128,6 +155,34 @@ export const gamesRoutes = new Hono<ApiEnv>()
         },
       })
       .returning();
+
+    for (const row of inserted) {
+      await db
+        .insert(schema.gamePlayers)
+        .select((qb) =>
+          qb
+            .select({
+              userId: schema.teamPlayers.userId,
+              gameId: sql<number>`${row.id}`.as("game_id"),
+              teamPlayerId: schema.teamPlayers.id,
+              name: schema.teamPlayers.name,
+              number: schema.teamPlayers.number,
+            })
+            .from(schema.teamPlayers)
+            .where(
+              and(
+                eq(schema.teamPlayers.userId, userId),
+                eq(schema.teamPlayers.teamId, row.homeTeamId),
+                isNull(schema.teamPlayers.archivedAt),
+              ),
+            )
+            .orderBy(
+              asc(schema.teamPlayers.number),
+              asc(schema.teamPlayers.id),
+            ),
+        )
+        .onConflictDoNothing();
+    }
 
     const itemsByClientId = new Map(items.map((item) => [item.id, item]));
     return c.json(

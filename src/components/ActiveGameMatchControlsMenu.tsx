@@ -5,6 +5,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMatch, useMatchSync } from "@/components/MatchProvider";
+import { hasUnresolvedMatchMutation } from "@/matchSync";
 
 export default function ActiveGameMatchControlsMenu() {
   const router = useRouter();
@@ -12,21 +13,31 @@ export default function ActiveGameMatchControlsMenu() {
   const matchSync = useMatchSync();
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
   const [isEnding, setIsEnding] = useState(false);
-  const hasUnresolvedMutation =
-    matchSync.status === "saving" || matchSync.status === "failed";
+  const hasUnresolvedMutation = hasUnresolvedMatchMutation(matchSync);
 
   if (!inGameControls.hasActiveGame) return null;
+  const controlDisabled =
+    isEnding || hasUnresolvedMutation || inGameControls.isClockMutationPending;
+
   return (
     <>
       <MoreMenu
         label="Match controls"
         items={[
+          ...(inGameControls.matchStatus === "halftime"
+            ? [
+                {
+                  label: "Return to first half",
+                  isDisabled: controlDisabled,
+                  onClick: () => {
+                    void inGameControls.onReturnToFirstHalf();
+                  },
+                },
+              ]
+            : []),
           {
             label: "End match",
-            isDisabled:
-              isEnding ||
-              hasUnresolvedMutation ||
-              inGameControls.isClockMutationPending,
+            isDisabled: controlDisabled,
             onClick: () => setEndConfirmOpen(true),
           },
         ]}

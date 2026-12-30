@@ -21,7 +21,7 @@ test("optimistic event insertion adopts server values and failed deletes and upd
     sequence: null,
     id: testClientId(3),
     game_id: game.id,
-    player: 7,
+    playerId: testClientId(7),
     half: "firstHalf",
     ellapsed_seconds: 17,
     eventType: "startingPlayer",

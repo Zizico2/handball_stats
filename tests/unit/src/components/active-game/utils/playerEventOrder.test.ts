@@ -7,7 +7,7 @@ function event(id: number, sequence: number | null): PlayerEvent {
   return {
     id: testClientId(id),
     sequence,
-    player: 7,
+    playerId: testClientId(7),
     game_id: testClientId(100),
     ellapsed_seconds: 0,
     half: "firstHalf",

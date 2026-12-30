@@ -1,4 +1,4 @@
-import type { TeamPlayer } from "@/datamodel";
+import type { ClientId, TeamPlayer } from "@/datamodel";
 import type { ActiveSuspension } from "./activeSuspensions";
 
 export const FULL_LINEUP_SIZE = 7;
@@ -6,22 +6,22 @@ export const FULL_LINEUP_SIZE = 7;
 /**
  * Prefer an already-saved lineup for the current half; otherwise use the
  * current on-court players (end-of-half state after substitutions).
- * Only rostered, non-excluded jersey numbers are kept.
+ * Only eligible rostered players are kept.
  */
 export function resolveInitialStartingSelection(
-  savedStartingNumbers: number[],
-  activePlayerNumbers: ReadonlySet<number>,
-  rosterNumbers: ReadonlySet<number>,
-  excludedNumbers: ReadonlySet<number> = new Set(),
+  savedStartingIds: ClientId[],
+  activePlayerIds: ReadonlySet<ClientId>,
+  rosterIds: ReadonlySet<ClientId>,
+  excludedIds: ReadonlySet<ClientId> = new Set(),
   maxCount?: number,
-): number[] {
+): ClientId[] {
   const preferred =
-    savedStartingNumbers.length > 0
-      ? savedStartingNumbers
-      : Array.from(activePlayerNumbers);
+    savedStartingIds.length > 0
+      ? savedStartingIds
+      : Array.from(activePlayerIds);
 
   const eligible = preferred.filter(
-    (number) => rosterNumbers.has(number) && !excludedNumbers.has(number),
+    (id) => rosterIds.has(id) && !excludedIds.has(id),
   );
   const unique = Array.from(new Set(eligible));
   return maxCount === undefined
@@ -30,33 +30,33 @@ export function resolveInitialStartingSelection(
 }
 
 export interface StartingLineupConstraints {
-  excludedNumbers: Set<number>;
+  excludedIds: Set<ClientId>;
   eligiblePlayers: TeamPlayer[];
   targetCount: number;
-  initialSelection: number[];
+  initialSelection: ClientId[];
 }
 
 export function computeStartingLineupConstraints({
   players,
-  currentStartingNumbers,
-  activePlayerNumbers,
+  currentStartingIds,
+  activePlayerIds,
   activeSuspensions = [],
-  disqualifiedPlayerNumbers = new Set<number>(),
+  disqualifiedPlayerIds = new Set<ClientId>(),
 }: {
   players: TeamPlayer[];
-  currentStartingNumbers: number[];
-  activePlayerNumbers: ReadonlySet<number>;
+  currentStartingIds: ClientId[];
+  activePlayerIds: ReadonlySet<ClientId>;
   activeSuspensions?: ActiveSuspension[];
-  disqualifiedPlayerNumbers?: ReadonlySet<number>;
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
 }): StartingLineupConstraints {
-  const excludedNumbers = new Set<number>(disqualifiedPlayerNumbers);
+  const excludedIds = new Set<ClientId>(disqualifiedPlayerIds);
   for (const suspension of activeSuspensions) {
-    excludedNumbers.add(suspension.offender);
-    excludedNumbers.add(suspension.servedBy);
+    excludedIds.add(suspension.offenderId);
+    excludedIds.add(suspension.servedById);
   }
 
   const eligiblePlayers = players.filter(
-    (player) => !excludedNumbers.has(player.number),
+    (player) => !excludedIds.has(player.id),
   );
   const targetCount = Math.max(
     0,
@@ -66,15 +66,15 @@ export function computeStartingLineupConstraints({
     ),
   );
   const initialSelection = resolveInitialStartingSelection(
-    currentStartingNumbers,
-    activePlayerNumbers,
-    new Set(players.map((player) => player.number)),
-    excludedNumbers,
+    currentStartingIds,
+    activePlayerIds,
+    new Set(players.map((player) => player.id)),
+    excludedIds,
     targetCount,
   );
 
   return {
-    excludedNumbers,
+    excludedIds,
     eligiblePlayers,
     targetCount,
     initialSelection,
@@ -82,47 +82,41 @@ export function computeStartingLineupConstraints({
 }
 
 export function toggleStartingSelection(
-  selected: number[],
-  playerNumber: number,
+  selected: ClientId[],
+  playerId: ClientId,
   targetCount: number,
-  disqualifiedPlayerNumbers: ReadonlySet<number> = new Set(),
-): number[] {
-  if (selected.includes(playerNumber)) {
-    return selected.filter((n) => n !== playerNumber);
+  disqualifiedPlayerIds: ReadonlySet<ClientId> = new Set(),
+): ClientId[] {
+  if (selected.includes(playerId)) {
+    return selected.filter((id) => id !== playerId);
   }
-  if (
-    selected.length >= targetCount ||
-    disqualifiedPlayerNumbers.has(playerNumber)
-  ) {
+  if (selected.length >= targetCount || disqualifiedPlayerIds.has(playerId)) {
     return selected;
   }
-  return [...selected, playerNumber];
+  return [...selected, playerId];
 }
 
 export function isStartingTileDisabled({
-  playerNumber,
+  playerId,
   selected,
   targetCount,
-  disqualifiedPlayerNumbers = new Set(),
+  disqualifiedPlayerIds = new Set(),
   isSaving = false,
 }: {
-  playerNumber: number;
-  selected: number[];
+  playerId: ClientId;
+  selected: ClientId[];
   targetCount: number;
-  disqualifiedPlayerNumbers?: ReadonlySet<number>;
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
   isSaving?: boolean;
 }): boolean {
   if (isSaving) {
     return true;
   }
-  const isSelected = selected.includes(playerNumber);
+  const isSelected = selected.includes(playerId);
   if (isSelected) {
     return false;
   }
-  return (
-    disqualifiedPlayerNumbers.has(playerNumber) ||
-    selected.length >= targetCount
-  );
+  return disqualifiedPlayerIds.has(playerId) || selected.length >= targetCount;
 }
 
 export function formatStartingLineupStatus(

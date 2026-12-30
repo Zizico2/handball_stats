@@ -1,6 +1,7 @@
 import type { ClientId } from "@/datamodel";
 
 interface PlayerLike {
+  id?: ClientId;
   number: number;
   name: string;
   teamId?: ClientId;
@@ -22,13 +23,18 @@ export function formatPlayerLabel(
   return player ? `#${player.number} ${player.name}` : `#${number}`;
 }
 
-export function buildPlayerLabelMap(
-  players: Array<{ number: number; name: string }>,
-): Record<number, string> {
+export function formatPlayerLabelById(
+  playerId: ClientId,
+  players?: ReadonlyArray<{ id: ClientId; number: number; name: string }>,
+): string {
+  const player = players?.find((p) => p.id === playerId);
+  return player ? `#${player.number} ${player.name}` : playerId;
+}
+
+export function buildPlayerLabelByIdMap(
+  players: ReadonlyArray<{ id: ClientId; number: number; name: string }>,
+): Record<ClientId, string> {
   return Object.fromEntries(
-    players.map((player) => [
-      player.number,
-      `#${player.number} ${player.name}`,
-    ]),
-  );
+    players.map((player) => [player.id, `#${player.number} ${player.name}`]),
+  ) as Record<ClientId, string>;
 }

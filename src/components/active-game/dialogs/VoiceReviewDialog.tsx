@@ -30,6 +30,7 @@ import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
 import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import {
+  type ClientId,
   type EventGroup,
   type PlayerEventDraft,
   type Shot,
@@ -123,11 +124,12 @@ export function VoiceReviewDialog({
   getPlayerLabel,
 }: {
   review: VoiceReview;
-  getPlayerLabel: (number: number) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
 }) {
   const {
     warning,
     disabled,
+    saveBlocked,
     waiting,
     transcript,
     error,
@@ -145,7 +147,7 @@ export function VoiceReviewDialog({
       <SuspensionWarningDialog
         open
         getPlayerLabel={getPlayerLabel}
-        playerLabel={getPlayerLabel(warning.participant)}
+        playerLabel={getPlayerLabel(warning.participantId)}
         isBlocked={disabled}
         suspensions={warning.suspensions}
         onCancel={warning.back}
@@ -169,7 +171,7 @@ export function VoiceReviewDialog({
           <ReviewNotes notes={notes} />
           <Stack gap={2}>
             <Button
-              isDisabled={disabled || waiting}
+              isDisabled={disabled || waiting || saveBlocked}
               variant="primary"
               icon={<Check size={18} aria-hidden />}
               onClick={() => save()}

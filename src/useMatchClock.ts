@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keepNewestClock } from "@/collections";
 import { useMatch } from "@/components/MatchProvider";
 import type { ClientId, MatchClock, MatchClockCommand } from "@/datamodel";
+import {
+  getStaleMatchConflictMessage,
+  refreshActiveMatchCollections,
+} from "@/lib/activeMatchSync";
 import { activeHalf, elapsedMs, elapsedSeconds } from "@/lib/matchClock";
 import { getServerNowMs } from "@/lib/serverTime";
 import { sendMatchClockCommandMutation } from "@/sdk/client";
@@ -49,6 +53,8 @@ export function useMatchClock(clock: MatchClock | null, initialNowMs: number) {
 const FAILURE_MESSAGES: Record<MatchClockCommand["type"], string> = {
   startFirstHalf: "Could not start the first half. Retry, or reload the match.",
   startHalftime: "Could not start halftime. Retry, or reload the match.",
+  returnToFirstHalf:
+    "Could not return to the first half. Retry, or reload the match.",
   startSecondHalf:
     "Could not start the second half. Retry, or reload the match.",
   pause: "Could not pause the clock. Retry, or reload the match.",
@@ -59,41 +65,68 @@ const FAILURE_MESSAGES: Record<MatchClockCommand["type"], string> = {
 export function useMatchClockCommands(gameId: ClientId | null) {
   const { beginMatchSaving, markMatchSaved, markMatchFailed } =
     useMatch().actions;
-  const { activeGameCollection } = useAppCollections();
+  const { activeGameCollection, playerEventsCollection } = useAppCollections();
   const [isClockMutationPending, setIsClockMutationPending] = useState(false);
   const pendingRef = useRef(false);
 
   const sendCommand = useCallback(
-    (command: MatchClockCommand) => {
-      if (!gameId || pendingRef.current) return;
+    async (command: MatchClockCommand): Promise<boolean> => {
+      if (!gameId || pendingRef.current) return false;
       pendingRef.current = true;
       setIsClockMutationPending(true);
       beginMatchSaving();
 
-      void (async () => {
-        try {
-          const { activeGame } = await sendMatchClockCommandMutation(
-            gameId,
-            command,
-          );
-          if (activeGame) {
-            await activeGameCollection.utils.writeUpsert(
-              keepNewestClock(activeGameCollection.get(1), [activeGame]),
-            );
-          } else {
-            await activeGameCollection.utils.refetch();
-          }
-          markMatchSaved();
-        } catch (error) {
-          console.error(`Match clock command failed: ${command.type}`, error);
-          markMatchFailed(FAILURE_MESSAGES[command.type], () =>
-            sendCommand(command),
-          );
-        } finally {
-          pendingRef.current = false;
-          setIsClockMutationPending(false);
+      try {
+        const { activeGame, applied } = await sendMatchClockCommandMutation(
+          gameId,
+          command,
+        );
+        if (command.type === "returnToFirstHalf" && applied) {
+          await playerEventsCollection.utils
+            .refetch()
+            .catch((error: unknown) => {
+              console.error(
+                "Failed to refresh events after returning to first half",
+                error,
+              );
+            });
         }
-      })();
+        if (activeGame) {
+          await activeGameCollection.utils.writeUpsert(
+            keepNewestClock(activeGameCollection.get(1), [activeGame]),
+          );
+        } else {
+          await activeGameCollection.utils.refetch();
+        }
+        if (!applied) {
+          await playerEventsCollection.utils.refetch();
+        }
+        markMatchSaved();
+        return true;
+      } catch (error) {
+        const conflictMessage = getStaleMatchConflictMessage(error);
+        if (conflictMessage) {
+          await refreshActiveMatchCollections({
+            activeGameCollection,
+            playerEventsCollection,
+          }).catch((reconcileError: unknown) => {
+            console.error(
+              "Failed to refresh match state after clock conflict",
+              reconcileError,
+            );
+          });
+          markMatchFailed(conflictMessage, null);
+          return false;
+        }
+        console.error(`Match clock command failed: ${command.type}`, error);
+        markMatchFailed(FAILURE_MESSAGES[command.type], () => {
+          void sendCommand(command);
+        });
+        return false;
+      } finally {
+        pendingRef.current = false;
+        setIsClockMutationPending(false);
+      }
     },
     [
       activeGameCollection,
@@ -101,6 +134,7 @@ export function useMatchClockCommands(gameId: ClientId | null) {
       gameId,
       markMatchFailed,
       markMatchSaved,
+      playerEventsCollection,
     ],
   );
 

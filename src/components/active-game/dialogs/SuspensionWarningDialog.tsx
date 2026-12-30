@@ -4,9 +4,10 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
 import { Action as Button, Picker } from "@/components/ui/Court";
+import type { ClientId } from "@/datamodel";
 
 interface SuspensionWarningDialogProps {
-  getPlayerLabel: (number: number) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
   isBlocked?: boolean;
   isEnding?: boolean;
   onCancel: () => void;
@@ -44,10 +45,10 @@ export function SuspensionWarningDialog({
         {suspensions.map((suspension) => (
           <Stack gap={1.5} key={suspension.id}>
             <Text type="label" display="block">
-              {getPlayerLabel(suspension.offender)}
+              {getPlayerLabel(suspension.offenderId)}
             </Text>
             <Text type="supporting" display="block">
-              Served by {getPlayerLabel(suspension.servedBy)} ·{" "}
+              Served by {getPlayerLabel(suspension.servedById)} ·{" "}
               {suspension.half === "firstHalf" ? "1st Half" : "2nd Half"}{" "}
               {formatTime(suspension.ellapsedSeconds)}
             </Text>

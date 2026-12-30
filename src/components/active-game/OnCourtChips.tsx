@@ -2,6 +2,7 @@
 
 import { Stack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
+import { Token } from "@astryxdesign/core/Token";
 import {
   borderVars,
   colorVars,
@@ -16,7 +17,7 @@ import {
 } from "@/components/active-game/utils/activeSuspensions";
 import { AlertCallout, AlertCalloutButton } from "@/components/ui/AlertCallout";
 import { Action as Button } from "@/components/ui/Court";
-import type { TeamPlayer } from "@/datamodel";
+import type { ClientId, TeamPlayer } from "@/datamodel";
 
 const styles = stylex.create({
   suspensionRow: {
@@ -36,33 +37,57 @@ const styles = stylex.create({
 });
 
 interface OnCourtChipsProps {
-  activePlayerNumbers: Set<number>;
+  activePlayerIds: Set<ClientId>;
+  disqualifiedPlayerIds?: ReadonlySet<ClientId>;
   selectedTeamPlayers: TeamPlayer[];
 }
 
 export function OnCourtChips({
-  activePlayerNumbers,
+  activePlayerIds,
+  disqualifiedPlayerIds = new Set(),
   selectedTeamPlayers,
 }: OnCourtChipsProps) {
+  const onCourtPlayers = selectedTeamPlayers.filter(
+    (p) => activePlayerIds.has(p.id) && !disqualifiedPlayerIds.has(p.id),
+  );
+  const disqualifiedPlayers = selectedTeamPlayers.filter((p) =>
+    disqualifiedPlayerIds.has(p.id),
+  );
+
   return (
     <Stack gap={2}>
-      <strong>On Court ({activePlayerNumbers.size})</strong>
+      <strong>On Court ({onCourtPlayers.length})</strong>
       <Stack direction="horizontal" wrap="wrap" gap={2}>
-        {selectedTeamPlayers
-          .filter((p) => activePlayerNumbers.has(p.number))
-          .map((p) => (
-            <span data-player={p.number} key={p.id}>
-              #{p.number} {p.name.split(" ")[0]}
-            </span>
-          ))}
+        {onCourtPlayers.map((p) => (
+          <span data-player={p.number} key={p.id}>
+            #{p.number} {p.name.split(" ")[0]}
+          </span>
+        ))}
       </Stack>
+      {disqualifiedPlayers.length > 0 ? (
+        <Stack gap={1}>
+          <Text type="supporting" color="secondary" weight="semibold">
+            Red Card ({disqualifiedPlayers.length})
+          </Text>
+          <Stack direction="horizontal" wrap="wrap" gap={1}>
+            {disqualifiedPlayers.map((p) => (
+              <Token
+                key={p.id}
+                size="sm"
+                color="red"
+                label={`#${p.number} ${p.name.split(" ")[0]}`}
+              />
+            ))}
+          </Stack>
+        </Stack>
+      ) : null}
     </Stack>
   );
 }
 
 interface ActiveSuspensionsStripProps {
   suspensions: TimedActiveSuspension[];
-  getPlayerLabel: (number: number) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
   canEnd: boolean;
   endDisabled: boolean;
   onEndSuspension: (suspension: ActiveSuspension) => Promise<boolean>;
@@ -107,10 +132,10 @@ export function ActiveSuspensionsStrip({
       </Text>
       <Stack gap={1.5}>
         {suspensions.map((suspension) => {
-          const offenderLabel = getPlayerLabel(suspension.offender);
+          const offenderLabel = getPlayerLabel(suspension.offenderId);
           const serverSuffix =
-            suspension.servedBy !== suspension.offender
-              ? ` · Served by ${getPlayerLabel(suspension.servedBy)}`
+            suspension.servedById !== suspension.offenderId
+              ? ` · Served by ${getPlayerLabel(suspension.servedById)}`
               : "";
           const countdownText = suspension.isExpired
             ? "0:00 · Ready to end"

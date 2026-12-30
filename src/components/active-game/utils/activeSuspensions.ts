@@ -5,15 +5,16 @@ import type {
   PlayerEvent,
   PlayerEventDraft,
 } from "@/datamodel";
+import { DISQUALIFICATION_SUSPENSION_COUNT } from "@/lib/disqualifiedPlayers";
 import { comparePlayerEventOrder } from "./playerEventOrder";
 
+export { DISQUALIFICATION_SUSPENSION_COUNT };
 export const SUSPENSION_DURATION_SECONDS = 120;
-export const DISQUALIFICATION_SUSPENSION_COUNT = 3;
 
 export interface ActiveSuspension {
   id: ClientId;
-  offender: number;
-  servedBy: number;
+  offenderId: ClientId;
+  servedById: ClientId;
   half: MatchHalf;
   ellapsedSeconds: number;
 }
@@ -60,8 +61,8 @@ export function getActiveSuspensions(
     .sort(comparePlayerEventOrder)
     .map((event) => ({
       id: event.id,
-      offender: event.player,
-      servedBy: event.event.servedBy,
+      offenderId: event.playerId,
+      servedById: event.event.servedById,
       half: event.half,
       ellapsedSeconds: event.ellapsed_seconds,
     }));
@@ -69,26 +70,14 @@ export function getActiveSuspensions(
 
 export function getPlayerSuspensionCounts(
   events: PlayerEvent[],
-): Map<number, number> {
-  const counts = new Map<number, number>();
+): Map<ClientId, number> {
+  const counts = new Map<ClientId, number>();
   for (const event of events) {
     if (isSuspensionStart(event)) {
-      counts.set(event.player, (counts.get(event.player) ?? 0) + 1);
+      counts.set(event.playerId, (counts.get(event.playerId) ?? 0) + 1);
     }
   }
   return counts;
-}
-
-export function getDisqualifiedPlayerNumbers(
-  events: PlayerEvent[],
-): Set<number> {
-  const disqualified = new Set<number>();
-  for (const [player, count] of getPlayerSuspensionCounts(events)) {
-    if (count >= DISQUALIFICATION_SUSPENSION_COUNT) {
-      disqualified.add(player);
-    }
-  }
-  return disqualified;
 }
 
 export function getSuspensionRemainingSeconds(
@@ -154,7 +143,7 @@ export function getTimedActiveSuspensions(
       suspension,
       clockContext,
     );
-    const offenderSuspensionCount = counts.get(suspension.offender) ?? 1;
+    const offenderSuspensionCount = counts.get(suspension.offenderId) ?? 1;
     return {
       ...suspension,
       remainingSeconds,
@@ -168,9 +157,9 @@ export function getTimedActiveSuspensions(
 
 export function getActiveSuspensionsForPlayer(
   events: PlayerEvent[],
-  player: number,
+  playerId: ClientId,
 ): ActiveSuspension[] {
-  return suspensionsForPlayer(getActiveSuspensions(events), player);
+  return suspensionsForPlayer(getActiveSuspensions(events), playerId);
 }
 
 export function warningParticipant(draft: PlayerEventDraft) {
@@ -182,21 +171,21 @@ export function warningParticipant(draft: PlayerEventDraft) {
 
 export function suspensionsForPlayer(
   suspensions: ActiveSuspension[],
-  player: number,
+  playerId: ClientId,
 ) {
   return suspensions.filter(
     (suspension) =>
-      suspension.offender === player || suspension.servedBy === player,
+      suspension.offenderId === playerId || suspension.servedById === playerId,
   );
 }
 
-export function getActiveSuspensionPlayerNumbers(
+export function getActiveSuspensionPlayerIds(
   events: PlayerEvent[],
-): Set<number> {
-  const playerNumbers = new Set<number>();
+): Set<ClientId> {
+  const playerIds = new Set<ClientId>();
   for (const suspension of getActiveSuspensions(events)) {
-    playerNumbers.add(suspension.offender);
-    playerNumbers.add(suspension.servedBy);
+    playerIds.add(suspension.offenderId);
+    playerIds.add(suspension.servedById);
   }
-  return playerNumbers;
+  return playerIds;
 }

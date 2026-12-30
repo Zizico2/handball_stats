@@ -3,7 +3,9 @@ import { drizzle } from "drizzle-orm/libsql";
 import { createSelectSchema } from "drizzle-orm/zod";
 import type {
   ActiveGame,
+  ClientId,
   Game,
+  GamePlayer,
   MatchClock,
   PlayerEvent,
   QuickSubPair,
@@ -28,20 +30,47 @@ export type DbQuickSubPair = typeof schema.quickSubPairs.$inferSelect;
 export type DbQuickSubPairInsert = typeof schema.quickSubPairs.$inferInsert;
 export type DbGame = typeof schema.games.$inferSelect;
 export type DbGameInsert = typeof schema.games.$inferInsert;
+export type DbGamePlayer = typeof schema.gamePlayers.$inferSelect;
+export type DbGamePlayerInsert = typeof schema.gamePlayers.$inferInsert;
 export type DbActiveGame = typeof schema.activeGame.$inferSelect;
 export type DbActiveGameInsert = typeof schema.activeGame.$inferInsert;
 
 export const dbPlayerEventSchema = createSelectSchema(schema.playerEvents);
 
-// TODO: handle the possibility of the DB having corrupted/outdated data that doesn't parse correctly.
-// TODO: This is fine for now since, in alpha, I'm wiping the DB on every change
+export interface PlayerEventResolvedIds {
+  playerId: ClientId;
+  playerInId?: ClientId | null;
+  servedById?: ClientId | null;
+}
+
+export interface PlayerEventDbPlayerIds {
+  playerId: number;
+  substitutionPlayerInId?: number | null;
+  suspensionServedById?: number | null;
+}
+
+export interface QuickSubPairResolvedIds {
+  playerAId: ClientId;
+  playerBId: ClientId;
+}
+
+export interface QuickSubPairDbPlayerIds {
+  playerAId: number;
+  playerBId: number;
+}
+
 const dbPlayerEventToDomainSchema = dbPlayerEventSchema
-  .extend({ gameClientId: clientIdSchema })
+  .extend({
+    gameClientId: clientIdSchema,
+    resolvedPlayerId: clientIdSchema,
+    resolvedPlayerInId: clientIdSchema.nullable().default(null),
+    resolvedServedById: clientIdSchema.nullable().default(null),
+  })
   .transform((row): unknown => {
     const base = {
       id: row.clientId,
       sequence: row.id,
-      player: row.player,
+      playerId: row.resolvedPlayerId,
       game_id: row.gameClientId,
       ellapsed_seconds: row.ellapsedSeconds,
       half: row.half,
@@ -66,29 +95,29 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
     }
 
     if (row.eventType === "substitution") {
-      if (row.substitutionPlayerIn === null) {
-        throw new Error("Missing substitutionPlayerIn in DB row");
+      if (row.resolvedPlayerInId === null) {
+        throw new Error("Missing substitutionPlayerInId in DB row");
       }
       return {
         ...base,
         eventType: row.eventType,
         eventGroup: row.eventGroup,
         event: {
-          playerIn: row.substitutionPlayerIn,
+          playerInId: row.resolvedPlayerInId,
         },
       };
     }
 
     if (row.eventType === "twoMinuteSuspension") {
-      if (row.suspensionServedBy === null) {
-        throw new Error("Missing suspensionServedBy in DB row");
+      if (row.resolvedServedById === null) {
+        throw new Error("Missing suspensionServedById in DB row");
       }
       return {
         ...base,
         eventType: row.eventType,
         eventGroup: row.eventGroup,
         event: {
-          servedBy: row.suspensionServedBy,
+          servedById: row.resolvedServedById,
         },
       };
     }
@@ -136,15 +165,17 @@ export function teamToDbRow(team: Team, userId: string): DbTeamInsert {
   };
 }
 
-// TODO: handle the possibility of the DB having corrupted/outdated data that doesn't parse correctly.
-// TODO: This is fine for now since, in alpha, I'm wiping the DB on every change
 export function dbRowToPlayerEvent(
   row: DbPlayerEvent,
   gameClientId: string,
+  resolvedIds: PlayerEventResolvedIds,
 ): PlayerEvent {
   return dbPlayerEventToDomainSchema.parse({
     ...row,
     gameClientId,
+    resolvedPlayerId: resolvedIds.playerId,
+    resolvedPlayerInId: resolvedIds.playerInId ?? null,
+    resolvedServedById: resolvedIds.servedById ?? null,
   });
 }
 
@@ -152,11 +183,12 @@ export function playerEventToDbRow(
   event: PlayerEvent,
   userId: string,
   gameId: number,
+  playerIds: PlayerEventDbPlayerIds,
 ): DbPlayerEventInsert {
   const base = {
     userId,
     clientId: event.id,
-    player: event.player,
+    playerId: playerIds.playerId,
     gameId,
     ellapsedSeconds: event.ellapsed_seconds,
     eventType: event.eventType,
@@ -166,8 +198,8 @@ export function playerEventToDbRow(
     shotDirection: null as string | null,
     shotAim: null as string | null,
     shotPosition: null as string | null,
-    substitutionPlayerIn: null as number | null,
-    suspensionServedBy: null as number | null,
+    substitutionPlayerInId: null as number | null,
+    suspensionServedById: null as number | null,
     suspensionEndedSuspensionId: null as string | null,
   };
 
@@ -184,14 +216,14 @@ export function playerEventToDbRow(
   if (event.eventType === "substitution") {
     return {
       ...base,
-      substitutionPlayerIn: event.event.playerIn,
+      substitutionPlayerInId: playerIds.substitutionPlayerInId ?? null,
     };
   }
 
   if (event.eventType === "twoMinuteSuspension") {
     return {
       ...base,
-      suspensionServedBy: event.event.servedBy,
+      suspensionServedById: playerIds.suspensionServedById ?? null,
     };
   }
 
@@ -234,12 +266,13 @@ export function teamPlayerToDbRow(
 export function dbRowToQuickSubPair(
   row: DbQuickSubPair,
   teamClientId: string,
+  resolvedIds: QuickSubPairResolvedIds,
 ): QuickSubPair {
   return {
     id: parseClientId(row.clientId),
     teamId: parseClientId(teamClientId),
-    playerNumberA: row.playerNumberA,
-    playerNumberB: row.playerNumberB,
+    playerAId: resolvedIds.playerAId,
+    playerBId: resolvedIds.playerBId,
   };
 }
 
@@ -247,13 +280,27 @@ export function quickSubPairToDbRow(
   pair: QuickSubPair,
   userId: string,
   teamId: number,
+  playerIds: QuickSubPairDbPlayerIds,
 ): DbQuickSubPairInsert {
   return {
     userId,
     clientId: pair.id,
     teamId,
-    playerNumberA: pair.playerNumberA,
-    playerNumberB: pair.playerNumberB,
+    playerAId: playerIds.playerAId,
+    playerBId: playerIds.playerBId,
+  };
+}
+
+export function dbRowToGamePlayer(
+  row: DbGamePlayer,
+  gameClientId: string,
+  playerClientId: string,
+): GamePlayer {
+  return {
+    id: parseClientId(playerClientId),
+    gameId: parseClientId(gameClientId),
+    name: row.name,
+    number: row.number,
   };
 }
 
