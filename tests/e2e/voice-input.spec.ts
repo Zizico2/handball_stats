@@ -21,6 +21,21 @@ async function persistedEvents(page: Page) {
   expect(response.status()).toBe(200);
   return playerEventSchema.array().parse(await response.json());
 }
+async function expectParsedGoalReview(page: Page) {
+  const review = page.getByRole("dialog", { name: "Voice event" });
+  const card = review.getByTestId("voice-review-event");
+  await expect(card.getByText("#7", { exact: true })).toBeVisible();
+  await expect(card.getByText("Alex", { exact: true })).toBeVisible();
+  await expect(card.getByText("Goal", { exact: true })).toBeVisible();
+  await expect(card.getByText("Left wing", { exact: true })).toBeVisible();
+  await expect(card.getByText("Top left", { exact: true })).toBeVisible();
+  await expect(card.getByTestId("voice-goal-grid")).toHaveAttribute(
+    "data-aim",
+    "TopLeft",
+  );
+  await expect(review.getByText(/Heard/)).toHaveCount(0);
+  await expect(review.getByText(phrase)).toHaveCount(0);
+}
 const playerEvents = "**/api/collections/player-events";
 
 test.describe("voice event input", () => {
@@ -101,9 +116,7 @@ test.describe("voice event input", () => {
       await page.getByRole("button", { name: "Close", exact: true }).click();
       await expect(voice(page)).toBeEnabled();
       await voice(page).press("Enter");
-      await expect(
-        page.getByText(/#7 Alex shot, goal, left wing/),
-      ).toBeVisible();
+      await expectParsedGoalReview(page);
       await page.getByRole("button", { name: "Discard" }).click();
     } finally {
       discovery.resolve();
@@ -135,7 +148,7 @@ test.describe("voice event input", () => {
       "data-recognition-language",
       await page.evaluate(() => navigator.language),
     );
-    await expect(page.getByText(/#7 Alex shot, goal, left wing/)).toBeVisible();
+    await expectParsedGoalReview(page);
   });
 
   test("a lost response reconciles the committed event without another write", async ({
@@ -203,9 +216,7 @@ test.describe("voice event input", () => {
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await voice(page).click();
     await expect(page.getByText("Obsolete server label")).toHaveCount(0);
-    await expect(
-      page.getByText("#7 Alex shot, goal, left wing, top left"),
-    ).toBeVisible();
+    await expectParsedGoalReview(page);
     for (const width of [1366, 390, 360]) {
       await page.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
       await expect(save(page)).toBeVisible();
@@ -237,7 +248,7 @@ test.describe("voice event input", () => {
     });
 
     await voice(page).click();
-    await expect(page.getByText(/#7 Alex shot, goal, left wing/)).toBeVisible();
+    await expectParsedGoalReview(page);
     await save(page).click();
     await expect(page.getByTestId("match-sync-failure")).toBeVisible();
     const timer = page.getByRole("timer", { name: "Match clock" });
@@ -320,10 +331,8 @@ test.describe("voice event input", () => {
     await selectVoiceOptions(page, "OpenAI", "Rules");
     await voice(page).click();
     await expect(page.getByText(/Listening/)).toBeVisible();
-    await expect(page.getByText(`Heard: ${phrase}`)).toBeVisible({
-      timeout: 15000,
-    });
-    await expect(save(page)).toBeEnabled();
+    await expect(save(page)).toBeEnabled({ timeout: 15000 });
+    await expectParsedGoalReview(page);
   });
 
   test("a secondary click is ignored and cancelling a recording never uploads it", async ({
@@ -440,7 +449,7 @@ test.describe("voice event input", () => {
     pending.resolve();
     await Promise.all([delivered.promise, aborted]);
     await expect(page.getByText("Late result")).toHaveCount(0);
-    await expect(page.getByText(/#7 Alex shot, goal/)).toBeVisible();
+    await expectParsedGoalReview(page);
   });
 
   test("review keeps capture time and warning cancellation keeps the draft", async ({
@@ -591,7 +600,7 @@ test.describe("voice event input", () => {
       .getByRole("button", { name: "End suspension & continue" })
       .click();
     const review = page.getByRole("dialog", { name: "Voice event" });
-    await expect(review.getByText(/#7 Alex shot, goal/)).toBeVisible();
+    await expectParsedGoalReview(page);
     await review.getByRole("button", { name: "Retry" }).click();
     await expect(save(page)).toBeEnabled();
     await save(page).click();
@@ -795,6 +804,116 @@ test.describe("voice event input", () => {
     await expect(voice(page)).toBeDisabled();
     await expect(page.getByText(/Listening/)).toHaveCount(0);
     await expect(save(page)).toHaveCount(0);
+  });
+
+  test("visual review renders parsed event types without showing the transcript", async ({
+    page,
+  }) => {
+    await startGameWithLineupAndFirstHalf(page);
+    await selectVoiceOptions(page, "Browser speech", "Rules");
+    await ensureBenchPlayer(page.request);
+    await page.reload();
+    await expect(voice(page)).toBeEnabled();
+
+    const cases = [
+      {
+        name: "voice-review-saved",
+        command: "7 shot saved bottom right",
+        assert: async (card: Locator, review: Locator) => {
+          await expect(
+            card.getByText("No goal", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            card.getByText("Bottom right", { exact: true }),
+          ).toBeVisible();
+          await expect(card.getByTestId("voice-goal-grid")).toHaveAttribute(
+            "data-aim",
+            "BottomRight",
+          );
+          await expect(review.getByText("Position was not said")).toBeVisible();
+        },
+      },
+      {
+        name: "voice-review-sub",
+        command: "9 for 7",
+        assert: async (card: Locator) => {
+          await expect(card.getByText("In", { exact: true })).toBeVisible();
+          await expect(card.getByText("#9", { exact: true })).toBeVisible();
+          await expect(card.getByText("Casey", { exact: true })).toBeVisible();
+          await expect(card.getByText("Out", { exact: true })).toBeVisible();
+          await expect(card.getByText("#7", { exact: true })).toBeVisible();
+          await expect(card.getByText("Alex", { exact: true })).toBeVisible();
+        },
+      },
+      {
+        name: "voice-review-suspension",
+        command: "12 suspension served by 7",
+        assert: async (card: Locator) => {
+          await expect(
+            card.getByText("2 Minute Suspension", { exact: true }),
+          ).toBeVisible();
+          await expect(card.getByText("2 min", { exact: true })).toBeVisible();
+          await expect(
+            card.getByText("Served by", { exact: true }),
+          ).toBeVisible();
+          await expect(card.getByText("#12", { exact: true })).toBeVisible();
+          await expect(card.getByText("#7", { exact: true })).toBeVisible();
+        },
+      },
+      {
+        name: "voice-review-defense",
+        command: "7 interception",
+        assert: async (card: Locator) => {
+          await expect(
+            card.getByText("Defense", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            card.getByText("Interception", { exact: true }),
+          ).toBeVisible();
+          await expect(card.getByText("#7", { exact: true })).toBeVisible();
+        },
+      },
+      {
+        name: "voice-review-yellow-card",
+        command: "7 yellow card",
+        assert: async (card: Locator) => {
+          await expect(
+            card.getByText("Sanction", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            card.getByText("Yellow Card", { exact: true }),
+          ).toBeVisible();
+          await expect(card.getByText("#7", { exact: true })).toBeVisible();
+        },
+      },
+    ];
+
+    for (const item of cases) {
+      await page.setViewportSize({ width: 1366, height: 900 });
+      await speak(page, item.command);
+      const review = page.getByRole("dialog", { name: "Voice event" });
+      const card = review.getByTestId("voice-review-event");
+      await expect(card).toBeVisible();
+      await expect(review.getByText(/Heard/)).toHaveCount(0);
+      await expect(review.getByText(item.command)).toHaveCount(0);
+      await item.assert(card, review);
+      for (const width of [1366, 360]) {
+        await page.setViewportSize({
+          width,
+          height: width === 1366 ? 900 : 844,
+        });
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({
+          path: `test-results/screens/${width}/${item.name}.png`,
+          animations: "disabled",
+        });
+      }
+      await page.getByRole("button", { name: "Discard" }).click();
+    }
   });
 });
 

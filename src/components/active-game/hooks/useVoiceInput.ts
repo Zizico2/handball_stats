@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { EventStamp, PlayerEventDraft, TeamPlayer } from "@/datamodel";
 import { validateDraftAgainstMatch } from "@/voice/buildVoiceDraft";
-import { describeVoiceEvent } from "@/voice/describeVoiceEvent";
 import { useVoiceCapture } from "@/voice/useVoiceCapture";
 import { useVoicePreferences } from "@/voice/useVoicePreferences";
 import {
@@ -99,7 +98,8 @@ export function useVoiceInput({
     state.phase === "matching" || state.phase === "review"
       ? {
           transcript: state.transcript,
-          summary: match?.ok ? describeVoiceEvent(match.draft, context) : null,
+          draft: match?.ok ? match.draft : null,
+          players: context.players,
           notes: match?.ok ? match.notes : [],
           reason: match && !match.ok ? match.reason : null,
           warning:

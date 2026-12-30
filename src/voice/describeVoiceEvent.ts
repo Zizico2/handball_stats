@@ -1,5 +1,7 @@
 import type {
+  EventGroup,
   PlayerEventDraft,
+  Shot,
   ShotAim,
   ShotDirection,
   ShotPosition,
@@ -7,38 +9,80 @@ import type {
 import { eventLabels } from "@/lib/display/eventLabels";
 import type { VoiceMatchContext } from "./buildVoiceDraft";
 
-const POSITION_LABELS: Record<ShotPosition, string> = {
-  "9m+": "9m+",
-  "6m+": "6m+",
-  penetration: "penetration",
-  rightWing: "right wing",
-  leftWing: "left wing",
-  pivot: "pivot",
-  other: "other",
+export const EVENT_GROUP_LABELS: Record<EventGroup, string> = {
+  attack: "Attack",
+  defense: "Defense",
+  sanction: "Sanction",
+  substitution: "Substitution",
 };
 
-const SHOT_RESULTS: Record<ShotDirection, string> = {
+export const SHOT_POSITION_LABELS: Record<ShotPosition, string> = {
+  "9m+": "9m+",
+  "6m+": "6m+",
+  penetration: "Penetration",
+  rightWing: "Right wing",
+  leftWing: "Left wing",
+  pivot: "Pivot",
+  other: "Other",
+};
+
+export const SHOT_DIRECTION_LABELS: Record<ShotDirection, string> = {
+  OnTarget: "On target",
+  OffTarget: "Off target",
+  Post: "Post",
+  Blocked: "Blocked",
+};
+
+export const SHOT_AIM_LABELS: Record<ShotAim, string> = {
+  TopLeft: "Top left",
+  TopCenter: "Top center",
+  TopRight: "Top right",
+  MiddleLeft: "Middle left",
+  MiddleCenter: "Middle center",
+  MiddleRight: "Middle right",
+  BottomLeft: "Bottom left",
+  BottomCenter: "Bottom center",
+  BottomRight: "Bottom right",
+};
+
+const SHOT_SUMMARY_RESULTS: Record<ShotDirection, string> = {
   OnTarget: "on target",
   OffTarget: "miss",
   Post: "post",
   Blocked: "blocked",
 };
 
-const AIM_LABELS: Record<ShotAim, string> = {
-  TopLeft: "top left",
-  TopCenter: "top center",
-  TopRight: "top right",
-  MiddleLeft: "middle left",
-  MiddleCenter: "middle center",
-  MiddleRight: "middle right",
-  BottomLeft: "bottom left",
-  BottomCenter: "bottom center",
-  BottomRight: "bottom right",
-};
+export type ShotOutcomeTone = "green" | "yellow" | "orange" | "gray";
+
+export function formatShotOutcome(shot: Pick<Shot, "goal" | "direction">): {
+  label: string;
+  tone: ShotOutcomeTone;
+} {
+  if (shot.goal) return { label: "Goal", tone: "green" };
+  switch (shot.direction) {
+    case "OnTarget":
+      return { label: "No goal", tone: "yellow" };
+    case "OffTarget":
+      return { label: "Miss", tone: "gray" };
+    case "Post":
+      return { label: "Post", tone: "orange" };
+    case "Blocked":
+      return { label: "Blocked", tone: "gray" };
+  }
+}
+
+export function resolveVoicePlayer(
+  number: number,
+  players: ReadonlyArray<{ number: number; name: string }>,
+): { number: number; name: string | null } {
+  const name =
+    players.find((item) => item.number === number)?.name.trim() ?? "";
+  return { number, name: name || null };
+}
 
 function playerLabel(number: number, context: VoiceMatchContext): string {
-  const player = context.players.find((item) => item.number === number);
-  return player?.name ? `#${number} ${player.name}` : `#${number}`;
+  const player = resolveVoicePlayer(number, context.players);
+  return player.name ? `#${player.number} ${player.name}` : `#${player.number}`;
 }
 
 export function describeVoiceEvent(
@@ -51,9 +95,11 @@ export function describeVoiceEvent(
   if (draft.eventType === "shot") {
     const result = draft.event.goal
       ? "goal"
-      : SHOT_RESULTS[draft.event.direction];
-    const aim = draft.event.aim ? `, ${AIM_LABELS[draft.event.aim]}` : "";
-    return `${playerLabel(draft.player, context)} shot, ${result}, ${POSITION_LABELS[draft.event.position]}${aim}`;
+      : SHOT_SUMMARY_RESULTS[draft.event.direction];
+    const aim = draft.event.aim
+      ? `, ${SHOT_AIM_LABELS[draft.event.aim].toLowerCase()}`
+      : "";
+    return `${playerLabel(draft.player, context)} shot, ${result}, ${SHOT_POSITION_LABELS[draft.event.position].toLowerCase()}${aim}`;
   }
   if (draft.eventType === "twoMinuteSuspension") {
     const server =

@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import type { PlayerEventDraft } from "@/datamodel";
-import { describeVoiceEvent } from "@/voice/describeVoiceEvent";
+import {
+  describeVoiceEvent,
+  formatShotOutcome,
+  resolveVoicePlayer,
+} from "@/voice/describeVoiceEvent";
 
 test("review follows the current roster for each participant and the draft for the outcome", () => {
   const context = {
@@ -45,4 +49,37 @@ test("review follows the current roster for each participant and the draft for t
       context,
     ),
   ).toBe("#7 Rui shot, goal, left wing, top left");
+});
+
+test("formatShotOutcome classifies each shot outcome with a visual tone", () => {
+  expect(formatShotOutcome({ goal: true, direction: "OnTarget" })).toEqual({
+    label: "Goal",
+    tone: "green",
+  });
+  expect(formatShotOutcome({ goal: false, direction: "OnTarget" })).toEqual({
+    label: "No goal",
+    tone: "yellow",
+  });
+  expect(formatShotOutcome({ goal: false, direction: "OffTarget" })).toEqual({
+    label: "Miss",
+    tone: "gray",
+  });
+  expect(formatShotOutcome({ goal: false, direction: "Post" })).toEqual({
+    label: "Post",
+    tone: "orange",
+  });
+  expect(formatShotOutcome({ goal: false, direction: "Blocked" })).toEqual({
+    label: "Blocked",
+    tone: "gray",
+  });
+});
+
+test("resolveVoicePlayer separates jersey number from trimmed player name", () => {
+  const players = [
+    { number: 7, name: " Alex " },
+    { number: 9, name: "   " },
+  ];
+  expect(resolveVoicePlayer(7, players)).toEqual({ number: 7, name: "Alex" });
+  expect(resolveVoicePlayer(9, players)).toEqual({ number: 9, name: null });
+  expect(resolveVoicePlayer(99, players)).toEqual({ number: 99, name: null });
 });
