@@ -26,16 +26,16 @@ function formatEventTypeLabel(eventType: string): string {
 
 export function formatUndoEventLabel(
   event: PlayerEvent,
-  getPlayerLabel: (number: number, playerId?: ClientId | null) => string,
+  getPlayerLabel: (playerId: ClientId) => string,
 ): string {
   if (event.eventType === "substitution") {
-    return `${getPlayerLabel(event.player, event.playerId)} → ${getPlayerLabel(event.event.playerIn, event.event.playerInId)}`;
+    return `${getPlayerLabel(event.playerId)} → ${getPlayerLabel(event.event.playerInId)}`;
   }
 
   if (event.eventType === "shot") {
     const result = event.event.goal ? "Goal" : "Miss";
-    return `${getPlayerLabel(event.player, event.playerId)} — Shot (${result})`;
+    return `${getPlayerLabel(event.playerId)} — Shot (${result})`;
   }
 
-  return `${getPlayerLabel(event.player, event.playerId)} — ${formatEventTypeLabel(event.eventType)}`;
+  return `${getPlayerLabel(event.playerId)} — ${formatEventTypeLabel(event.eventType)}`;
 }

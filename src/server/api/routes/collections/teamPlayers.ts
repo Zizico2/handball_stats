@@ -105,7 +105,6 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
                 userId,
                 gameId: active.gameId,
                 teamPlayerId: row.id,
-                teamPlayerClientId: row.clientId,
                 name: row.name,
                 number: row.number,
               };
@@ -135,11 +134,7 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
     if (ids.length === 0) return c.body(null, 204);
 
     const targetedPlayers = await db
-      .select({
-        id: schema.teamPlayers.id,
-        teamId: schema.teamPlayers.teamId,
-        number: schema.teamPlayers.number,
-      })
+      .select({ id: schema.teamPlayers.id })
       .from(schema.teamPlayers)
       .where(
         and(
@@ -152,30 +147,19 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
     if (targetedPlayers.length === 0) return c.body(null, 204);
 
     const targetedIds = targetedPlayers.map((player) => player.id);
-    const pairReferences = targetedPlayers.map((player) =>
-      and(
-        eq(schema.quickSubPairs.teamId, player.teamId),
-        or(
-          eq(schema.quickSubPairs.playerAId, player.id),
-          eq(schema.quickSubPairs.playerBId, player.id),
-          and(
-            isNull(schema.quickSubPairs.playerAId),
-            eq(schema.quickSubPairs.playerNumberA, player.number),
-          ),
-          and(
-            isNull(schema.quickSubPairs.playerBId),
-            eq(schema.quickSubPairs.playerNumberB, player.number),
-          ),
-        ),
-      ),
-    );
     const archivedAt = new Date().toISOString();
 
     await db.batch([
       db
         .delete(schema.quickSubPairs)
         .where(
-          and(eq(schema.quickSubPairs.userId, userId), or(...pairReferences)),
+          and(
+            eq(schema.quickSubPairs.userId, userId),
+            or(
+              inArray(schema.quickSubPairs.playerAId, targetedIds),
+              inArray(schema.quickSubPairs.playerBId, targetedIds),
+            ),
+          ),
         ),
       db
         .update(schema.teamPlayers)

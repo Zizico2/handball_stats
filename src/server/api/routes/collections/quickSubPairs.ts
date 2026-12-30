@@ -55,8 +55,8 @@ export const quickSubPairsRoutes = new Hono<ApiEnv>()
       .where(eq(schema.quickSubPairs.userId, userId));
 
     const referencedIds = rows.flatMap(({ pair }) => [
-      ...(pair.playerAId === null ? [] : [pair.playerAId]),
-      ...(pair.playerBId === null ? [] : [pair.playerBId]),
+      pair.playerAId,
+      pair.playerBId,
     ]);
     const clientIdsByInternalId = await loadPlayerClientIdsByInternalId(
       db,
@@ -65,18 +65,17 @@ export const quickSubPairsRoutes = new Hono<ApiEnv>()
     );
 
     return c.json(
-      rows.map(({ pair, teamClientId }) =>
-        dbRowToQuickSubPair(pair, teamClientId, {
-          playerAId:
-            pair.playerAId === null
-              ? null
-              : (clientIdsByInternalId.get(pair.playerAId) ?? null),
-          playerBId:
-            pair.playerBId === null
-              ? null
-              : (clientIdsByInternalId.get(pair.playerBId) ?? null),
-        }),
-      ),
+      rows.map(({ pair, teamClientId }) => {
+        const playerAId = clientIdsByInternalId.get(pair.playerAId);
+        const playerBId = clientIdsByInternalId.get(pair.playerBId);
+        if (!playerAId || !playerBId) {
+          throw new Error("Quick-sub pair references a missing team player");
+        }
+        return dbRowToQuickSubPair(pair, teamClientId, {
+          playerAId,
+          playerBId,
+        });
+      }),
     );
   })
   .post("/", zValidator("json", quickSubPairsArraySchema), async (c) => {
@@ -106,7 +105,6 @@ export const quickSubPairsRoutes = new Hono<ApiEnv>()
               id: schema.teamPlayers.id,
               clientId: schema.teamPlayers.clientId,
               teamId: schema.teamPlayers.teamId,
-              number: schema.teamPlayers.number,
             })
             .from(schema.teamPlayers)
             .where(
@@ -116,9 +114,6 @@ export const quickSubPairsRoutes = new Hono<ApiEnv>()
                 isNull(schema.teamPlayers.archivedAt),
               ),
             );
-    const rosterByTeamAndNumber = new Map(
-      rosterRows.map((row) => [`${row.teamId}:${row.number}`, row]),
-    );
     const rosterByTeamAndClientId = new Map(
       rosterRows.map((row) => [`${row.teamId}:${row.clientId}`, row]),
     );
@@ -131,34 +126,18 @@ export const quickSubPairsRoutes = new Hono<ApiEnv>()
         });
       }
 
-      const resolvePlayer = (
-        number: number,
-        playerClientId: ClientId | undefined,
-      ) => {
-        if (playerClientId !== undefined) {
-          const byId = rosterByTeamAndClientId.get(
-            `${team.id}:${playerClientId}`,
-          );
-          if (!byId || byId.number !== number) {
-            throw new HTTPException(400, {
-              message:
-                "Quick-sub pairs must reference players rostered on the team",
-            });
-          }
-          return byId;
-        }
-        const byNumber = rosterByTeamAndNumber.get(`${team.id}:${number}`);
-        if (!byNumber) {
-          throw new HTTPException(400, {
-            message:
-              "Quick-sub pairs must reference players rostered on the team",
-          });
-        }
-        return byNumber;
-      };
-
-      const playerA = resolvePlayer(item.playerNumberA, item.playerAId);
-      const playerB = resolvePlayer(item.playerNumberB, item.playerBId);
+      const playerA = rosterByTeamAndClientId.get(
+        `${team.id}:${item.playerAId}`,
+      );
+      const playerB = rosterByTeamAndClientId.get(
+        `${team.id}:${item.playerBId}`,
+      );
+      if (!playerA || !playerB || playerA.id === playerB.id) {
+        throw new HTTPException(400, {
+          message:
+            "Quick-sub pairs must reference distinct active players rostered on the team",
+        });
+      }
 
       return {
         item,
@@ -167,8 +146,8 @@ export const quickSubPairsRoutes = new Hono<ApiEnv>()
           playerBId: playerB.id,
         }),
         resolvedIds: {
-          playerAId: parseClientId(playerA.clientId),
-          playerBId: parseClientId(playerB.clientId),
+          playerAId: item.playerAId,
+          playerBId: item.playerBId,
         },
       };
     });

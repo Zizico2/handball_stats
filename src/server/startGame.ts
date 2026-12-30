@@ -77,7 +77,6 @@ export async function insertGameAndActiveMarkerAtomic(
           userId: schema.teamPlayers.userId,
           gameId: gameIdSubquery(userId, gameClientId).as("game_id"),
           teamPlayerId: schema.teamPlayers.id,
-          teamPlayerClientId: schema.teamPlayers.clientId,
           name: schema.teamPlayers.name,
           number: schema.teamPlayers.number,
         })

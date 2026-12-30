@@ -31,28 +31,31 @@ async function seedTeam(userId: string, teamId: number) {
     })
     .returning();
   teamInternalIds.set(teamKey(userId, teamId), team.id);
-  await db.insert(schema.teamPlayers).values([
-    {
-      userId,
-      clientId: testClientId(teamId * 10 + 1),
-      teamId: team.id,
-      name: "Alex",
-      number: 7,
-    },
-    {
-      userId,
-      clientId: testClientId(teamId * 10 + 2),
-      teamId: team.id,
-      name: "Sam",
-      number: 8,
-    },
-  ]);
+  const [alex, sam] = await db
+    .insert(schema.teamPlayers)
+    .values([
+      {
+        userId,
+        clientId: testClientId(teamId * 10 + 1),
+        teamId: team.id,
+        name: "Alex",
+        number: 7,
+      },
+      {
+        userId,
+        clientId: testClientId(teamId * 10 + 2),
+        teamId: team.id,
+        name: "Sam",
+        number: 8,
+      },
+    ])
+    .returning();
   await db.insert(schema.quickSubPairs).values({
     userId,
     clientId: testClientId(teamId * 10 + 1),
     teamId: team.id,
-    playerNumberA: 7,
-    playerNumberB: 8,
+    playerAId: alex.id,
+    playerBId: sam.id,
   });
 }
 

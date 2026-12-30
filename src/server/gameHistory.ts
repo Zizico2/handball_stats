@@ -1,28 +1,14 @@
 import "server-only";
 import { auth } from "@clerk/nextjs/server";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
-import type { ClientId, PlayerEvent } from "@/datamodel";
-import { type AppDb, type DbPlayerEvent, dbRowToPlayerEvent } from "@/db";
+import { and, asc, desc, eq } from "drizzle-orm";
+import type { ClientId } from "@/datamodel";
+import { type AppDb, dbRowToPlayerEvent } from "@/db";
 import { PLAYER_EVENTS_CSV_COLUMN_KEYS } from "@/db/playerEventCsv";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
 import { getDb } from "@/server/db";
 
 export { PLAYER_EVENTS_CSV_COLUMN_KEYS };
-
-const PAST_GAME_CSV_PLAYER_METADATA_COLUMNS = [
-  "playerId",
-  "playerName",
-  "substitutionPlayerInId",
-  "substitutionPlayerInName",
-  "suspensionServedById",
-  "suspensionServedByName",
-] as const;
-
-export const PAST_GAME_EVENTS_CSV_COLUMN_KEYS = [
-  ...PLAYER_EVENTS_CSV_COLUMN_KEYS,
-  ...PAST_GAME_CSV_PLAYER_METADATA_COLUMNS,
-] as const;
 
 function toCsvCell(value: unknown) {
   if (value === null || value === undefined) return "";
@@ -39,7 +25,7 @@ export interface PastGameSummary {
 }
 
 export interface PastGamePlayer {
-  id: ClientId | null;
+  id: ClientId;
   name: string;
   number: number;
 }
@@ -48,15 +34,10 @@ export interface PastGameLog {
   game: { id: ClientId; createdAt: string; homeTeamName: string };
   players: PastGamePlayer[];
   events: ReturnType<typeof dbRowToPlayerEvent>[];
-  hasRosterSnapshot: boolean;
-  unresolvedPlayerNumbers: number[];
 }
 
-interface LoadedGameRoster {
-  players: PastGamePlayer[];
-  nameByInternalId: Map<number, string>;
-  clientIdByInternalId: Map<number, ClientId>;
-  hasRosterSnapshot: boolean;
+interface RosterEntry extends PastGamePlayer {
+  internalId: number;
 }
 
 export async function listPastGames(): Promise<PastGameSummary[]> {
@@ -138,181 +119,37 @@ async function loadGame(userId: string, gameId: ClientId) {
 async function loadGameRoster(
   db: AppDb,
   userId: string,
-  game: Pick<typeof schema.games.$inferSelect, "id" | "homeTeamId">,
-  eventRows: DbPlayerEvent[],
-): Promise<LoadedGameRoster> {
-  const snapshotRows = await db
+  gameId: number,
+): Promise<RosterEntry[]> {
+  const rows = await db
     .select({
-      teamPlayerId: schema.gamePlayers.teamPlayerId,
-      teamPlayerClientId: schema.gamePlayers.teamPlayerClientId,
+      internalId: schema.gamePlayers.teamPlayerId,
+      clientId: schema.teamPlayers.clientId,
       name: schema.gamePlayers.name,
       number: schema.gamePlayers.number,
     })
     .from(schema.gamePlayers)
+    .innerJoin(
+      schema.teamPlayers,
+      and(
+        eq(schema.teamPlayers.userId, schema.gamePlayers.userId),
+        eq(schema.teamPlayers.id, schema.gamePlayers.teamPlayerId),
+      ),
+    )
     .where(
       and(
         eq(schema.gamePlayers.userId, userId),
-        eq(schema.gamePlayers.gameId, game.id),
+        eq(schema.gamePlayers.gameId, gameId),
       ),
     )
     .orderBy(asc(schema.gamePlayers.number), asc(schema.gamePlayers.id));
 
-  const nameByInternalId = new Map<number, string>();
-  const clientIdByInternalId = new Map<number, ClientId>();
-  const seenClientIds = new Set<ClientId>();
-
-  let players: PastGamePlayer[];
-  let hasRosterSnapshot: boolean;
-
-  if (snapshotRows.length > 0) {
-    hasRosterSnapshot = true;
-    players = snapshotRows.map((row) => {
-      const id =
-        row.teamPlayerClientId === null
-          ? null
-          : parseClientId(row.teamPlayerClientId);
-      if (row.teamPlayerId !== null) {
-        nameByInternalId.set(row.teamPlayerId, row.name);
-        if (id !== null) {
-          clientIdByInternalId.set(row.teamPlayerId, id);
-        }
-      }
-      if (id !== null) {
-        seenClientIds.add(id);
-      }
-      return {
-        id,
-        name: row.name,
-        number: row.number,
-      };
-    });
-  } else {
-    hasRosterSnapshot = false;
-    const fallbackRows = await db
-      .select({
-        id: schema.teamPlayers.id,
-        clientId: schema.teamPlayers.clientId,
-        name: schema.teamPlayers.name,
-        number: schema.teamPlayers.number,
-      })
-      .from(schema.teamPlayers)
-      .where(
-        and(
-          eq(schema.teamPlayers.userId, userId),
-          eq(schema.teamPlayers.teamId, game.homeTeamId),
-          isNull(schema.teamPlayers.archivedAt),
-        ),
-      )
-      .orderBy(asc(schema.teamPlayers.number), asc(schema.teamPlayers.id));
-
-    players = fallbackRows.map((row) => {
-      const id = parseClientId(row.clientId);
-      nameByInternalId.set(row.id, row.name);
-      clientIdByInternalId.set(row.id, id);
-      seenClientIds.add(id);
-      return {
-        id,
-        name: row.name,
-        number: row.number,
-      };
-    });
-  }
-
-  // Also resolve any stable player IDs referenced directly on events (including
-  // archived team_players) so identity survives even without a snapshot row.
-  const referencedInternalIds = [
-    ...new Set(
-      eventRows.flatMap((row) => [
-        ...(row.playerId === null ? [] : [row.playerId]),
-        ...(row.substitutionPlayerInId === null
-          ? []
-          : [row.substitutionPlayerInId]),
-        ...(row.suspensionServedById === null
-          ? []
-          : [row.suspensionServedById]),
-      ]),
-    ),
-  ].filter((id) => !clientIdByInternalId.has(id) || !nameByInternalId.has(id));
-
-  if (referencedInternalIds.length > 0) {
-    const referencedRows = await db
-      .select({
-        id: schema.teamPlayers.id,
-        clientId: schema.teamPlayers.clientId,
-        name: schema.teamPlayers.name,
-        number: schema.teamPlayers.number,
-      })
-      .from(schema.teamPlayers)
-      .where(
-        and(
-          eq(schema.teamPlayers.userId, userId),
-          inArray(schema.teamPlayers.id, referencedInternalIds),
-        ),
-      );
-
-    for (const row of referencedRows) {
-      const clientId = parseClientId(row.clientId);
-      if (!clientIdByInternalId.has(row.id)) {
-        clientIdByInternalId.set(row.id, clientId);
-      }
-      if (!nameByInternalId.has(row.id)) {
-        nameByInternalId.set(row.id, row.name);
-      }
-      if (!seenClientIds.has(clientId)) {
-        seenClientIds.add(clientId);
-        players.push({
-          id: clientId,
-          name: row.name,
-          number: row.number,
-        });
-      }
-    }
-  }
-
-  return {
-    players,
-    nameByInternalId,
-    clientIdByInternalId,
-    hasRosterSnapshot,
-  };
-}
-
-function collectUnresolvedPlayerNumbers(
-  events: PlayerEvent[],
-  players: PastGamePlayer[],
-): number[] {
-  const knownIds = new Set(
-    players.flatMap((player) => (player.id === null ? [] : [player.id])),
-  );
-  const knownNumbers = new Set(players.map((player) => player.number));
-  const unresolved = new Set<number>();
-
-  const checkParticipant = (
-    number: number,
-    playerId: ClientId | null | undefined,
-  ) => {
-    if (playerId != null) {
-      if (!knownIds.has(playerId)) {
-        unresolved.add(number);
-      }
-      return;
-    }
-    if (!knownNumbers.has(number)) {
-      unresolved.add(number);
-    }
-  };
-
-  for (const event of events) {
-    checkParticipant(event.player, event.playerId);
-    if (event.eventType === "substitution") {
-      checkParticipant(event.event.playerIn, event.event.playerInId);
-    }
-    if (event.eventType === "twoMinuteSuspension") {
-      checkParticipant(event.event.servedBy, event.event.servedById);
-    }
-  }
-
-  return [...unresolved].toSorted((a, b) => a - b);
+  return rows.map((row) => ({
+    internalId: row.internalId,
+    id: parseClientId(row.clientId),
+    name: row.name,
+    number: row.number,
+  }));
 }
 
 export async function getPastGameLog(
@@ -325,36 +162,43 @@ export async function getPastGameLog(
   if (!loaded) return null;
   const { game, homeTeamName } = loaded;
   const db = await getDb();
-  const eventRows = await db
-    .select()
-    .from(schema.playerEvents)
-    .where(
-      and(
-        eq(schema.playerEvents.userId, userId),
-        eq(schema.playerEvents.gameId, game.id),
-      ),
-    )
-    .orderBy(asc(schema.playerEvents.id));
+  const [roster, eventRows] = await Promise.all([
+    loadGameRoster(db, userId, game.id),
+    db
+      .select()
+      .from(schema.playerEvents)
+      .where(
+        and(
+          eq(schema.playerEvents.userId, userId),
+          eq(schema.playerEvents.gameId, game.id),
+        ),
+      )
+      .orderBy(asc(schema.playerEvents.id)),
+  ]);
 
-  const roster = await loadGameRoster(db, userId, game, eventRows);
+  const byInternalId = new Map(
+    roster.map((entry) => [entry.internalId, entry]),
+  );
 
-  const events = eventRows.map((row) =>
-    dbRowToPlayerEvent(row, game.clientId, {
-      playerId:
-        row.playerId === null
-          ? null
-          : (roster.clientIdByInternalId.get(row.playerId) ?? null),
+  const events = eventRows.map((row) => {
+    const actor = byInternalId.get(row.playerId);
+    if (!actor) {
+      throw new Error(
+        "Player event references a player missing from game roster",
+      );
+    }
+    return dbRowToPlayerEvent(row, game.clientId, {
+      playerId: actor.id,
       playerInId:
         row.substitutionPlayerInId === null
           ? null
-          : (roster.clientIdByInternalId.get(row.substitutionPlayerInId) ??
-            null),
+          : (byInternalId.get(row.substitutionPlayerInId)?.id ?? null),
       servedById:
         row.suspensionServedById === null
           ? null
-          : (roster.clientIdByInternalId.get(row.suspensionServedById) ?? null),
-    }),
-  );
+          : (byInternalId.get(row.suspensionServedById)?.id ?? null),
+    });
+  });
 
   return {
     game: {
@@ -362,13 +206,8 @@ export async function getPastGameLog(
       createdAt: game.createdAt,
       homeTeamName,
     },
-    players: roster.players,
+    players: roster.map(({ id, name, number }) => ({ id, name, number })),
     events,
-    hasRosterSnapshot: roster.hasRosterSnapshot,
-    unresolvedPlayerNumbers: collectUnresolvedPlayerNumbers(
-      events,
-      roster.players,
-    ),
   };
 }
 
@@ -400,63 +239,64 @@ export async function getPastGamePlayerEventsCsv(
   const loaded = await loadGame(userId, gameId);
   if (!loaded) return null;
   const db = await getDb();
-  const rows = await db
-    .select()
-    .from(schema.playerEvents)
-    .where(
-      and(
-        eq(schema.playerEvents.userId, userId),
-        eq(schema.playerEvents.gameId, loaded.game.id),
-      ),
-    )
-    .orderBy(asc(schema.playerEvents.id));
-  const roster = await loadGameRoster(db, userId, loaded.game, rows);
-  const playerNameByNumber = new Map(
-    roster.players.map((player) => [player.number, player.name]),
+  const [roster, rows] = await Promise.all([
+    loadGameRoster(db, userId, loaded.game.id),
+    db
+      .select()
+      .from(schema.playerEvents)
+      .where(
+        and(
+          eq(schema.playerEvents.userId, userId),
+          eq(schema.playerEvents.gameId, loaded.game.id),
+        ),
+      )
+      .orderBy(asc(schema.playerEvents.id)),
+  ]);
+  const byInternalId = new Map(
+    roster.map((entry) => [entry.internalId, entry]),
   );
 
-  const resolveCsvIdentity = (
-    number: number | null,
-    internalId: number | null,
-  ) => {
-    if (number === null) {
-      return { id: null, name: null };
-    }
-    if (internalId !== null) {
-      return {
-        id: roster.clientIdByInternalId.get(internalId) ?? null,
-        name: roster.nameByInternalId.get(internalId) ?? null,
-      };
-    }
-    return {
-      id: null,
-      name: playerNameByNumber.get(number) ?? null,
-    };
-  };
-
-  const csvRows = [PAST_GAME_EVENTS_CSV_COLUMN_KEYS.join(",")];
+  const csvRows = [PLAYER_EVENTS_CSV_COLUMN_KEYS.join(",")];
   for (const row of rows) {
-    const baseCells = PLAYER_EVENTS_CSV_COLUMN_KEYS.map((key) =>
-      toCsvCell(row[key]),
+    const actor = byInternalId.get(row.playerId);
+    const subIn =
+      row.substitutionPlayerInId === null
+        ? undefined
+        : byInternalId.get(row.substitutionPlayerInId);
+    const servedBy =
+      row.suspensionServedById === null
+        ? undefined
+        : byInternalId.get(row.suspensionServedById);
+
+    const record: Record<
+      (typeof PLAYER_EVENTS_CSV_COLUMN_KEYS)[number],
+      unknown
+    > = {
+      playerId: actor?.id ?? null,
+      playerNumber: actor?.number ?? null,
+      playerName: actor?.name ?? null,
+      ellapsedSeconds: row.ellapsedSeconds,
+      eventType: row.eventType,
+      eventGroup: row.eventGroup,
+      half: row.half,
+      shotGoal: row.shotGoal,
+      shotDirection: row.shotDirection,
+      shotAim: row.shotAim,
+      shotPosition: row.shotPosition,
+      substitutionPlayerInId: subIn?.id ?? null,
+      substitutionPlayerInNumber: subIn?.number ?? null,
+      substitutionPlayerInName: subIn?.name ?? null,
+      suspensionServedById: servedBy?.id ?? null,
+      suspensionServedByNumber: servedBy?.number ?? null,
+      suspensionServedByName: servedBy?.name ?? null,
+      suspensionEndedSuspensionId: row.suspensionEndedSuspensionId,
+    };
+
+    csvRows.push(
+      PLAYER_EVENTS_CSV_COLUMN_KEYS.map((key) => toCsvCell(record[key])).join(
+        ",",
+      ),
     );
-    const actor = resolveCsvIdentity(row.player, row.playerId);
-    const subIn = resolveCsvIdentity(
-      row.substitutionPlayerIn,
-      row.substitutionPlayerInId,
-    );
-    const servedBy = resolveCsvIdentity(
-      row.suspensionServedBy,
-      row.suspensionServedById,
-    );
-    const metadataCells = [
-      toCsvCell(actor.id),
-      toCsvCell(actor.name),
-      toCsvCell(subIn.id),
-      toCsvCell(subIn.name),
-      toCsvCell(servedBy.id),
-      toCsvCell(servedBy.name),
-    ];
-    csvRows.push([...baseCells, ...metadataCells].join(","));
   }
   return {
     fileName: `game-${gameId}-player-events.csv`,

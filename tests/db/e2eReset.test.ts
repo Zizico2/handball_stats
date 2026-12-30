@@ -29,19 +29,31 @@ async function seedUser(userId: string, offset: number) {
       name: `${userId} team`,
     })
     .returning();
-  await db.insert(schema.teamPlayers).values({
-    userId,
-    clientId: testClientId(offset + 3),
-    teamId: team.id,
-    name: `${userId} player`,
-    number: 7,
-  });
+  const [playerA, playerB] = await db
+    .insert(schema.teamPlayers)
+    .values([
+      {
+        userId,
+        clientId: testClientId(offset + 3),
+        teamId: team.id,
+        name: `${userId} player`,
+        number: 7,
+      },
+      {
+        userId,
+        clientId: testClientId(offset + 6),
+        teamId: team.id,
+        name: `${userId} player 2`,
+        number: 8,
+      },
+    ])
+    .returning();
   await db.insert(schema.quickSubPairs).values({
     userId,
     clientId: testClientId(offset + 4),
     teamId: team.id,
-    playerNumberA: 7,
-    playerNumberB: 8,
+    playerAId: playerA.id,
+    playerBId: playerB.id,
   });
   const [game] = await db
     .insert(schema.games)
@@ -55,18 +67,18 @@ async function seedUser(userId: string, offset: number) {
   await db.insert(schema.gamePlayers).values({
     userId,
     gameId: game.id,
-    teamPlayerClientId: testClientId(offset + 3),
+    teamPlayerId: playerA.id,
     name: `${userId} player`,
     number: 7,
   });
   await db.insert(schema.playerEvents).values({
     userId,
     clientId: testClientId(offset + 5),
-    player: 7,
+    playerId: playerA.id,
     gameId: game.id,
     ellapsedSeconds: 0,
-    eventType: "starting-player",
-    eventGroup: "starting-lineup",
+    eventType: "startingPlayer",
+    eventGroup: "substitution",
     half: "firstHalf",
   });
   await db.insert(schema.activeGame).values({
@@ -128,8 +140,8 @@ describe("E2E reset API (libSQL)", () => {
     const response = await resetRequest(token, authorization);
 
     expect(response.status).toBe(404);
-    expect(await userRowCounts(USER_ID)).toEqual([1, 1, 1, 1, 1, 1, 1]);
-    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(await userRowCounts(USER_ID)).toEqual([1, 1, 1, 1, 1, 2, 1]);
+    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 2, 1]);
   });
 
   test("removes every row for the authenticated user only", async () => {
@@ -137,6 +149,6 @@ describe("E2E reset API (libSQL)", () => {
 
     expect(response.status).toBe(204);
     expect(await userRowCounts(USER_ID)).toEqual([0, 0, 0, 0, 0, 0, 0]);
-    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 2, 1]);
   });
 });

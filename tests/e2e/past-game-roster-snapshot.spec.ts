@@ -157,7 +157,6 @@ test.describe("past game roster snapshot", () => {
     await expect(goalItem).toContainText("#7 Alex");
     await expect(goalItem).not.toContainText("Sofia");
     await expect(page.getByText(/Sofia/)).toHaveCount(0);
-    await expect(page.getByText(/Legacy match roster/)).toHaveCount(0);
 
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export event log CSV" }).click();

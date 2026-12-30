@@ -38,33 +38,31 @@ export type DbActiveGameInsert = typeof schema.activeGame.$inferInsert;
 export const dbPlayerEventSchema = createSelectSchema(schema.playerEvents);
 
 export interface PlayerEventResolvedIds {
-  playerId?: ClientId | null;
+  playerId: ClientId;
   playerInId?: ClientId | null;
   servedById?: ClientId | null;
 }
 
 export interface PlayerEventDbPlayerIds {
-  playerId?: number | null;
+  playerId: number;
   substitutionPlayerInId?: number | null;
   suspensionServedById?: number | null;
 }
 
 export interface QuickSubPairResolvedIds {
-  playerAId?: ClientId | null;
-  playerBId?: ClientId | null;
+  playerAId: ClientId;
+  playerBId: ClientId;
 }
 
 export interface QuickSubPairDbPlayerIds {
-  playerAId?: number | null;
-  playerBId?: number | null;
+  playerAId: number;
+  playerBId: number;
 }
 
-// TODO: handle the possibility of the DB having corrupted/outdated data that doesn't parse correctly.
-// TODO: This is fine for now since, in alpha, I'm wiping the DB on every change
 const dbPlayerEventToDomainSchema = dbPlayerEventSchema
   .extend({
     gameClientId: clientIdSchema,
-    resolvedPlayerId: clientIdSchema.nullable().default(null),
+    resolvedPlayerId: clientIdSchema,
     resolvedPlayerInId: clientIdSchema.nullable().default(null),
     resolvedServedById: clientIdSchema.nullable().default(null),
   })
@@ -72,10 +70,7 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
     const base = {
       id: row.clientId,
       sequence: row.id,
-      player: row.player,
-      ...(row.resolvedPlayerId !== null
-        ? { playerId: row.resolvedPlayerId }
-        : {}),
+      playerId: row.resolvedPlayerId,
       game_id: row.gameClientId,
       ellapsed_seconds: row.ellapsedSeconds,
       half: row.half,
@@ -100,35 +95,29 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
     }
 
     if (row.eventType === "substitution") {
-      if (row.substitutionPlayerIn === null) {
-        throw new Error("Missing substitutionPlayerIn in DB row");
+      if (row.resolvedPlayerInId === null) {
+        throw new Error("Missing substitutionPlayerInId in DB row");
       }
       return {
         ...base,
         eventType: row.eventType,
         eventGroup: row.eventGroup,
         event: {
-          playerIn: row.substitutionPlayerIn,
-          ...(row.resolvedPlayerInId !== null
-            ? { playerInId: row.resolvedPlayerInId }
-            : {}),
+          playerInId: row.resolvedPlayerInId,
         },
       };
     }
 
     if (row.eventType === "twoMinuteSuspension") {
-      if (row.suspensionServedBy === null) {
-        throw new Error("Missing suspensionServedBy in DB row");
+      if (row.resolvedServedById === null) {
+        throw new Error("Missing suspensionServedById in DB row");
       }
       return {
         ...base,
         eventType: row.eventType,
         eventGroup: row.eventGroup,
         event: {
-          servedBy: row.suspensionServedBy,
-          ...(row.resolvedServedById !== null
-            ? { servedById: row.resolvedServedById }
-            : {}),
+          servedById: row.resolvedServedById,
         },
       };
     }
@@ -176,17 +165,15 @@ export function teamToDbRow(team: Team, userId: string): DbTeamInsert {
   };
 }
 
-// TODO: handle the possibility of the DB having corrupted/outdated data that doesn't parse correctly.
-// TODO: This is fine for now since, in alpha, I'm wiping the DB on every change
 export function dbRowToPlayerEvent(
   row: DbPlayerEvent,
   gameClientId: string,
-  resolvedIds: PlayerEventResolvedIds = {},
+  resolvedIds: PlayerEventResolvedIds,
 ): PlayerEvent {
   return dbPlayerEventToDomainSchema.parse({
     ...row,
     gameClientId,
-    resolvedPlayerId: resolvedIds.playerId ?? null,
+    resolvedPlayerId: resolvedIds.playerId,
     resolvedPlayerInId: resolvedIds.playerInId ?? null,
     resolvedServedById: resolvedIds.servedById ?? null,
   });
@@ -196,13 +183,12 @@ export function playerEventToDbRow(
   event: PlayerEvent,
   userId: string,
   gameId: number,
-  playerIds: PlayerEventDbPlayerIds = {},
+  playerIds: PlayerEventDbPlayerIds,
 ): DbPlayerEventInsert {
   const base = {
     userId,
     clientId: event.id,
-    player: event.player,
-    playerId: playerIds.playerId ?? null,
+    playerId: playerIds.playerId,
     gameId,
     ellapsedSeconds: event.ellapsed_seconds,
     eventType: event.eventType,
@@ -212,9 +198,7 @@ export function playerEventToDbRow(
     shotDirection: null as string | null,
     shotAim: null as string | null,
     shotPosition: null as string | null,
-    substitutionPlayerIn: null as number | null,
     substitutionPlayerInId: null as number | null,
-    suspensionServedBy: null as number | null,
     suspensionServedById: null as number | null,
     suspensionEndedSuspensionId: null as string | null,
   };
@@ -232,7 +216,6 @@ export function playerEventToDbRow(
   if (event.eventType === "substitution") {
     return {
       ...base,
-      substitutionPlayerIn: event.event.playerIn,
       substitutionPlayerInId: playerIds.substitutionPlayerInId ?? null,
     };
   }
@@ -240,7 +223,6 @@ export function playerEventToDbRow(
   if (event.eventType === "twoMinuteSuspension") {
     return {
       ...base,
-      suspensionServedBy: event.event.servedBy,
       suspensionServedById: playerIds.suspensionServedById ?? null,
     };
   }
@@ -284,19 +266,13 @@ export function teamPlayerToDbRow(
 export function dbRowToQuickSubPair(
   row: DbQuickSubPair,
   teamClientId: string,
-  resolvedIds: QuickSubPairResolvedIds = {},
+  resolvedIds: QuickSubPairResolvedIds,
 ): QuickSubPair {
   return {
     id: parseClientId(row.clientId),
     teamId: parseClientId(teamClientId),
-    playerNumberA: row.playerNumberA,
-    playerNumberB: row.playerNumberB,
-    ...(resolvedIds.playerAId != null
-      ? { playerAId: resolvedIds.playerAId }
-      : {}),
-    ...(resolvedIds.playerBId != null
-      ? { playerBId: resolvedIds.playerBId }
-      : {}),
+    playerAId: resolvedIds.playerAId,
+    playerBId: resolvedIds.playerBId,
   };
 }
 
@@ -304,28 +280,24 @@ export function quickSubPairToDbRow(
   pair: QuickSubPair,
   userId: string,
   teamId: number,
-  playerIds: QuickSubPairDbPlayerIds = {},
+  playerIds: QuickSubPairDbPlayerIds,
 ): DbQuickSubPairInsert {
   return {
     userId,
     clientId: pair.id,
     teamId,
-    playerNumberA: pair.playerNumberA,
-    playerNumberB: pair.playerNumberB,
-    playerAId: playerIds.playerAId ?? null,
-    playerBId: playerIds.playerBId ?? null,
+    playerAId: playerIds.playerAId,
+    playerBId: playerIds.playerBId,
   };
 }
 
 export function dbRowToGamePlayer(
   row: DbGamePlayer,
   gameClientId: string,
-): GamePlayer | null {
-  if (!row.teamPlayerClientId) {
-    return null;
-  }
+  playerClientId: string,
+): GamePlayer {
   return {
-    id: parseClientId(row.teamPlayerClientId),
+    id: parseClientId(playerClientId),
     gameId: parseClientId(gameClientId),
     name: row.name,
     number: row.number,

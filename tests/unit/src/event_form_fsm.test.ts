@@ -5,6 +5,10 @@ import { eventMachine } from "@/event_form_fsm";
 import { testClientId } from "@/testing/clientId";
 import type { DeepPartial } from "@/utils";
 
+const P7 = testClientId(70);
+const P12 = testClientId(120);
+const P99 = testClientId(990);
+
 const START = {
   type: "START" as const,
   eventGroup: "attack" as const,
@@ -51,7 +55,7 @@ describe("event form state machine", () => {
 
     actor.send(START);
     actor.send({ type: "PICK_ATTACK_EVENT_TYPE", eventType: "shot" });
-    actor.send({ type: "PICK_PLAYER", player: 7 });
+    actor.send({ type: "PICK_PLAYER", playerId: P7 });
     actor.send({ type: "PICK_SHOT_POSITION", position: "9m+" });
     actor.send({
       type: "PICK_SHOT_DIRECTION",
@@ -67,7 +71,7 @@ describe("event form state machine", () => {
       id: testClientId(9),
       half: "firstHalf",
       eventType: "shot",
-      player: 7,
+      playerId: P7,
       event: {
         position: "9m+",
         direction: "OnTarget",
@@ -78,7 +82,7 @@ describe("event form state machine", () => {
 
     actor.send({ ...START, id: testClientId(10), ellapsed_seconds: 51 });
     actor.send({ type: "PICK_ATTACK_EVENT_TYPE", eventType: "shot" });
-    actor.send({ type: "PICK_PLAYER", player: 12 });
+    actor.send({ type: "PICK_PLAYER", playerId: P12 });
     actor.send({ type: "PICK_SHOT_POSITION", position: "leftWing" });
     actor.send({
       type: "PICK_SHOT_DIRECTION",
@@ -89,7 +93,7 @@ describe("event form state machine", () => {
     expect(persisted[1]).toMatchObject({
       id: testClientId(10),
       eventType: "shot",
-      player: 12,
+      playerId: P12,
       event: {
         position: "leftWing",
         direction: "OffTarget",
@@ -127,12 +131,12 @@ describe("event form state machine", () => {
         eventGroup: scenario.group,
       });
       actor.send(scenario.pick);
-      actor.send({ type: "PICK_PLAYER", player: 7 });
+      actor.send({ type: "PICK_PLAYER", playerId: P7 });
       await waitForPersistedIdle(actor, persisted);
       expect(persisted[0]).toMatchObject({
         eventGroup: scenario.group,
         eventType: scenario.pick.eventType,
-        player: 7,
+        playerId: P7,
       });
       actor.stop();
     }
@@ -147,14 +151,14 @@ describe("event form state machine", () => {
       id: testClientId(30),
       eventGroup: "substitution",
     });
-    substitution.send({ type: "PICK_PLAYER", player: 7 });
-    substitution.send({ type: "PICK_PLAYER", player: 12 });
+    substitution.send({ type: "PICK_PLAYER", playerId: P7 });
+    substitution.send({ type: "PICK_PLAYER", playerId: P12 });
     await waitForPersistedIdle(substitution, persisted);
     expect(persisted[0]).toMatchObject({
       eventGroup: "substitution",
       eventType: "substitution",
-      player: 7,
-      event: { playerIn: 12 },
+      playerId: P7,
+      event: { playerInId: P12 },
     });
     substitution.stop();
   });
@@ -168,10 +172,10 @@ describe("event form state machine", () => {
 
     actor.send(START);
     actor.send({ type: "PICK_ATTACK_EVENT_TYPE", eventType: "shot" });
-    actor.send({ type: "PICK_PLAYER", player: 7 });
+    actor.send({ type: "PICK_PLAYER", playerId: P7 });
     expect(actor.getSnapshot().context.playerEvent).toMatchObject({
       eventType: "shot",
-      player: 7,
+      playerId: P7,
     });
 
     actor.send({ type: "CANCEL" });
@@ -189,7 +193,7 @@ describe("event form state machine", () => {
       type: "PICK_DEFENSE_EVENT_TYPE",
       eventType: "blockedShot",
     });
-    actor.send({ type: "PICK_PLAYER", player: 12 });
+    actor.send({ type: "PICK_PLAYER", playerId: P12 });
     await waitForPersistedIdle(actor, persisted);
     expect(persisted[0]).toEqual({
       eventGroup: "defense",
@@ -198,7 +202,7 @@ describe("event form state machine", () => {
       id: testClientId(40),
       half: "secondHalf",
       eventType: "blockedShot",
-      player: 12,
+      playerId: P12,
     });
     expect(actor.getSnapshot().context.playerEvent).toEqual({});
     actor.stop();
@@ -208,7 +212,7 @@ describe("event form state machine", () => {
     const actor = createTestActor();
     actor.start();
 
-    actor.send({ type: "PICK_PLAYER", player: 99 });
+    actor.send({ type: "PICK_PLAYER", playerId: P99 });
     expect(actor.getSnapshot().matches("idle")).toBe(true);
     expect(actor.getSnapshot().context.playerEvent).toEqual({});
 
@@ -243,8 +247,8 @@ describe("event form state machine", () => {
       type: "PICK_SANCTION_EVENT_TYPE",
       eventType: "twoMinuteSuspension",
     });
-    actor.send({ type: "PICK_PLAYER", player: 7 });
-    actor.send({ type: "PICK_SUSPENSION_SERVER", player: 7 });
+    actor.send({ type: "PICK_PLAYER", playerId: P7 });
+    actor.send({ type: "PICK_SUSPENSION_SERVER", playerId: P7 });
     await waitFor(actor, (snapshot) => snapshot.matches("persistFailed"));
     expect(attempts).toHaveLength(1);
 
@@ -269,15 +273,15 @@ describe("event form state machine", () => {
       type: "PICK_SANCTION_EVENT_TYPE",
       eventType: "twoMinuteSuspension",
     });
-    actor.send({ type: "PICK_PLAYER", player: 7 });
+    actor.send({ type: "PICK_PLAYER", playerId: P7 });
     expect(actor.getSnapshot().matches("pickingSuspensionServer")).toBe(true);
-    actor.send({ type: "PICK_SUSPENSION_SERVER", player: 12 });
+    actor.send({ type: "PICK_SUSPENSION_SERVER", playerId: P12 });
     await waitForPersistedIdle(actor, persisted);
 
     expect(persisted[0]).toMatchObject({
       eventType: "twoMinuteSuspension",
-      player: 7,
-      event: { servedBy: 12 },
+      playerId: P7,
+      event: { servedById: P12 },
     });
     actor.stop();
   });
@@ -297,14 +301,14 @@ describe("event form state machine", () => {
     expect(actor.getSnapshot().matches("pickingSuspensionToEnd")).toBe(true);
     actor.send({
       type: "PICK_SUSPENSION_TO_END",
-      player: 7,
+      playerId: P7,
       suspensionId: testClientId(77),
     });
     await waitForPersistedIdle(actor, persisted);
 
     expect(persisted[0]).toMatchObject({
       eventType: "twoMinuteSuspensionEnded",
-      player: 7,
+      playerId: P7,
       event: { suspensionId: testClientId(77) },
     });
     actor.stop();
@@ -322,7 +326,7 @@ test("reviewed event retries keep the original ID and ignore duplicate commits",
     id: START.id,
     game_id: START.game_id,
     sequence: null,
-    player: 7,
+    playerId: P7,
     half: START.half,
     ellapsed_seconds: 42,
     eventType: "yellowCard",

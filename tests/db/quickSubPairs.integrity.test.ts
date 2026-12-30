@@ -20,8 +20,10 @@ const { teamPlayersRoutes } = await import(
 const USER_ID = "quick-sub-user";
 const OTHER_USER_ID = "other-quick-sub-user";
 const teamInternalIds = new Map<string, number>();
+const playerInternalIds = new Map<string, number>();
 
 const teamKey = (userId: string, teamId: number) => `${userId}:${teamId}`;
+const playerKey = (userId: string, playerId: number) => `${userId}:${playerId}`;
 
 async function seedTeam(userId: string, teamId: number, name: string) {
   const [team] = await getTestDb()
@@ -45,7 +47,7 @@ async function seedPlayer({
   const internalTeamId = teamInternalIds.get(teamKey(userId, teamId));
   if (internalTeamId === undefined)
     throw new Error("Team must be seeded first");
-  await getTestDb()
+  const [player] = await getTestDb()
     .insert(schema.teamPlayers)
     .values({
       userId,
@@ -53,33 +55,42 @@ async function seedPlayer({
       teamId: internalTeamId,
       name: `Player ${number}`,
       number,
-    });
+    })
+    .returning();
+  playerInternalIds.set(playerKey(userId, id), player.id);
 }
 
 async function seedPair({
   userId = USER_ID,
   id,
   teamId,
-  numberA,
-  numberB,
+  playerAId,
+  playerBId,
 }: {
   userId?: string;
   id: number;
   teamId: number;
-  numberA: number;
-  numberB: number;
+  playerAId: number;
+  playerBId: number;
 }) {
   const internalTeamId = teamInternalIds.get(teamKey(userId, teamId));
-  if (internalTeamId === undefined)
-    throw new Error("Team must be seeded first");
+  const internalA = playerInternalIds.get(playerKey(userId, playerAId));
+  const internalB = playerInternalIds.get(playerKey(userId, playerBId));
+  if (
+    internalTeamId === undefined ||
+    internalA === undefined ||
+    internalB === undefined
+  ) {
+    throw new Error("Team and players must be seeded first");
+  }
   await getTestDb()
     .insert(schema.quickSubPairs)
     .values({
       userId,
       clientId: testClientId(id),
       teamId: internalTeamId,
-      playerNumberA: numberA,
-      playerNumberB: numberB,
+      playerAId: internalA,
+      playerBId: internalB,
     });
 }
 
@@ -87,8 +98,8 @@ function createPairsRequest(
   items: Array<{
     id: number;
     teamId: number;
-    playerNumberA: number;
-    playerNumberB: number;
+    playerAId: number;
+    playerBId: number;
   }>,
 ) {
   return quickSubPairsRoutes.request(
@@ -98,9 +109,10 @@ function createPairsRequest(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
         items.map((item) => ({
-          ...item,
           id: testClientId(item.id),
           teamId: testClientId(item.teamId),
+          playerAId: testClientId(item.playerAId),
+          playerBId: testClientId(item.playerBId),
         })),
       ),
     },
@@ -131,12 +143,14 @@ describe("quick-sub pair integrity API (libSQL)", () => {
   beforeEach(async () => {
     await resetAppTables();
     teamInternalIds.clear();
+    playerInternalIds.clear();
     await seedTeam(USER_ID, 10, "Home");
     await seedTeam(USER_ID, 20, "Reserves");
     await seedTeam(OTHER_USER_ID, 10, "Other home");
 
     await seedPlayer({ id: 1, teamId: 10, number: 7 });
     await seedPlayer({ id: 2, teamId: 10, number: 9 });
+    await seedPlayer({ id: 5, teamId: 10, number: 15 });
     await seedPlayer({ id: 3, teamId: 20, number: 11 });
     await seedPlayer({ id: 4, teamId: 20, number: 7 });
     await seedPlayer({
@@ -145,34 +159,37 @@ describe("quick-sub pair integrity API (libSQL)", () => {
       teamId: 10,
       number: 12,
     });
+    await seedPlayer({
+      userId: OTHER_USER_ID,
+      id: 2,
+      teamId: 10,
+      number: 7,
+    });
   });
 
   test("POST accepts a pair whose players are rostered on its team and stores stable player IDs", async () => {
     const response = await createPairsRequest([
-      { id: 1, teamId: 10, playerNumberA: 7, playerNumberB: 9 },
+      { id: 1, teamId: 10, playerAId: 1, playerBId: 2 },
     ]);
 
     expect(response.status).toBe(200);
     const created = (await response.json()) as Array<{
-      playerAId?: string;
-      playerBId?: string;
+      playerAId: string;
+      playerBId: string;
     }>;
     expect(created).toHaveLength(1);
     expect(created[0]?.playerAId).toBe(testClientId(1));
     expect(created[0]?.playerBId).toBe(testClientId(2));
-    const stored = await pairsForUser(USER_ID);
-    expect(stored).toHaveLength(1);
-    expect(stored[0]?.playerAId).not.toBeNull();
-    expect(stored[0]?.playerBId).not.toBeNull();
+    expect(await pairsForUser(USER_ID)).toHaveLength(1);
   });
 
   test.each([
-    ["missing player", 7, 99],
-    ["player on another team", 7, 11],
-    ["another user's player", 7, 12],
-  ])("POST rejects a pair with a %s", async (_case, numberA, numberB) => {
+    ["missing player", 1, 99],
+    ["player on another team", 1, 3],
+    ["same player twice", 1, 1],
+  ])("POST rejects a pair with a %s", async (_case, playerAId, playerBId) => {
     const response = await createPairsRequest([
-      { id: 1, teamId: 10, playerNumberA: numberA, playerNumberB: numberB },
+      { id: 1, teamId: 10, playerAId, playerBId },
     ]);
 
     expect(response.status).toBe(400);
@@ -181,8 +198,8 @@ describe("quick-sub pair integrity API (libSQL)", () => {
 
   test("POST rejects a mixed batch without inserting the valid pair", async () => {
     const response = await createPairsRequest([
-      { id: 1, teamId: 10, playerNumberA: 7, playerNumberB: 9 },
-      { id: 2, teamId: 10, playerNumberA: 7, playerNumberB: 99 },
+      { id: 1, teamId: 10, playerAId: 1, playerBId: 2 },
+      { id: 2, teamId: 10, playerAId: 1, playerBId: 99 },
     ]);
 
     expect(response.status).toBe(400);
@@ -190,16 +207,16 @@ describe("quick-sub pair integrity API (libSQL)", () => {
   });
 
   test("DELETE player soft-deletes player, removes referenced pairs, and preserves other scopes", async () => {
-    await seedPair({ id: 1, teamId: 10, numberA: 9, numberB: 7 });
-    await seedPair({ id: 2, teamId: 10, numberA: 9, numberB: 15 });
-    await seedPair({ id: 3, teamId: 20, numberA: 7, numberB: 11 });
-    await seedPair({ id: 4, teamId: 10, numberA: 7, numberB: 15 });
+    await seedPair({ id: 1, teamId: 10, playerAId: 2, playerBId: 1 });
+    await seedPair({ id: 2, teamId: 10, playerAId: 2, playerBId: 5 });
+    await seedPair({ id: 3, teamId: 20, playerAId: 4, playerBId: 3 });
+    await seedPair({ id: 4, teamId: 10, playerAId: 1, playerBId: 5 });
     await seedPair({
       userId: OTHER_USER_ID,
       id: 1,
       teamId: 10,
-      numberA: 12,
-      numberB: 7,
+      playerAId: 1,
+      playerBId: 2,
     });
 
     const response = await deletePlayersRequest([1]);

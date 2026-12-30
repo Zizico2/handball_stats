@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ClientId, MatchClock, MatchHalf } from "@/datamodel";
@@ -64,125 +64,58 @@ async function loadTeamPlayerClientIds(
   return new Map(rows.map((row) => [row.id, parseClientId(row.clientId)]));
 }
 
-interface RosterIdentityEntry {
-  internalId: number;
-  clientId: ClientId;
-  number: number;
-}
-
-interface GameRosterLookup {
-  byClientId: Map<ClientId, RosterIdentityEntry>;
-  byNumber: Map<number, RosterIdentityEntry>;
-}
-
-async function loadGameRosterLookups(
+async function loadGameRosterInternalIds(
   db: AppDb,
   userId: string,
-  games: Array<{ id: number; homeTeamId: number }>,
-): Promise<Map<number, GameRosterLookup>> {
-  const lookups = new Map<number, GameRosterLookup>();
-  if (games.length === 0) return lookups;
+  gameIds: number[],
+): Promise<Map<number, Map<ClientId, number>>> {
+  const lookups = new Map<number, Map<ClientId, number>>();
+  if (gameIds.length === 0) return lookups;
 
-  const gameIds = [...new Set(games.map((game) => game.id))];
-  const snapshotRows = await db
+  const rows = await db
     .select({
       gameId: schema.gamePlayers.gameId,
       teamPlayerId: schema.gamePlayers.teamPlayerId,
-      teamPlayerClientId: schema.gamePlayers.teamPlayerClientId,
-      number: schema.gamePlayers.number,
+      clientId: schema.teamPlayers.clientId,
     })
     .from(schema.gamePlayers)
+    .innerJoin(
+      schema.teamPlayers,
+      and(
+        eq(schema.teamPlayers.userId, schema.gamePlayers.userId),
+        eq(schema.teamPlayers.id, schema.gamePlayers.teamPlayerId),
+      ),
+    )
     .where(
       and(
         eq(schema.gamePlayers.userId, userId),
         inArray(schema.gamePlayers.gameId, gameIds),
       ),
-    )
-    .orderBy(asc(schema.gamePlayers.id));
+    );
 
-  for (const row of snapshotRows) {
-    if (row.teamPlayerId === null || row.teamPlayerClientId === null) continue;
-    let lookup = lookups.get(row.gameId);
-    if (!lookup) {
-      lookup = { byClientId: new Map(), byNumber: new Map() };
-      lookups.set(row.gameId, lookup);
+  for (const row of rows) {
+    let byClientId = lookups.get(row.gameId);
+    if (!byClientId) {
+      byClientId = new Map();
+      lookups.set(row.gameId, byClientId);
     }
-    const entry: RosterIdentityEntry = {
-      internalId: row.teamPlayerId,
-      clientId: parseClientId(row.teamPlayerClientId),
-      number: row.number,
-    };
-    lookup.byClientId.set(entry.clientId, entry);
-    if (!lookup.byNumber.has(entry.number)) {
-      lookup.byNumber.set(entry.number, entry);
-    }
-  }
-
-  // Legacy games started before game_players fall back to active team_players.
-  const legacyGames = games.filter((game) => !lookups.has(game.id));
-  if (legacyGames.length > 0) {
-    const teamIds = [...new Set(legacyGames.map((game) => game.homeTeamId))];
-    const teamPlayerRows = await db
-      .select({
-        id: schema.teamPlayers.id,
-        clientId: schema.teamPlayers.clientId,
-        teamId: schema.teamPlayers.teamId,
-        number: schema.teamPlayers.number,
-      })
-      .from(schema.teamPlayers)
-      .where(
-        and(
-          eq(schema.teamPlayers.userId, userId),
-          inArray(schema.teamPlayers.teamId, teamIds),
-          isNull(schema.teamPlayers.archivedAt),
-        ),
-      )
-      .orderBy(asc(schema.teamPlayers.id));
-
-    for (const game of legacyGames) {
-      const lookup: GameRosterLookup = {
-        byClientId: new Map(),
-        byNumber: new Map(),
-      };
-      for (const row of teamPlayerRows) {
-        if (row.teamId !== game.homeTeamId) continue;
-        const entry: RosterIdentityEntry = {
-          internalId: row.id,
-          clientId: parseClientId(row.clientId),
-          number: row.number,
-        };
-        lookup.byClientId.set(entry.clientId, entry);
-        if (!lookup.byNumber.has(entry.number)) {
-          lookup.byNumber.set(entry.number, entry);
-        }
-      }
-      lookups.set(game.id, lookup);
-    }
+    byClientId.set(parseClientId(row.clientId), row.teamPlayerId);
   }
 
   return lookups;
 }
 
-function resolveParticipantIdentity(
-  lookup: GameRosterLookup | undefined,
-  number: number,
-  providedClientId: ClientId | null | undefined,
-): { internalId: number | null; clientId: ClientId | null } {
-  if (providedClientId != null) {
-    const matched = lookup?.byClientId.get(providedClientId);
-    if (!matched || matched.number !== number) {
-      throw new HTTPException(400, {
-        message: "Player event references a player not on the match roster",
-      });
-    }
-    return { internalId: matched.internalId, clientId: matched.clientId };
+function requireGamePlayerInternalId(
+  roster: Map<ClientId, number> | undefined,
+  playerClientId: ClientId,
+): number {
+  const internalId = roster?.get(playerClientId);
+  if (internalId === undefined) {
+    throw new HTTPException(400, {
+      message: "Player event references a player not on the match roster",
+    });
   }
-
-  const byNumber = lookup?.byNumber.get(number);
-  if (byNumber) {
-    return { internalId: byNumber.internalId, clientId: byNumber.clientId };
-  }
-  return { internalId: null, clientId: null };
+  return internalId;
 }
 
 export const playerEventsRoutes = new Hono<ApiEnv>()
@@ -206,7 +139,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       .orderBy(asc(schema.playerEvents.id));
 
     const referencedInternalIds = rows.flatMap(({ event }) => [
-      ...(event.playerId === null ? [] : [event.playerId]),
+      event.playerId,
       ...(event.substitutionPlayerInId === null
         ? []
         : [event.substitutionPlayerInId]),
@@ -221,12 +154,13 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     );
 
     return c.json(
-      rows.map(({ event, gameClientId }) =>
-        dbRowToPlayerEvent(event, gameClientId, {
-          playerId:
-            event.playerId === null
-              ? null
-              : (clientIdsByInternalId.get(event.playerId) ?? null),
+      rows.map(({ event, gameClientId }) => {
+        const playerId = clientIdsByInternalId.get(event.playerId);
+        if (!playerId) {
+          throw new Error("Player event references a missing team player");
+        }
+        return dbRowToPlayerEvent(event, gameClientId, {
+          playerId,
           playerInId:
             event.substitutionPlayerInId === null
               ? null
@@ -236,8 +170,8 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
             event.suspensionServedById === null
               ? null
               : (clientIdsByInternalId.get(event.suspensionServedById) ?? null),
-        }),
-      ),
+        });
+      }),
     );
   })
   .post("/", zValidator("json", playerEventsArraySchema), async (c) => {
@@ -252,6 +186,64 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       });
     }
 
+    const rosterByGameId = await loadGameRosterInternalIds(
+      db,
+      userId,
+      [...gamesByClientId.values()].map((game) => game.id),
+    );
+
+    // Resolve and validate all player IDs upfront.
+    const resolvedPlayerIdsByEvent = new Map<
+      ClientId,
+      {
+        internal: {
+          playerId: number;
+          substitutionPlayerInId: number | null;
+          suspensionServedById: number | null;
+        };
+        external: PlayerEventResolvedIds;
+      }
+    >();
+
+    for (const item of items) {
+      const game = gamesByClientId.get(item.game_id);
+      if (!game) {
+        throw new HTTPException(400, {
+          message: "Player events must reference an existing game",
+        });
+      }
+      const roster = rosterByGameId.get(game.id);
+      const actorInternalId = requireGamePlayerInternalId(
+        roster,
+        item.playerId,
+      );
+      const subInInternalId =
+        item.eventType === "substitution"
+          ? requireGamePlayerInternalId(roster, item.event.playerInId)
+          : null;
+      const servedByInternalId =
+        item.eventType === "twoMinuteSuspension"
+          ? requireGamePlayerInternalId(roster, item.event.servedById)
+          : null;
+
+      resolvedPlayerIdsByEvent.set(item.id, {
+        internal: {
+          playerId: actorInternalId,
+          substitutionPlayerInId: subInInternalId,
+          suspensionServedById: servedByInternalId,
+        },
+        external: {
+          playerId: item.playerId,
+          playerInId:
+            item.eventType === "substitution" ? item.event.playerInId : null,
+          servedById:
+            item.eventType === "twoMinuteSuspension"
+              ? item.event.servedById
+              : null,
+        },
+      });
+    }
+
     const endItems = items.filter(
       (item) => item.eventType === "twoMinuteSuspensionEnded",
     );
@@ -262,7 +254,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       const referencedRows = await db
         .select({
           clientId: schema.playerEvents.clientId,
-          player: schema.playerEvents.player,
+          playerId: schema.playerEvents.playerId,
           gameId: schema.playerEvents.gameId,
           eventType: schema.playerEvents.eventType,
         })
@@ -284,10 +276,11 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           continue;
         }
         const game = gamesByClientId.get(item.game_id);
-        if (!game) continue;
+        const resolved = resolvedPlayerIdsByEvent.get(item.id);
+        if (!game || !resolved) continue;
         referencedById.set(item.id, {
           clientId: item.id,
-          player: item.player,
+          playerId: resolved.internal.playerId,
           gameId: game.id,
           eventType: item.eventType,
         });
@@ -296,12 +289,14 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       for (const item of endItems) {
         const referenced = referencedById.get(item.event.suspensionId);
         const game = gamesByClientId.get(item.game_id);
+        const resolved = resolvedPlayerIdsByEvent.get(item.id);
         if (
           !referenced ||
           !game ||
+          !resolved ||
           referenced.eventType !== "twoMinuteSuspension" ||
           referenced.gameId !== game.id ||
-          referenced.player !== item.player
+          referenced.playerId !== resolved.internal.playerId
         ) {
           throw new HTTPException(400, {
             message:
@@ -340,57 +335,15 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       }
     }
 
-    const rosterLookups = await loadGameRosterLookups(db, userId, [
-      ...gamesByClientId.values(),
-    ]);
-
     const nowMs = Date.now();
-    const resolvedIdsByEventClientId = new Map<
-      ClientId,
-      PlayerEventResolvedIds
-    >();
     const rows = items.map((item) => {
       const game = gamesByClientId.get(item.game_id);
-      if (!game) {
+      const resolved = resolvedPlayerIdsByEvent.get(item.id);
+      if (!game || !resolved) {
         throw new HTTPException(400, {
           message: "Player events must reference an existing game",
         });
       }
-      const lookup = rosterLookups.get(game.id);
-      const actor = resolveParticipantIdentity(
-        lookup,
-        item.player,
-        item.playerId,
-      );
-      const subIn =
-        item.eventType === "substitution"
-          ? resolveParticipantIdentity(
-              lookup,
-              item.event.playerIn,
-              item.event.playerInId,
-            )
-          : { internalId: null, clientId: null };
-      const servedBy =
-        item.eventType === "twoMinuteSuspension"
-          ? resolveParticipantIdentity(
-              lookup,
-              item.event.servedBy,
-              item.event.servedById,
-            )
-          : { internalId: null, clientId: null };
-
-      resolvedIdsByEventClientId.set(item.id, {
-        playerId: actor.clientId,
-        playerInId: subIn.clientId,
-        servedById: servedBy.clientId,
-      });
-
-      const dbPlayerIds = {
-        playerId: actor.internalId,
-        substitutionPlayerInId: subIn.internalId,
-        suspensionServedById: servedBy.internalId,
-      };
-
       const clock = dbRowToMatchClock(game);
       if (item.eventType === "startingPlayer") {
         return playerEventToDbRow(
@@ -401,7 +354,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           },
           userId,
           game.id,
-          dbPlayerIds,
+          resolved.internal,
         );
       }
 
@@ -412,9 +365,6 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           message: "Cannot create player event: match half is not active",
         });
       }
-      // Input and review can span many seconds, so preserve the occurrence time.
-      // A fast device clock is clamped to the match clock. Rejecting it would
-      // make retries fail for as long as the match stays paused.
       if (item.half !== half)
         throw new HTTPException(409, {
           message: "The recorded half is no longer active",
@@ -432,7 +382,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
         { ...item, ellapsed_seconds: Math.min(seconds, elapsed) },
         userId,
         game.id,
-        dbPlayerIds,
+        resolved.internal,
       );
     });
 
@@ -471,17 +421,17 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       }
       throw error;
     }
+
     const itemsByClientId = new Map(items.map((item) => [item.id, item]));
     return c.json(
       inserted.map((row) => {
         const eventClientId = parseClientId(row.clientId);
         const item = itemsByClientId.get(eventClientId);
-        if (!item) throw new Error("Inserted event was not in the request");
-        return dbRowToPlayerEvent(
-          row,
-          item.game_id,
-          resolvedIdsByEventClientId.get(eventClientId),
-        );
+        const resolved = resolvedPlayerIdsByEvent.get(eventClientId);
+        if (!item || !resolved) {
+          throw new Error("Inserted event was not in the request");
+        }
+        return dbRowToPlayerEvent(row, item.game_id, resolved.external);
       }),
     );
   })

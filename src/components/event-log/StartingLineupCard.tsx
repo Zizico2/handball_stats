@@ -4,7 +4,7 @@ import type { ClientId, PlayerEvent } from "@/datamodel";
 
 interface StartingLineupCardProps {
   half: PlayerEvent["half"];
-  getPlayerLabel: (number: number, playerId?: ClientId | null) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
   startingPlayers: PlayerEvent[];
 }
 
@@ -18,9 +18,7 @@ export function StartingLineupCard({
       label={<span>{`Starting lineup · ${formatHalfLabel(half)}`}</span>}
       description={
         <small>
-          {startingPlayers
-            .map((p) => getPlayerLabel(p.player, p.playerId))
-            .join(", ")}
+          {startingPlayers.map((p) => getPlayerLabel(p.playerId)).join(", ")}
         </small>
       }
       startContent={<strong>00:00</strong>}

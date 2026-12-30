@@ -9,9 +9,8 @@ import type { ClientId, PlayerEvent } from "@/datamodel";
 
 interface EventLogProps {
   events: PlayerEvent[];
-  getPlayerLabel?: (number: number, playerId?: ClientId | null) => string;
-  playerLabels?: Record<number, string>;
-  playerNamesById?: Record<string, string>;
+  getPlayerLabel?: (playerId: ClientId) => string;
+  playerLabels?: Record<ClientId, string>;
   undoDisabled?: boolean;
   undoEventLabel?: string | null;
   onUndoLastEvent?: () => void;
@@ -21,7 +20,6 @@ export function EventLog({
   events,
   getPlayerLabel,
   playerLabels,
-  playerNamesById,
   undoDisabled = true,
   undoEventLabel = null,
   onUndoLastEvent,
@@ -31,15 +29,9 @@ export function EventLog({
       return getPlayerLabel;
     }
 
-    const labels = playerLabels ?? {};
-    const namesById = playerNamesById ?? {};
-    return (number: number, playerId?: ClientId | null) => {
-      if (playerId != null && namesById[playerId] !== undefined) {
-        return `#${number} ${namesById[playerId]}`;
-      }
-      return labels[number] ?? `#${number}`;
-    };
-  }, [getPlayerLabel, playerLabels, playerNamesById]);
+    const labels = playerLabels ?? ({} as Record<ClientId, string>);
+    return (playerId: ClientId) => labels[playerId] ?? playerId;
+  }, [getPlayerLabel, playerLabels]);
 
   return (
     <Stack gap={2}>

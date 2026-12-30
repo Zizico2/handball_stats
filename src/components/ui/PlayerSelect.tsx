@@ -1,6 +1,6 @@
 import { Selector } from "@astryxdesign/core/Selector";
-import type { ClientId } from "@/datamodel";
-import { formatPlayerLabel } from "@/lib/display/formatPlayerLabel";
+import { type ClientId, clientIdSchema } from "@/datamodel";
+import { formatPlayerLabelById } from "@/lib/display/formatPlayerLabel";
 
 interface PlayerOption {
   id: ClientId;
@@ -11,9 +11,9 @@ interface PlayerOption {
 interface PlayerSelectProps {
   label: string;
   players: PlayerOption[];
-  value: number | null;
-  onChange: (value: number | null) => void;
-  excludeNumber?: number | null;
+  value: ClientId | null;
+  onChange: (value: ClientId | null) => void;
+  excludePlayerId?: ClientId | null;
   placeholder?: string;
 }
 
@@ -22,20 +22,20 @@ export function PlayerSelect({
   players,
   value,
   onChange,
-  excludeNumber = null,
+  excludePlayerId = null,
   placeholder = "Select player",
 }: PlayerSelectProps) {
   return (
     <Selector
       label={label}
       placeholder={placeholder}
-      value={value?.toString() ?? ""}
-      onChange={(v) => onChange(v ? Number(v) : null)}
+      value={value ?? ""}
+      onChange={(v) => onChange(v ? clientIdSchema.parse(v) : null)}
       options={players
-        .filter((p) => p.number !== excludeNumber)
+        .filter((p) => p.id !== excludePlayerId)
         .map((p) => ({
-          value: String(p.number),
-          label: formatPlayerLabel(p.number, [p]),
+          value: p.id,
+          label: formatPlayerLabelById(p.id, [p]),
         }))}
     />
   );

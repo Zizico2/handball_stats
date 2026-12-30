@@ -1,7 +1,7 @@
 import type { ClientId } from "@/datamodel";
 
 interface PlayerLike {
-  id?: ClientId | null;
+  id?: ClientId;
   number: number;
   name: string;
   teamId?: ClientId;
@@ -11,19 +11,9 @@ export function formatPlayerLabel(
   number: number,
   players?: PlayerLike[],
   teamId?: ClientId,
-  playerId?: ClientId | null,
 ): string {
   if (!players) {
     return `#${number}`;
-  }
-
-  if (playerId != null) {
-    const byId = players.find(
-      (p) => p.id === playerId && (teamId === undefined || p.teamId === teamId),
-    );
-    if (byId) {
-      return `#${number} ${byId.name}`;
-    }
   }
 
   const player = players.find(
@@ -33,25 +23,18 @@ export function formatPlayerLabel(
   return player ? `#${player.number} ${player.name}` : `#${number}`;
 }
 
-export function buildPlayerLabelMap(
-  players: Array<{ number: number; name: string }>,
-): Record<number, string> {
-  return Object.fromEntries(
-    players.map((player) => [
-      player.number,
-      `#${player.number} ${player.name}`,
-    ]),
-  );
+export function formatPlayerLabelById(
+  playerId: ClientId,
+  players?: ReadonlyArray<{ id: ClientId; number: number; name: string }>,
+): string {
+  const player = players?.find((p) => p.id === playerId);
+  return player ? `#${player.number} ${player.name}` : playerId;
 }
 
-export function buildPlayerNameByIdMap(
-  players: Array<{ id?: ClientId | null; name: string }>,
-): Record<string, string> {
-  const entries: Array<[string, string]> = [];
-  for (const player of players) {
-    if (player.id != null) {
-      entries.push([player.id, player.name]);
-    }
-  }
-  return Object.fromEntries(entries);
+export function buildPlayerLabelByIdMap(
+  players: ReadonlyArray<{ id: ClientId; number: number; name: string }>,
+): Record<ClientId, string> {
+  return Object.fromEntries(
+    players.map((player) => [player.id, `#${player.number} ${player.name}`]),
+  ) as Record<ClientId, string>;
 }

@@ -6,7 +6,7 @@ import { formatMatchTime } from "@/lib/display/formatMatchTime";
 
 interface EventLogCardProps {
   event: PlayerEvent;
-  getPlayerLabel: (number: number, playerId?: ClientId | null) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
 }
 
 export function EventLogCard({ event, getPlayerLabel }: EventLogCardProps) {
@@ -23,15 +23,15 @@ export function EventLogCard({ event, getPlayerLabel }: EventLogCardProps) {
           .filter(Boolean)
           .join(" · ")
       : event.eventType === "substitution"
-        ? `In ${getPlayerLabel(event.event.playerIn, event.event.playerInId)}`
+        ? `In ${getPlayerLabel(event.event.playerInId)}`
         : event.eventType === "twoMinuteSuspension"
-          ? `Served by ${getPlayerLabel(event.event.servedBy, event.event.servedById)}`
+          ? `Served by ${getPlayerLabel(event.event.servedById)}`
           : "";
   return (
     <ListItem
       startContent={<strong>{formatMatchTime(event.ellapsed_seconds)}</strong>}
       label={
-        <span>{`${getPlayerLabel(event.player, event.playerId)} · ${event.eventType === "startingPlayer" ? "Starting lineup" : eventLabels[event.eventType]}`}</span>
+        <span>{`${getPlayerLabel(event.playerId)} · ${event.eventType === "startingPlayer" ? "Starting lineup" : eventLabels[event.eventType]}`}</span>
       }
       description={
         <small>

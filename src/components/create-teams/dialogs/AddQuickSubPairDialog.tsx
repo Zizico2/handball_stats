@@ -5,12 +5,12 @@ import { useState } from "react";
 import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { PlayerSelect } from "@/components/ui/PlayerSelect";
-import type { QuickSubPair, TeamPlayer } from "@/datamodel";
+import type { ClientId, QuickSubPair, TeamPlayer } from "@/datamodel";
 
 interface AddQuickSubPairDialogProps {
   existingPairs: QuickSubPair[];
   isOpen: boolean;
-  onAdd: (numberA: number, numberB: number) => void;
+  onAdd: (playerAId: ClientId, playerBId: ClientId) => void;
   onCancel: () => void;
   players: TeamPlayer[];
 }
@@ -22,32 +22,35 @@ export function AddQuickSubPairDialog({
   onCancel,
   players,
 }: AddQuickSubPairDialogProps) {
-  const [playerA, setPlayerA] = useState<number | null>(null);
-  const [playerB, setPlayerB] = useState<number | null>(null);
+  const [playerAId, setPlayerAId] = useState<ClientId | null>(null);
+  const [playerBId, setPlayerBId] = useState<ClientId | null>(null);
 
   const handleCancel = () => {
-    setPlayerA(null);
-    setPlayerB(null);
+    setPlayerAId(null);
+    setPlayerBId(null);
     onCancel();
   };
 
   const isDuplicate =
-    playerA !== null &&
-    playerB !== null &&
+    playerAId !== null &&
+    playerBId !== null &&
     existingPairs.some(
       (pair) =>
-        (pair.playerNumberA === playerA && pair.playerNumberB === playerB) ||
-        (pair.playerNumberA === playerB && pair.playerNumberB === playerA),
+        (pair.playerAId === playerAId && pair.playerBId === playerBId) ||
+        (pair.playerAId === playerBId && pair.playerBId === playerAId),
     );
 
   const isValid =
-    playerA !== null && playerB !== null && playerA !== playerB && !isDuplicate;
+    playerAId !== null &&
+    playerBId !== null &&
+    playerAId !== playerBId &&
+    !isDuplicate;
 
   const handleSubmit = () => {
-    if (!isValid || playerA === null || playerB === null) return;
-    onAdd(playerA, playerB);
-    setPlayerA(null);
-    setPlayerB(null);
+    if (!isValid || playerAId === null || playerBId === null) return;
+    onAdd(playerAId, playerBId);
+    setPlayerAId(null);
+    setPlayerBId(null);
   };
 
   return (
@@ -62,11 +65,11 @@ export function AddQuickSubPairDialog({
       </p>
 
       <PlayerSelect
-        excludeNumber={playerB}
+        excludePlayerId={playerBId}
         label="Player A"
         players={players}
-        value={playerA}
-        onChange={setPlayerA}
+        value={playerAId}
+        onChange={setPlayerAId}
       />
 
       <Stack gap={2}>
@@ -74,11 +77,11 @@ export function AddQuickSubPairDialog({
       </Stack>
 
       <PlayerSelect
-        excludeNumber={playerA}
+        excludePlayerId={playerAId}
         label="Player B"
         players={players}
-        value={playerB}
-        onChange={setPlayerB}
+        value={playerBId}
+        onChange={setPlayerBId}
       />
 
       {isDuplicate ? <p>This pair already exists.</p> : null}

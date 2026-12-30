@@ -12,6 +12,7 @@ export const gamePlayersRoutes = new Hono<ApiEnv>().get("/", async (c) => {
     .select({
       player: schema.gamePlayers,
       gameClientId: schema.games.clientId,
+      playerClientId: schema.teamPlayers.clientId,
     })
     .from(schema.gamePlayers)
     .innerJoin(
@@ -21,13 +22,19 @@ export const gamePlayersRoutes = new Hono<ApiEnv>().get("/", async (c) => {
         eq(schema.games.id, schema.gamePlayers.gameId),
       ),
     )
+    .innerJoin(
+      schema.teamPlayers,
+      and(
+        eq(schema.teamPlayers.userId, schema.gamePlayers.userId),
+        eq(schema.teamPlayers.id, schema.gamePlayers.teamPlayerId),
+      ),
+    )
     .where(eq(schema.gamePlayers.userId, userId))
     .orderBy(asc(schema.gamePlayers.number), asc(schema.gamePlayers.id));
 
   return c.json(
-    rows.flatMap(({ player, gameClientId }) => {
-      const mapped = dbRowToGamePlayer(player, gameClientId);
-      return mapped ? [mapped] : [];
-    }),
+    rows.map(({ player, gameClientId, playerClientId }) =>
+      dbRowToGamePlayer(player, gameClientId, playerClientId),
+    ),
   );
 });

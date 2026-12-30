@@ -6,7 +6,7 @@ import type { ClientId, PlayerEvent } from "@/datamodel";
 
 interface EventLogTimelineProps {
   events: PlayerEvent[];
-  getPlayerLabel: (number: number, playerId?: ClientId | null) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
 }
 
 export function EventLogTimeline({

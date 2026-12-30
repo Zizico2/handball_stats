@@ -81,34 +81,34 @@ export function useActiveGameData() {
     [activeGameEvents, currentHalfForStarting],
   );
 
-  const startingPlayerNumbers = useMemo(
-    () => startingEvents.map((event) => event.player),
+  const startingPlayerIds = useMemo(
+    () => startingEvents.map((event) => event.playerId),
     [startingEvents],
   );
 
-  const firstHalfStartingPlayerNumbers = useMemo(
+  const firstHalfStartingPlayerIds = useMemo(
     () =>
       activeGameEvents
         .filter(
           (event) =>
             event.eventType === "startingPlayer" && event.half === "firstHalf",
         )
-        .map((event) => event.player),
+        .map((event) => event.playerId),
     [activeGameEvents],
   );
 
-  const secondHalfStartingPlayerNumbers = useMemo(
+  const secondHalfStartingPlayerIds = useMemo(
     () =>
       activeGameEvents
         .filter(
           (event) =>
             event.eventType === "startingPlayer" && event.half === "secondHalf",
         )
-        .map((event) => event.player),
+        .map((event) => event.playerId),
     [activeGameEvents],
   );
 
-  const activePlayerNumbers = useMemo(
+  const activePlayerIds = useMemo(
     () => getActivePlayers(activeGameEvents),
     [activeGameEvents],
   );
@@ -142,16 +142,15 @@ export function useActiveGameData() {
     activeGame,
     activeGameData,
     activeGameEvents,
-    activePlayerNumbers,
+    activePlayerIds,
     activeSuspensions,
     currentHalfForStarting,
-    firstHalfStartingPlayerNumbers,
+    firstHalfStartingPlayerIds,
     matchStatus,
-    secondHalfStartingPlayerNumbers,
+    secondHalfStartingPlayerIds,
     selectedTeamPlayers,
-    startingPlayerNumbers,
+    startingPlayerIds,
     teamName,
-    teamPlayers,
     teamQuickSubPairs,
   };
 }

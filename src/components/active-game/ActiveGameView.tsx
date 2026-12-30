@@ -35,6 +35,7 @@ import {
   useDesktop,
 } from "@/components/ui/Court";
 import type {
+  ClientId,
   EventGroup,
   EventStamp,
   PlayerEvent,
@@ -50,10 +51,10 @@ import { useVoiceInput } from "./hooks/useVoiceInput";
 
 interface ActiveGameViewProps {
   activeGameEvents: PlayerEvent[];
-  activePlayerNumbers: Set<number>;
+  activePlayerIds: Set<ClientId>;
   activeSuspensions: ActiveSuspension[];
   eventButtonsDisabled: boolean;
-  getPlayerLabel: (number: number) => string;
+  getPlayerLabel: (playerId: ClientId) => string;
   hasActiveGame: boolean;
   matchClock: { minutes: number; seconds: number };
   onCommitVoiceEvent: (draft: PlayerEventDraft, stamp: EventStamp) => void;
@@ -67,7 +68,7 @@ interface ActiveGameViewProps {
   onUndoLastEvent: () => void;
 
   selectedTeamPlayers: TeamPlayer[];
-  startingPlayerNumbers: number[];
+  startingPlayerIds: ClientId[];
   undoDisabled: boolean;
   undoEventLabel: string | null;
 }
@@ -94,7 +95,7 @@ function runPrimaryClockAction(
 
 export function ActiveGameView({
   activeGameEvents,
-  activePlayerNumbers,
+  activePlayerIds,
   activeSuspensions,
   eventButtonsDisabled,
   getPlayerLabel,
@@ -106,14 +107,14 @@ export function ActiveGameView({
   onUndoLastEvent,
   onEndSuspension,
   selectedTeamPlayers,
-  startingPlayerNumbers,
+  startingPlayerIds,
   undoDisabled,
   undoEventLabel,
   voiceStamp,
 }: ActiveGameViewProps) {
   const voice = useVoiceInput({
     players: selectedTeamPlayers,
-    activePlayerNumbers,
+    activePlayerIds,
     activeSuspensions,
     stamp: voiceStamp,
     disabled: eventButtonsDisabled,
@@ -168,11 +169,11 @@ export function ActiveGameView({
   );
   const players = (
     <Stack padding={4}>
-      {startingPlayerNumbers.length === 0 ? (
+      {startingPlayerIds.length === 0 ? (
         <StartingLineupPrompt onSetStartingLineup={onSetStartingLineup} />
       ) : (
         <OnCourtChips
-          activePlayerNumbers={activePlayerNumbers}
+          activePlayerIds={activePlayerIds}
           selectedTeamPlayers={selectedTeamPlayers}
         />
       )}

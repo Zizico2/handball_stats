@@ -21,7 +21,7 @@ vi.mock("@/server/db", () => ({
 const {
   getPastGameLog,
   getPastGamePlayerEventsCsv,
-  PAST_GAME_EVENTS_CSV_COLUMN_KEYS,
+  PLAYER_EVENTS_CSV_COLUMN_KEYS,
 } = await import("@/server/gameHistory");
 const { gamePlayersRoutes } = await import(
   "@/server/api/routes/collections/gamePlayers"
@@ -38,7 +38,6 @@ const OTHER_USER_ID = "other-user-snapshot";
 const TEAM_ID = testClientId(1);
 const OTHER_TEAM_ID = testClientId(2);
 const GAME_ID = testClientId(10);
-const LEGACY_GAME_ID = testClientId(11);
 const MADALENA_ID = testClientId(21);
 const INES_ID = testClientId(22);
 const SOFIA_ID = testClientId(25);
@@ -107,7 +106,7 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     await resetAppTables();
   });
 
-  test("startGame atomically snapshots only active home team players with stable internal and client IDs", async () => {
+  test("startGame atomically snapshots only active home team players with stable internal FK", async () => {
     const db = getTestDb();
     const { team, insertedPlayers } = await seedHomeTeamWithRoster();
 
@@ -150,24 +149,19 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
       );
 
     expect(
-      snapshotRows.map(
-        ({ teamPlayerId, teamPlayerClientId, name, number }) => ({
-          teamPlayerId,
-          teamPlayerClientId,
-          name,
-          number,
-        }),
-      ),
+      snapshotRows.map(({ teamPlayerId, name, number }) => ({
+        teamPlayerId,
+        name,
+        number,
+      })),
     ).toEqual([
       {
         teamPlayerId: insertedPlayers[0].id,
-        teamPlayerClientId: MADALENA_ID,
         name: "Madalena",
         number: 7,
       },
       {
         teamPlayerId: insertedPlayers[1].id,
-        teamPlayerClientId: INES_ID,
         name: "Ines",
         number: 12,
       },
@@ -197,7 +191,7 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     ).rejects.toThrow(StartGameRosterTooSmallError);
   });
 
-  test("player-events API persists stable player IDs, validates provided IDs, and survives soft-deleting #7 Madalena for #7 Sofia", async () => {
+  test("player-events API stores FK player IDs and preserves Madalena in history and CSV after reassigning #7 to Sofia", async () => {
     const db = getTestDb();
     const { team, insertedPlayers } = await seedHomeTeamWithRoster();
 
@@ -207,7 +201,6 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
       createdAt: "2026-04-01T18:00:00.000Z",
     });
 
-    // Move match to firstHalf so live events are accepted.
     await db
       .update(schema.games)
       .set({
@@ -233,7 +226,6 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
           {
             id: testClientId(30),
             sequence: null,
-            player: 7,
             playerId: testClientId(99),
             game_id: GAME_ID,
             ellapsed_seconds: 30,
@@ -247,7 +239,6 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     );
     expect(invalidResponse.status).toBe(400);
 
-    // Insert a shot (explicit playerId) and a substitution (auto-resolved from game_players).
     const postResponse = await playerEventsRoutes.request(
       "/",
       {
@@ -257,7 +248,6 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
           {
             id: testClientId(31),
             sequence: null,
-            player: 7,
             playerId: MADALENA_ID,
             game_id: GAME_ID,
             ellapsed_seconds: 45,
@@ -274,14 +264,14 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
           {
             id: testClientId(32),
             sequence: null,
-            player: 12,
+            playerId: INES_ID,
             game_id: GAME_ID,
             ellapsed_seconds: 120,
             half: "firstHalf",
             eventType: "substitution",
             eventGroup: "substitution",
             event: {
-              playerIn: 7,
+              playerInId: MADALENA_ID,
             },
           },
         ]),
@@ -291,14 +281,14 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     expect(postResponse.status).toBe(200);
     const created = (await postResponse.json()) as Array<{
       id: string;
-      playerId?: string;
+      playerId: string;
       event?: { playerInId?: string };
     }>;
     expect(created[0]?.playerId).toBe(MADALENA_ID);
     expect(created[1]?.playerId).toBe(INES_ID);
     expect(created[1]?.event?.playerInId).toBe(MADALENA_ID);
 
-    // Verify internal integer IDs were persisted on player_events.
+    // Verify internal integer FKs were persisted on player_events.
     const storedEvents = await db
       .select()
       .from(schema.playerEvents)
@@ -349,7 +339,7 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     );
     expect(getEventsResponse.status).toBe(200);
     const fetchedEvents = (await getEventsResponse.json()) as Array<{
-      playerId?: string;
+      playerId: string;
       event?: { playerInId?: string };
     }>;
     expect(fetchedEvents[0]?.playerId).toBe(MADALENA_ID);
@@ -362,8 +352,6 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
 
     const log = await getPastGameLog(GAME_ID);
     expect(log).not.toBeNull();
-    expect(log?.hasRosterSnapshot).toBe(true);
-    expect(log?.unresolvedPlayerNumbers).toEqual([]);
     expect(log?.players).toEqual([
       { id: MADALENA_ID, name: "Madalena", number: 7 },
       { id: INES_ID, name: "Ines", number: 12 },
@@ -373,7 +361,7 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     const csvPayload = await getPastGamePlayerEventsCsv(GAME_ID);
     expect(csvPayload).not.toBeNull();
     const lines = (csvPayload?.csv ?? "").trim().split("\n");
-    expect(lines[0]).toBe(PAST_GAME_EVENTS_CSV_COLUMN_KEYS.join(","));
+    expect(lines[0]).toBe(PLAYER_EVENTS_CSV_COLUMN_KEYS.join(","));
     expect(lines[1]).toContain(MADALENA_ID);
     expect(lines[1]).toContain("Madalena");
     expect(lines[1]).not.toContain("Sofia");
@@ -382,114 +370,6 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     expect(lines[2]).toContain(MADALENA_ID);
     expect(lines[2]).toContain("Madalena");
     expect(lines[2]).not.toContain("Sofia");
-  });
-
-  test("legacy games without game_players fall back to active team_players and report missing numbers", async () => {
-    const db = getTestDb();
-    const { team } = await seedHomeTeamWithRoster();
-
-    const [legacyGame] = await db
-      .insert(schema.games)
-      .values({
-        userId: USER_ID,
-        clientId: LEGACY_GAME_ID,
-        homeTeamId: team.id,
-        createdAt: "2025-11-10T18:00:00.000Z",
-      })
-      .returning();
-
-    await db.insert(schema.playerEvents).values([
-      {
-        userId: USER_ID,
-        clientId: testClientId(41),
-        player: 7,
-        gameId: legacyGame.id,
-        ellapsedSeconds: 60,
-        eventType: "shot",
-        eventGroup: "attack",
-        half: "firstHalf",
-        shotGoal: true,
-        shotDirection: "OnTarget",
-        shotAim: "TopLeft",
-        shotPosition: "9m+",
-      },
-      {
-        userId: USER_ID,
-        clientId: testClientId(42),
-        player: 19,
-        gameId: legacyGame.id,
-        ellapsedSeconds: 90,
-        eventType: "substitution",
-        eventGroup: "substitution",
-        half: "firstHalf",
-        substitutionPlayerIn: 25,
-      },
-      {
-        userId: USER_ID,
-        clientId: testClientId(43),
-        player: 12,
-        gameId: legacyGame.id,
-        ellapsedSeconds: 150,
-        eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
-        half: "firstHalf",
-        suspensionServedBy: 30,
-      },
-    ]);
-
-    const log = await getPastGameLog(LEGACY_GAME_ID);
-    expect(log).not.toBeNull();
-    expect(log?.hasRosterSnapshot).toBe(false);
-    expect(log?.players).toEqual([
-      { id: MADALENA_ID, name: "Madalena", number: 7 },
-      { id: INES_ID, name: "Ines", number: 12 },
-    ]);
-    expect(log?.unresolvedPlayerNumbers).toEqual([19, 25, 30]);
-
-    const csvPayload = await getPastGamePlayerEventsCsv(LEGACY_GAME_ID);
-    const lines = (csvPayload?.csv ?? "").trim().split("\n");
-    expect(lines[1]).toContain("Madalena");
-    // Unresolved players keep their recorded numbers with blank metadata cells.
-    expect(lines[2]?.startsWith("19,")).toBe(true);
-    expect(lines[2]?.endsWith(",,,,,,")).toBe(true);
-  });
-
-  test("snapshot game flags events whose shirt number is absent from the snapshot", async () => {
-    const db = getTestDb();
-    await seedHomeTeamWithRoster();
-
-    await startGame(db, USER_ID, {
-      id: GAME_ID,
-      homeTeamId: TEAM_ID,
-      createdAt: "2026-04-01T18:00:00.000Z",
-    });
-
-    const game = await db
-      .select()
-      .from(schema.games)
-      .where(
-        and(
-          eq(schema.games.userId, USER_ID),
-          eq(schema.games.clientId, GAME_ID),
-        ),
-      )
-      .get();
-    if (!game) throw new Error("Expected started game row");
-
-    await db.insert(schema.playerEvents).values({
-      userId: USER_ID,
-      clientId: testClientId(51),
-      player: 44,
-      gameId: game.id,
-      ellapsedSeconds: 30,
-      eventType: "lostBall",
-      eventGroup: "attack",
-      half: "firstHalf",
-    });
-
-    const log = await getPastGameLog(GAME_ID);
-    expect(log?.hasRosterSnapshot).toBe(true);
-    expect(log?.unresolvedPlayerNumbers).toEqual([44]);
   });
 
   test("adding a late player mid-match adds them to the active game snapshot without overwriting reused numbers", async () => {
@@ -574,11 +454,11 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     ).toHaveLength(1);
   });
 
-  test("database rejects orphaned game_players rows for game_id and team_player_id", async () => {
+  test("database enforces foreign keys on game_players and player_events", async () => {
     const db = getTestDb();
     await expect(
       db.$client.execute(
-        "INSERT INTO game_players (user_id, game_id, team_player_id, team_player_client_id, name, number) VALUES ('orphan', -1, NULL, NULL, 'Ghost', 9)",
+        "INSERT INTO game_players (user_id, game_id, team_player_id, name, number) VALUES ('orphan', -1, -1, 'Ghost', 9)",
       ),
     ).rejects.toThrow(/foreign key/i);
 
@@ -602,8 +482,15 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
 
     await expect(
       db.$client.execute({
-        sql: "INSERT INTO game_players (user_id, game_id, team_player_id, team_player_client_id, name, number) VALUES (?, ?, ?, NULL, 'Ghost', 9)",
+        sql: "INSERT INTO game_players (user_id, game_id, team_player_id, name, number) VALUES (?, ?, ?, 'Ghost', 9)",
         args: [USER_ID, game.id, -999],
+      }),
+    ).rejects.toThrow(/foreign key/i);
+
+    await expect(
+      db.$client.execute({
+        sql: "INSERT INTO player_events (user_id, client_id, player_id, game_id, ellapsed_seconds, event_type, event_group, half) VALUES (?, ?, ?, ?, 10, 'lostBall', 'attack', 'firstHalf')",
+        args: [USER_ID, testClientId(90), -999, game.id],
       }),
     ).rejects.toThrow(/foreign key/i);
   });
