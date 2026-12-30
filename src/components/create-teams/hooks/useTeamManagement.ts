@@ -158,11 +158,28 @@ export function useTeamManagement() {
     }
   };
 
-  const handleDeletePlayer = (player: TeamPlayer) => {
-    for (const pair of quickSubPairs.data.filter((candidate) =>
+  const handleDeletePlayer = async (player: TeamPlayer) => {
+    const affectedPairs = quickSubPairs.data.filter((candidate) =>
       quickSubPairReferencesPlayer(candidate, player),
-    )) {
-      collections.quickSubPairsCollection.delete(pair.id);
+    );
+    if (
+      affectedPairs.some(
+        (pair) =>
+          collections.quickSubPairsCollection.get(pair.id) === undefined,
+      )
+    ) {
+      await collections.quickSubPairsCollection.utils.refetch();
+    }
+    for (const pair of affectedPairs) {
+      if (collections.quickSubPairsCollection.get(pair.id) !== undefined) {
+        collections.quickSubPairsCollection.delete(pair.id);
+      }
+    }
+    if (collections.teamPlayersCollection.get(player.id) === undefined) {
+      await collections.teamPlayersCollection.utils.refetch();
+      if (collections.teamPlayersCollection.get(player.id) === undefined) {
+        return;
+      }
     }
     collections.teamPlayersCollection.delete(player.id);
   };
