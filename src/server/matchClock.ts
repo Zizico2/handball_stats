@@ -61,6 +61,7 @@ interface ClockTransition {
     clockPhase?: MatchPhase;
     clockAccumulatedMs?: number | SQL;
     clockRunningSinceMs: number | null;
+    firstHalfDurationMs?: number | null | SQL;
   };
 }
 
@@ -78,6 +79,7 @@ function transitionFor(
           clockPhase: "firstHalf",
           clockAccumulatedMs: 0,
           clockRunningSinceMs: nowMs,
+          firstHalfDurationMs: null,
         },
       };
     case "startHalftime":
@@ -87,6 +89,7 @@ function transitionFor(
           clockPhase: "halftime",
           clockAccumulatedMs: accumulated,
           clockRunningSinceMs: null,
+          firstHalfDurationMs: accumulated,
         },
       };
     case "startSecondHalf":
@@ -96,6 +99,7 @@ function transitionFor(
           clockPhase: "secondHalf",
           clockAccumulatedMs: 0,
           clockRunningSinceMs: nowMs,
+          firstHalfDurationMs: sql`coalesce(${games.firstHalfDurationMs}, ${accumulated})`,
         },
       };
     case "pause":

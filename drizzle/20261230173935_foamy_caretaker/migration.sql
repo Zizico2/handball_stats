@@ -1,0 +1,1 @@
+ALTER TABLE `games` ADD `first_half_duration_ms` integer;

@@ -28,6 +28,7 @@ type EventMachineSend = ActorRefFrom<typeof eventMachine>["send"];
 interface ActiveGameEventDialogsProps {
   activePlayerNumbers: Set<number>;
   activeSuspensions: ActiveSuspension[];
+  disqualifiedPlayerNumbers: ReadonlySet<number>;
   getPlayerLabel: (number: number) => string;
   isSuspensionEndBlocked: boolean;
   isSavingQuickSub: boolean;
@@ -57,6 +58,7 @@ interface PendingPlayerSelection {
 export function ActiveGameEventDialogs({
   activePlayerNumbers,
   activeSuspensions,
+  disqualifiedPlayerNumbers,
   getPlayerLabel,
   isSuspensionEndBlocked,
   isSavingQuickSub,
@@ -168,6 +170,7 @@ export function ActiveGameEventDialogs({
           activePlayerNumbers={activePlayerNumbers}
           activeSuspensions={activeSuspensions}
           currentStartingNumbers={startingPlayerNumbers}
+          disqualifiedPlayerNumbers={disqualifiedPlayerNumbers}
           isSaving={isSavingStarting7}
           open={starting7DialogOpen}
           players={selectedTeamPlayers}

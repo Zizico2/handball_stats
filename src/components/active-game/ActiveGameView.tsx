@@ -21,10 +21,14 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { EventGroupButtons } from "@/components/active-game/EventGroupButtons";
 import { MatchClock } from "@/components/active-game/MatchClock";
 import {
+  ActiveSuspensionsStrip,
   OnCourtChips,
   StartingLineupPrompt,
 } from "@/components/active-game/OnCourtChips";
-import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
+import type {
+  ActiveSuspension,
+  TimedActiveSuspension,
+} from "@/components/active-game/utils/activeSuspensions";
 import { VoiceInput } from "@/components/active-game/VoiceInput";
 import { EventLog } from "@/components/event-log/EventLog";
 import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
@@ -52,10 +56,12 @@ interface ActiveGameViewProps {
   activeGameEvents: PlayerEvent[];
   activePlayerNumbers: Set<number>;
   activeSuspensions: ActiveSuspension[];
+  endSuspensionDisabled: boolean;
   eventButtonsDisabled: boolean;
   getPlayerLabel: (number: number) => string;
   hasActiveGame: boolean;
   matchClock: { minutes: number; seconds: number };
+  timedActiveSuspensions: TimedActiveSuspension[];
   onCommitVoiceEvent: (draft: PlayerEventDraft, stamp: EventStamp) => void;
   onEndSuspension: (
     suspension: ActiveSuspension,
@@ -96,10 +102,12 @@ export function ActiveGameView({
   activeGameEvents,
   activePlayerNumbers,
   activeSuspensions,
+  endSuspensionDisabled,
   eventButtonsDisabled,
   getPlayerLabel,
   hasActiveGame,
   matchClock,
+  timedActiveSuspensions,
   onCommitVoiceEvent,
   onRecordEvent,
   onSetStartingLineup,
@@ -167,7 +175,7 @@ export function ActiveGameView({
     </Stack>
   );
   const players = (
-    <Stack padding={4}>
+    <Stack padding={4} gap={3}>
       {startingPlayerNumbers.length === 0 ? (
         <StartingLineupPrompt onSetStartingLineup={onSetStartingLineup} />
       ) : (
@@ -176,6 +184,17 @@ export function ActiveGameView({
           selectedTeamPlayers={selectedTeamPlayers}
         />
       )}
+      <ActiveSuspensionsStrip
+        suspensions={timedActiveSuspensions}
+        getPlayerLabel={getPlayerLabel}
+        canEnd={voiceStamp !== null}
+        endDisabled={endSuspensionDisabled || voice.busy}
+        onEndSuspension={(suspension) =>
+          voiceStamp
+            ? onEndSuspension(suspension, voiceStamp)
+            : Promise.resolve(false)
+        }
+      />
     </Stack>
   );
   const actions = (

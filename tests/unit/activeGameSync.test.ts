@@ -14,6 +14,7 @@ function activeGame(version: number, accumulatedMs = 0): ActiveGame {
       phase: "firstHalf",
       accumulatedMs,
       runningSinceMs: null,
+      firstHalfDurationMs: null,
       version,
     },
   };

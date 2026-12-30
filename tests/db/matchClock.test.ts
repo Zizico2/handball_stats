@@ -73,30 +73,35 @@ describe("match clock commands (libSQL)", () => {
       phase: "firstHalf",
       accumulatedMs: 0,
       runningSinceMs: START,
+      firstHalfDurationMs: null,
       version: 1,
     });
     expect(clockOf(await send(pause, 60))).toEqual({
       phase: "firstHalf",
       accumulatedMs: 60_000,
       runningSinceMs: null,
+      firstHalfDurationMs: null,
       version: 2,
     });
     expect(clockOf(await send(resume, 105))).toEqual({
       phase: "firstHalf",
       accumulatedMs: 60_000,
       runningSinceMs: START + 105_000,
+      firstHalfDurationMs: null,
       version: 3,
     });
     expect(clockOf(await send({ type: "startHalftime" }, 135))).toEqual({
       phase: "halftime",
       accumulatedMs: 90_000,
       runningSinceMs: null,
+      firstHalfDurationMs: 90_000,
       version: 4,
     });
     expect(clockOf(await send({ type: "startSecondHalf" }, 735))).toEqual({
       phase: "secondHalf",
       accumulatedMs: 0,
       runningSinceMs: START + 735_000,
+      firstHalfDurationMs: 90_000,
       version: 5,
     });
   });
@@ -108,6 +113,20 @@ describe("match clock commands (libSQL)", () => {
       phase: "halftime",
       accumulatedMs: 20_000,
       runningSinceMs: null,
+      firstHalfDurationMs: 20_000,
+    });
+  });
+
+  test("direct firstHalf to secondHalf records firstHalfDurationMs", async () => {
+    await send({ type: "startFirstHalf" }, 0);
+    await send(pause, 40);
+    await send(resume, 100);
+    expect(clockOf(await send({ type: "startSecondHalf" }, 150))).toEqual({
+      phase: "secondHalf",
+      accumulatedMs: 0,
+      runningSinceMs: START + 150_000,
+      firstHalfDurationMs: 90_000,
+      version: 4,
     });
   });
 

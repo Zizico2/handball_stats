@@ -13,6 +13,7 @@ const STOPPED: MatchClock = {
   phase: "notStarted",
   accumulatedMs: 0,
   runningSinceMs: null,
+  firstHalfDurationMs: null,
   version: 0,
 };
 

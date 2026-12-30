@@ -323,6 +323,8 @@ export const matchClockSchema = z.object({
   accumulatedMs: z.int().nonnegative(),
   /** Server time when the current run began, or null while stopped. */
   runningSinceMs: z.int().nullable(),
+  /** Final play time of the first half once ended, used to carry suspensions across halves. */
+  firstHalfDurationMs: z.int().nonnegative().nullable().default(null),
   /** Increases with every change, so clients can discard older responses. */
   version: z.int().nonnegative(),
 });
