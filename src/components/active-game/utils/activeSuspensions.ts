@@ -104,14 +104,12 @@ export function getSuspensionRemainingSeconds(
   }
 
   if (matchStatus === "halftime") {
-    if (suspension.half !== "firstHalf") {
+    if (suspension.half !== "firstHalf" || firstHalfDurationSeconds === null) {
       return SUSPENSION_DURATION_SECONDS;
     }
-    const firstHalfEndSeconds =
-      firstHalfDurationSeconds ?? currentHalfElapsedSeconds;
     const elapsed = Math.max(
       0,
-      firstHalfEndSeconds - suspension.ellapsedSeconds,
+      firstHalfDurationSeconds - suspension.ellapsedSeconds,
     );
     return Math.max(0, SUSPENSION_DURATION_SECONDS - elapsed);
   }

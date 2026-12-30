@@ -732,8 +732,9 @@ test.describe("voice event input", () => {
     await selectVoiceOptions(page, "Browser speech", "Rules");
     await speak(page, "7 suspension");
     await save(page).click();
-    await speak(page, "12 suspension served by 7");
+    await speak(page, "7 suspension served by 12");
     await save(page).click();
+    await page.getByRole("button", { name: "Continue anyway" }).click();
     await speak(page, "end suspension 7");
     await expect(
       page.getByText("More than one active suspension involves #7"),
