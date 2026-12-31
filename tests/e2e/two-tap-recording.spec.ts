@@ -54,12 +54,12 @@ test("2-tap Goal, + Details enrichment, Back step, on-court quick actions, bench
   ).toBeVisible();
   await button("#7 Alex").click();
   await expect(button("Reconcile score")).toHaveText("1 – 0");
-  await expect(page.getByText("+ Details")).toBeVisible();
+  await expect(page.getByText("+ Details").first()).toBeVisible();
 
   // Reload and confirm quick goal persists without "other" position
   await page.reload();
   await expect(button("Reconcile score")).toHaveText("1 – 0");
-  await expect(page.getByText("+ Details")).toBeVisible();
+  await expect(page.getByText("+ Details").first()).toBeVisible();
 
   // Enrich via tapping the event row (+ Details)
   await page.getByText("#7 Alex · Shot").first().click();

@@ -12,6 +12,7 @@ interface EventLogProps {
   events: PlayerEvent[];
   getPlayerLabel?: (playerId: ClientId) => string;
   playerLabels?: Record<ClientId, string>;
+  hideHeader?: boolean;
   undoDisabled?: boolean;
   undoEventLabel?: string | null;
   onUndoLastEvent?: () => void;
@@ -24,6 +25,7 @@ export function EventLog({
   events,
   getPlayerLabel,
   playerLabels,
+  hideHeader = false,
   undoDisabled = true,
   undoEventLabel = null,
   onUndoLastEvent,
@@ -41,7 +43,7 @@ export function EventLog({
 
   return (
     <Stack gap={2}>
-      {onUndoLastEvent ? (
+      {hideHeader ? null : onUndoLastEvent ? (
         <UndoLastEventControl
           disabled={undoDisabled}
           eventLabel={undoEventLabel}

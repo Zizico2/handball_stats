@@ -168,6 +168,10 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     stamp: EventStamp;
   } | null>(null);
   const [benchSubPickerOpen, setBenchSubPickerOpen] = useState(false);
+  const [lastUndone, setLastUndone] = useState<{
+    event: PlayerEvent;
+    summary: string;
+  } | null>(null);
 
   const [pendingExternalSuspensionAction, setPendingExternalSuspensionAction] =
     useState<PendingExternalSuspensionAction | null>(null);
@@ -238,6 +242,19 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     disqualifiedPlayerIds,
   ]);
 
+  useEffect(() => {
+    if (!lastUndone) return;
+    if (
+      activeGameData?.gameId !== lastUndone.event.game_id ||
+      activeHalf !== lastUndone.event.half
+    ) {
+      setLastUndone(null);
+      return;
+    }
+    const timer = setTimeout(() => setLastUndone(null), 6000);
+    return () => clearTimeout(timer);
+  }, [activeGameData?.gameId, activeHalf, lastUndone]);
+
   const lastUndoableEvent = getLastUndoableEvent(activeGameEvents);
   const undoEventLabel =
     lastUndoableEvent == null
@@ -254,6 +271,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
               const tx = insertPlayerEvent(collections, input);
               await awaitPlayerEventPersistence(collections, tx);
               markMatchSaved();
+              setLastUndone(null);
               const {
                 activePlayerIds: currentActive,
                 disqualifiedPlayerIds: currentDq,
@@ -786,9 +804,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   );
 
   const undoEventById = useCallback(
-    async (eventId: ClientId) => {
+    async (eventId: ClientId): Promise<boolean> => {
       if (isUndoingLastEvent || matchSync.status === "saving") {
-        return;
+        return false;
       }
 
       setIsUndoingLastEvent(true);
@@ -799,18 +817,19 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           await refreshActiveMatchCollections(collections);
           if (collections.playerEventsCollection.get(eventId) === undefined) {
             markMatchFailed(STALE_EVENT_REMOVED_MESSAGE, null);
-            return;
+            return false;
           }
         }
 
         const tx = collections.playerEventsCollection.delete(eventId);
         await awaitPlayerEventDeletionPersistence(collections, tx, eventId);
         markMatchSaved();
+        return true;
       } catch (error) {
         const conflictMessage = getStaleMatchConflictMessage(error);
         if (conflictMessage) {
           markMatchFailed(conflictMessage, null);
-          return;
+          return false;
         }
         console.error("Failed to undo last event", error);
         markMatchFailed(
@@ -819,6 +838,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
             void undoEventById(eventId);
           },
         );
+        return false;
       } finally {
         setIsUndoingLastEvent(false);
       }
@@ -840,6 +860,40 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     }
     void undoEventById(event.id);
   }, [activeGameEvents, undoEventById]);
+
+  const handleQuickUndo = useCallback(
+    async (event: PlayerEvent) => {
+      const summary = formatUndoEventLabel(event, getPlayerLabel);
+      const removed = await undoEventById(event.id);
+      if (removed) {
+        setLastUndone({ event, summary });
+      }
+    },
+    [getPlayerLabel, undoEventById],
+  );
+
+  const handleRedoLastUndone = useCallback(() => {
+    if (
+      !lastUndone ||
+      !activeGameData ||
+      activeHalf !== lastUndone.event.half
+    ) {
+      return;
+    }
+    if (!eventActor.getSnapshot().matches("idle")) {
+      return;
+    }
+    const { event } = lastUndone;
+    setLastUndone(null);
+    send({
+      type: "COMMIT",
+      playerEvent: {
+        ...event,
+        id: createClientId(),
+        sequence: null,
+      },
+    });
+  }, [activeGameData, activeHalf, eventActor, lastUndone, send]);
 
   const handleSaveEventEdit = useCallback(
     async (eventId: ClientId, body: PatchPlayerEventBody): Promise<boolean> => {
@@ -1054,8 +1108,16 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         endSuspensionDisabled={isMutationBusy}
         getPlayerLabel={getPlayerLabel}
         game={activeGameData}
+        latestEvent={lastUndoableEvent}
         matchClock={{ minutes, seconds }}
+        redoDisabled={
+          !lastUndone ||
+          isMutationBusy ||
+          activeGameData?.gameId !== lastUndone.event.game_id ||
+          activeHalf !== lastUndone.event.half
+        }
         timedActiveSuspensions={timedActiveSuspensions}
+        undoneSummary={lastUndone?.summary ?? null}
         voiceStamp={
           activeGameData && activeHalf
             ? {
@@ -1078,7 +1140,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         onEndSuspension={endSuspensionAndContinue}
         onOpenBenchSubPicker={() => setBenchSubPickerOpen(true)}
         onQuickGoal={handleQuickGoal}
+        onQuickUndo={(event) => {
+          void handleQuickUndo(event);
+        }}
         onRecordEvent={handleStartEvent}
+        onRedo={handleRedoLastUndone}
         onSelectOnCourtPlayer={handleSelectOnCourtPlayer}
         onSetStartingLineup={() => {
           if (activeGameData != null) {

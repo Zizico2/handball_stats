@@ -80,7 +80,7 @@ export function PlayerLabel({
 }) {
   return (
     <Stack align="center">
-      <strong>#{number}</strong>
+      <strong>#{number} </strong>
       <span {...stylex.props(styles.name)}>{name}</span>
     </Stack>
   );
