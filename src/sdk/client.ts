@@ -12,6 +12,7 @@ import {
   type MatchClockCommand,
   type MatchClockCommandResult,
   matchClockCommandResultSchema,
+  type PatchPlayerEventBody,
   type PlayerEvent,
   playerEventSchema,
   type QuickSubPair,
@@ -136,6 +137,20 @@ export async function createPlayerEventsMutation(items: PlayerEvent[]) {
         apiClient.api.collections["player-events"].$post({ json: items }),
       ),
     );
+}
+
+export async function updatePlayerEventMutation(
+  id: ClientId,
+  json: PatchPlayerEventBody,
+) {
+  return playerEventSchema.parse(
+    await parseResponse(
+      apiClient.api.collections["player-events"][":id"].$patch({
+        param: { id },
+        json,
+      }),
+    ),
+  );
 }
 
 export async function deletePlayerEventsMutation(ids: ClientId[]) {

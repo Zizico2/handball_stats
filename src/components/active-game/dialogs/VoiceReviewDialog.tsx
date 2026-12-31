@@ -398,7 +398,9 @@ function ShotDetails({ shot }: { shot: Shot }) {
           <Stack gap={2}>
             <DetailField
               label="Position"
-              value={SHOT_POSITION_LABELS[shot.position]}
+              value={
+                shot.position ? SHOT_POSITION_LABELS[shot.position] : "Unknown"
+              }
             />
             {shot.aim && (
               <DetailField label="Target" value={SHOT_AIM_LABELS[shot.aim]} />

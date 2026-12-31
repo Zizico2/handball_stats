@@ -96,10 +96,13 @@ export function describeVoiceEvent(
     const result = draft.event.goal
       ? "goal"
       : SHOT_SUMMARY_RESULTS[draft.event.direction];
+    const position = draft.event.position
+      ? `, ${SHOT_POSITION_LABELS[draft.event.position].toLowerCase()}`
+      : "";
     const aim = draft.event.aim
       ? `, ${SHOT_AIM_LABELS[draft.event.aim].toLowerCase()}`
       : "";
-    return `${playerLabel(draft.player, context)} shot, ${result}, ${SHOT_POSITION_LABELS[draft.event.position].toLowerCase()}${aim}`;
+    return `${playerLabel(draft.player, context)} shot, ${result}${position}${aim}`;
   }
   if (draft.eventType === "twoMinuteSuspension") {
     const server =

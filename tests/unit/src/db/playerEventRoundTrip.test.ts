@@ -90,11 +90,25 @@ describe("playerEvent round trip", () => {
     },
   );
 
-  test("shot rows without shotPosition fail to parse", () => {
+  test("shot rows without shotPosition parse with position null", () => {
+    const parsed = dbRowToPlayerEvent(
+      dbShotRow({ shotPosition: null, shotAim: null }),
+      testClientId(10),
+      { playerId: PLAYER_7 },
+    );
+    expect(parsed).toMatchObject({
+      eventType: "shot",
+      event: { goal: true, direction: "OnTarget", position: null },
+    });
+  });
+
+  test("shot rows without shotDirection fail to parse", () => {
     expect(() =>
-      dbRowToPlayerEvent(dbShotRow({ shotPosition: null }), testClientId(10), {
-        playerId: PLAYER_7,
-      }),
+      dbRowToPlayerEvent(
+        dbShotRow({ shotDirection: null, shotAim: null }),
+        testClientId(10),
+        { playerId: PLAYER_7 },
+      ),
     ).toThrow();
   });
 

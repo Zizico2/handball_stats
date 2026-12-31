@@ -24,7 +24,11 @@ import type {
   QuickSubPair,
   TeamPlayer,
 } from "@/datamodel";
-import type { Event, eventMachine } from "@/event_form_fsm";
+import {
+  canGoBackInEventFlow,
+  type Event,
+  type eventMachine,
+} from "@/event_form_fsm";
 import { eventLabels } from "@/lib/display/eventLabels";
 
 type EventMachineSnapshot = SnapshotFrom<typeof eventMachine>;
@@ -169,7 +173,7 @@ export function ActiveGameEventDialogs({
   const summaryDetails: string[] = [];
   if (draft.eventType === "shot" && draft.event) {
     for (const value of Object.values(draft.event)) {
-      if (value === undefined) continue;
+      if (value === undefined || value === null) continue;
       summaryDetails.push(
         typeof value === "boolean"
           ? value
@@ -188,16 +192,19 @@ export function ActiveGameEventDialogs({
   }
 
   const summary = [
-    draft.eventType
-      ? draft.eventType === "startingPlayer"
-        ? "Starting lineup"
-        : eventLabels[draft.eventType]
-      : draft.eventGroup,
+    state.context.quickGoal
+      ? "Goal"
+      : draft.eventType
+        ? draft.eventType === "startingPlayer"
+          ? "Starting lineup"
+          : eventLabels[draft.eventType]
+        : draft.eventGroup,
     draft.playerId != null ? getPlayerLabel(draft.playerId) : null,
     ...summaryDetails,
   ]
     .filter(Boolean)
     .join(" · ");
+  const showBack = canGoBackInEventFlow(state);
   return (
     <>
       {starting7DialogOpen ? (
@@ -228,10 +235,11 @@ export function ActiveGameEventDialogs({
         />
       ) : null}
       <Picker
-        title="Record event"
+        title={state.context.quickGoal ? "Quick goal" : "Record event"}
         isOpen={
           !dialogsLocked && !state.matches("idle") && !pendingPlayerSelection
         }
+        onBack={showBack ? () => send({ type: "BACK" }) : undefined}
         onClose={cancel}
       >
         <EventStep value={true}>
@@ -249,7 +257,9 @@ export function ActiveGameEventDialogs({
             title={
               isPickingSubstitutionExit
                 ? "Pick Player Leaving"
-                : "Pick a Player"
+                : state.context.quickGoal
+                  ? "Who scored?"
+                  : "Pick a Player"
             }
             onPickPlayer={(pickedPlayerId) =>
               handlePickPlayer(pickedPlayerId, !isPickingSubstitutionExit)
@@ -344,6 +354,11 @@ export function ActiveGameEventDialogs({
                 send({ type: "PICK_SHOT_POSITION", position });
               } else {
                 cancel();
+              }
+            }}
+            onSkip={() => {
+              if (!dialogsLocked) {
+                send({ type: "PICK_SHOT_POSITION", position: null });
               }
             }}
           />

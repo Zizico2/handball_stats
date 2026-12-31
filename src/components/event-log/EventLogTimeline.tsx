@@ -11,12 +11,16 @@ interface EventLogTimelineProps {
   matchEvents?: MatchEvent[];
   events: PlayerEvent[];
   getPlayerLabel: (playerId: ClientId) => string;
+  editDisabled?: boolean;
+  onEditEvent?: (event: PlayerEvent) => void;
 }
 
 export function EventLogTimeline({
   matchEvents,
   events,
   getPlayerLabel,
+  editDisabled = false,
+  onEditEvent,
 }: EventLogTimelineProps) {
   const sortedItems = buildEventTimeline(events, matchEvents);
 
@@ -63,6 +67,8 @@ export function EventLogTimeline({
             key={event.id}
             event={event}
             getPlayerLabel={getPlayerLabel}
+            editDisabled={editDisabled}
+            onEditEvent={onEditEvent}
           />
         );
       })}

@@ -15,6 +15,8 @@ interface EventLogProps {
   undoDisabled?: boolean;
   undoEventLabel?: string | null;
   onUndoLastEvent?: () => void;
+  editDisabled?: boolean;
+  onEditEvent?: (event: PlayerEvent) => void;
 }
 
 export function EventLog({
@@ -25,6 +27,8 @@ export function EventLog({
   undoDisabled = true,
   undoEventLabel = null,
   onUndoLastEvent,
+  editDisabled = false,
+  onEditEvent,
 }: EventLogProps) {
   const resolvePlayerLabel = useMemo(() => {
     if (getPlayerLabel) {
@@ -51,6 +55,8 @@ export function EventLog({
           matchEvents={matchEvents}
           events={events}
           getPlayerLabel={resolvePlayerLabel}
+          editDisabled={editDisabled}
+          onEditEvent={onEditEvent}
         />
       </List>
     </Stack>

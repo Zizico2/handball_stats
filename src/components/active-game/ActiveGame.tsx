@@ -1,10 +1,16 @@
 "use client";
 
+import { Grid } from "@astryxdesign/core/Grid";
 import { useMachine } from "@xstate/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromPromise } from "xstate";
 import { ActiveGameEventDialogs } from "@/components/active-game/ActiveGameEventDialogs";
 import { ActiveGameView } from "@/components/active-game/ActiveGameView";
+import { EditEventDialog } from "@/components/active-game/dialogs/EditEventDialog";
+import {
+  type PlayerQuickAction,
+  PlayerQuickActionDialog,
+} from "@/components/active-game/dialogs/PlayerQuickActionDialog";
 import { SuspensionWarningDialog } from "@/components/active-game/dialogs/SuspensionWarningDialog";
 import { useActiveGameControls } from "@/components/active-game/hooks/useActiveGameControls";
 import { useActiveGameData } from "@/components/active-game/hooks/useActiveGameData";
@@ -23,10 +29,12 @@ import {
   getLastUndoableEvent,
 } from "@/components/active-game/utils/lastUndoableEvent";
 import { useMatch, useMatchSync } from "@/components/MatchProvider";
+import { Action as Button, Picker, PlayerLabel } from "@/components/ui/Court";
 import {
   type ClientId,
   type EventGroup,
   type EventStamp,
+  type PatchPlayerEventBody,
   type PlayerEvent,
   type PlayerEventDraft,
   playerEventSchema,
@@ -47,8 +55,24 @@ import {
   getDisqualifiedParticipantId,
 } from "@/lib/disqualifiedPlayers";
 import { hasUnresolvedMatchMutation } from "@/matchSync";
+import { updatePlayerEventMutation } from "@/sdk/client";
 import { useAppCollections } from "@/useAppCollections";
 import type { DeepPartial } from "@/utils";
+
+const ON_COURT_ATTRIBUTED_EVENTS = new Set<PlayerEvent["eventType"]>([
+  "shot",
+  "provoked7meter",
+  "provoked2min",
+  "travelling",
+  "dribbleFault",
+  "forcing",
+  "lostBall",
+  "interception",
+  "sevenMeterConceded",
+  "oneOnOneLost",
+  "blockedShot",
+  "offensiveFoul",
+]);
 
 interface PendingExternalSuspensionAction {
   allowEnd: boolean;
@@ -133,6 +157,17 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   const [isSavingStarting7, setIsSavingStarting7] = useState(false);
   const [isSavingQuickSub, setIsSavingQuickSub] = useState(false);
   const [isUndoingLastEvent, setIsUndoingLastEvent] = useState(false);
+  const [isEditingEvent, setIsEditingEvent] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<ClientId | null>(null);
+  const [quickPlayerAction, setQuickPlayerAction] = useState<{
+    player: TeamPlayer;
+    stamp: EventStamp;
+  } | null>(null);
+  const [benchPrompt, setBenchPrompt] = useState<{
+    playerId: ClientId;
+    stamp: EventStamp;
+  } | null>(null);
+  const [benchSubPickerOpen, setBenchSubPickerOpen] = useState(false);
 
   const [pendingExternalSuspensionAction, setPendingExternalSuspensionAction] =
     useState<PendingExternalSuspensionAction | null>(null);
@@ -178,6 +213,31 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
   const { getPlayerLabel } = usePlayerLabelMap(selectedTeamPlayers);
 
+  const benchCheckRef = useRef({
+    activePlayerIds,
+    disqualifiedPlayerIds,
+  });
+  benchCheckRef.current = { activePlayerIds, disqualifiedPlayerIds };
+
+  useEffect(() => {
+    if (!benchPrompt) return;
+    if (
+      activePlayerIds.has(benchPrompt.playerId) ||
+      disqualifiedPlayerIds.has(benchPrompt.playerId) ||
+      activeGameData?.gameId !== benchPrompt.stamp.game_id ||
+      activeHalf !== benchPrompt.stamp.half
+    ) {
+      setBenchPrompt(null);
+      setBenchSubPickerOpen(false);
+    }
+  }, [
+    activeGameData?.gameId,
+    activeHalf,
+    activePlayerIds,
+    benchPrompt,
+    disqualifiedPlayerIds,
+  ]);
+
   const lastUndoableEvent = getLastUndoableEvent(activeGameEvents);
   const undoEventLabel =
     lastUndoableEvent == null
@@ -194,6 +254,25 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
               const tx = insertPlayerEvent(collections, input);
               await awaitPlayerEventPersistence(collections, tx);
               markMatchSaved();
+              const {
+                activePlayerIds: currentActive,
+                disqualifiedPlayerIds: currentDq,
+              } = benchCheckRef.current;
+              if (
+                ON_COURT_ATTRIBUTED_EVENTS.has(tx.event.eventType) &&
+                currentActive.size > 0 &&
+                !currentActive.has(tx.event.playerId) &&
+                !currentDq.has(tx.event.playerId)
+              ) {
+                setBenchPrompt({
+                  playerId: tx.event.playerId,
+                  stamp: {
+                    game_id: tx.event.game_id,
+                    half: tx.event.half,
+                    ellapsed_seconds: tx.event.ellapsed_seconds,
+                  },
+                });
+              }
             } catch (error) {
               const conflictMessage = getStaleMatchConflictMessage(error);
               if (conflictMessage) {
@@ -305,6 +384,127 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     });
   };
 
+  const handleQuickGoal = () => {
+    if (!activeGame.data || !activeHalf) {
+      return;
+    }
+    if (matchSync.status === "saving" || isPersistingEvent) {
+      return;
+    }
+    send({
+      type: "START_QUICK_GOAL",
+      ellapsed_seconds: eventElapsedSeconds,
+      game_id: activeGame.data.gameId,
+      id: createClientId(),
+      half: activeHalf,
+    });
+  };
+
+  const handleSelectOnCourtPlayer = (player: TeamPlayer) => {
+    if (!activeGameData || !activeHalf) return;
+    if (matchSync.status === "saving" || isPersistingEvent) return;
+    if (disqualifiedPlayerIds.has(player.id)) return;
+    setQuickPlayerAction({
+      player,
+      stamp: {
+        game_id: activeGameData.gameId,
+        half: activeHalf,
+        ellapsed_seconds: eventElapsedSeconds,
+      },
+    });
+  };
+
+  const handlePlayerQuickAction = (
+    playerId: ClientId,
+    action: PlayerQuickAction,
+  ) => {
+    if (!quickPlayerAction) return;
+    const { stamp } = quickPlayerAction;
+    setQuickPlayerAction(null);
+
+    if (action.kind === "quickGoal") {
+      send({
+        type: "COMMIT",
+        playerEvent: {
+          id: createClientId(),
+          sequence: null,
+          playerId,
+          ...stamp,
+          eventType: "shot",
+          eventGroup: "attack",
+          event: { goal: true, direction: "OnTarget", position: null },
+        },
+      });
+      return;
+    }
+    if (action.kind === "lostBall") {
+      send({
+        type: "COMMIT",
+        playerEvent: {
+          id: createClientId(),
+          sequence: null,
+          playerId,
+          ...stamp,
+          eventType: "lostBall",
+          eventGroup: "attack",
+        },
+      });
+      return;
+    }
+    if (action.kind === "detailedShot") {
+      send({
+        type: "START_WITH_PLAYER",
+        eventGroup: "attack",
+        eventType: "shot",
+        playerId,
+        id: createClientId(),
+        ...stamp,
+      });
+      return;
+    }
+    if (action.kind === "subOut") {
+      send({
+        type: "START_WITH_PLAYER",
+        eventGroup: "substitution",
+        eventType: "substitution",
+        playerId,
+        id: createClientId(),
+        ...stamp,
+      });
+      return;
+    }
+    if (action.kind === "twoMinuteSuspension") {
+      send({
+        type: "START_WITH_PLAYER",
+        eventGroup: "sanction",
+        eventType: "twoMinuteSuspension",
+        playerId,
+        id: createClientId(),
+        ...stamp,
+      });
+      return;
+    }
+    if (action.kind === "moreAttack") {
+      send({
+        type: "START_WITH_PLAYER",
+        eventGroup: "attack",
+        playerId,
+        id: createClientId(),
+        ...stamp,
+      });
+      return;
+    }
+    if (action.kind === "moreDefense") {
+      send({
+        type: "START_WITH_PLAYER",
+        eventGroup: "defense",
+        playerId,
+        id: createClientId(),
+        ...stamp,
+      });
+    }
+  };
+
   const handleSaveStarting7 = useCallback(
     async (
       playerIds: ClientId[],
@@ -390,6 +590,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       playerOutId: ClientId,
       playerInId: ClientId,
       eventId: ClientId = createClientId(),
+      stampOverride?: EventStamp,
     ) => {
       if (
         !activeHalf ||
@@ -407,9 +608,10 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         const tx = insertPlayerEvent(collections, {
           id: eventId,
           playerId: playerOutId,
-          game_id: activeGameData.gameId,
-          ellapsed_seconds: eventElapsedSeconds,
-          half: activeHalf,
+          game_id: stampOverride?.game_id ?? activeGameData.gameId,
+          ellapsed_seconds:
+            stampOverride?.ellapsed_seconds ?? eventElapsedSeconds,
+          half: stampOverride?.half ?? activeHalf,
           eventType: "substitution",
           eventGroup: "substitution",
           event: { playerInId },
@@ -417,10 +619,15 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         await awaitPlayerEventPersistence(collections, tx);
         markMatchSaved();
         setQuickSubDialogOpen(false);
+        setBenchSubPickerOpen(false);
+        setBenchPrompt((current) =>
+          current?.playerId === playerInId ? null : current,
+        );
       } catch (error) {
         const conflictMessage = getStaleMatchConflictMessage(error);
         if (conflictMessage) {
           setQuickSubDialogOpen(false);
+          setBenchSubPickerOpen(false);
           markMatchFailed(conflictMessage, null);
           return;
         }
@@ -428,7 +635,12 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         markMatchFailed(
           "Could not save the substitution. Please try again.",
           () => {
-            void handleQuickSub(playerOutId, playerInId, eventId);
+            void handleQuickSub(
+              playerOutId,
+              playerInId,
+              eventId,
+              stampOverride,
+            );
           },
         );
       } finally {
@@ -449,7 +661,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   );
 
   const handleQuickSubAttempt = useCallback(
-    (playerOutId: ClientId, playerInId: ClientId) => {
+    (
+      playerOutId: ClientId,
+      playerInId: ClientId,
+      stampOverride?: EventStamp,
+    ) => {
       if (
         disqualifiedPlayerIds.has(playerOutId) ||
         disqualifiedPlayerIds.has(playerInId)
@@ -461,23 +677,32 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         setPendingExternalSuspensionAction({
           allowEnd: activeHalf !== null,
           stamp:
-            activeHalf && activeGameData
+            stampOverride ??
+            (activeHalf && activeGameData
               ? {
                   game_id: activeGameData.gameId,
                   half: activeHalf,
                   ellapsed_seconds: eventElapsedSeconds,
                 }
-              : undefined,
+              : undefined),
           label: getPlayerLabel(playerInId),
-          onCancel: () => setQuickSubDialogOpen(false),
+          onCancel: () => {
+            setQuickSubDialogOpen(false);
+            setBenchSubPickerOpen(false);
+          },
           onContinue: () => {
-            void handleQuickSub(playerOutId, playerInId);
+            void handleQuickSub(
+              playerOutId,
+              playerInId,
+              undefined,
+              stampOverride,
+            );
           },
           suspensions,
         });
         return;
       }
-      void handleQuickSub(playerOutId, playerInId);
+      void handleQuickSub(playerOutId, playerInId, undefined, stampOverride);
     },
     [
       activeGameData,
@@ -616,6 +841,130 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     void undoEventById(event.id);
   }, [activeGameEvents, undoEventById]);
 
+  const handleSaveEventEdit = useCallback(
+    async (eventId: ClientId, body: PatchPlayerEventBody): Promise<boolean> => {
+      if (isEditingEvent || matchSync.status === "saving") {
+        return false;
+      }
+      setIsEditingEvent(true);
+      beginMatchSaving();
+      try {
+        await updatePlayerEventMutation(eventId, body);
+        await collections.playerEventsCollection.utils.refetch();
+        markMatchSaved();
+        return true;
+      } catch (error) {
+        const conflictMessage = getStaleMatchConflictMessage(error);
+        if (conflictMessage) {
+          await refreshActiveMatchCollections(collections).catch(() => {});
+          markMatchFailed(conflictMessage, null);
+          return false;
+        }
+        console.error("Failed to edit event", error);
+        markMatchFailed("Could not save changes. Please try again.", () => {
+          void handleSaveEventEdit(eventId, body);
+        });
+        return false;
+      } finally {
+        setIsEditingEvent(false);
+      }
+    },
+    [
+      beginMatchSaving,
+      collections,
+      isEditingEvent,
+      markMatchFailed,
+      markMatchSaved,
+      matchSync.status,
+    ],
+  );
+
+  const handleDeleteEditedEvent = useCallback(
+    async (eventId: ClientId): Promise<boolean> => {
+      if (isEditingEvent || matchSync.status === "saving") {
+        return false;
+      }
+      setIsEditingEvent(true);
+      beginMatchSaving();
+      try {
+        if (collections.playerEventsCollection.get(eventId) === undefined) {
+          await refreshActiveMatchCollections(collections);
+          if (collections.playerEventsCollection.get(eventId) === undefined) {
+            markMatchFailed(STALE_EVENT_REMOVED_MESSAGE, null);
+            return false;
+          }
+        }
+        const tx = collections.playerEventsCollection.delete(eventId);
+        await awaitPlayerEventDeletionPersistence(collections, tx, eventId);
+        markMatchSaved();
+        return true;
+      } catch (error) {
+        const conflictMessage = getStaleMatchConflictMessage(error);
+        if (conflictMessage) {
+          markMatchFailed(conflictMessage, null);
+          return false;
+        }
+        console.error("Failed to delete event", error);
+        markMatchFailed("Could not delete the event. Please try again.", () => {
+          void handleDeleteEditedEvent(eventId);
+        });
+        return false;
+      } finally {
+        setIsEditingEvent(false);
+      }
+    },
+    [
+      beginMatchSaving,
+      collections,
+      isEditingEvent,
+      markMatchFailed,
+      markMatchSaved,
+      matchSync.status,
+    ],
+  );
+
+  const editingEvent = useMemo(
+    () =>
+      editingEventId
+        ? (activeGameEvents.find((item) => item.id === editingEventId) ?? null)
+        : null,
+    [activeGameEvents, editingEventId],
+  );
+
+  const endedSuspensionIds = useMemo(
+    () =>
+      new Set(
+        activeGameEvents.flatMap((item) =>
+          item.eventType === "twoMinuteSuspensionEnded"
+            ? [item.event.suspensionId]
+            : [],
+        ),
+      ),
+    [activeGameEvents],
+  );
+
+  const eligibleBenchCount = useMemo(
+    () =>
+      selectedTeamPlayers.filter(
+        (player) =>
+          !activePlayerIds.has(player.id) &&
+          !disqualifiedPlayerIds.has(player.id),
+      ).length,
+    [activePlayerIds, disqualifiedPlayerIds, selectedTeamPlayers],
+  );
+
+  const onCourtPlayersForBenchSub = useMemo(
+    () =>
+      selectedTeamPlayers
+        .filter(
+          (player) =>
+            activePlayerIds.has(player.id) &&
+            !disqualifiedPlayerIds.has(player.id),
+        )
+        .sort((a, b) => a.number - b.number),
+    [activePlayerIds, disqualifiedPlayerIds, selectedTeamPlayers],
+  );
+
   function commitReviewedEvent(draft: PlayerEventDraft, stamp: EventStamp) {
     if (
       activeGameData?.gameId !== stamp.game_id ||
@@ -656,7 +1005,8 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     isPersistingEvent ||
     isSavingStarting7 ||
     isSavingQuickSub ||
-    isUndoingLastEvent;
+    isUndoingLastEvent ||
+    isEditingEvent;
 
   const firstHalfDurationMs = activeGameData?.clock.firstHalfDurationMs ?? null;
   const timedActiveSuspensions = getTimedActiveSuspensions(activeGameEvents, {
@@ -668,12 +1018,22 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         : Math.floor(firstHalfDurationMs / 1000),
   });
 
+  const isModalOpen =
+    starting7DialogOpen ||
+    quickSubDialogOpen ||
+    !state.matches("idle") ||
+    quickPlayerAction !== null ||
+    editingEvent !== null ||
+    benchSubPickerOpen ||
+    pendingExternalSuspensionAction !== null;
+
   return (
     <>
       <ActiveGameView
         key={`${activeGameData?.gameId}-${matchStatus}`}
         activeGameEvents={activeGameEvents}
         activePlayerIds={activePlayerIds}
+        isModalOpen={isModalOpen}
         eventButtonsDisabled={
           !activeGame.data ||
           selectedTeamPlayers.length === 0 ||
@@ -682,6 +1042,14 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           isMutationBusy
         }
         activeSuspensions={activeSuspensions}
+        benchAttributionPrompt={
+          benchPrompt
+            ? {
+                playerId: benchPrompt.playerId,
+                playerLabel: getPlayerLabel(benchPrompt.playerId),
+              }
+            : null
+        }
         disqualifiedPlayerIds={disqualifiedPlayerIds}
         endSuspensionDisabled={isMutationBusy}
         getPlayerLabel={getPlayerLabel}
@@ -698,8 +1066,20 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
             : null
         }
         onCommitVoiceEvent={commitReviewedEvent}
+        onDismissBenchPrompt={() => {
+          setBenchPrompt(null);
+          setBenchSubPickerOpen(false);
+        }}
+        onEditEvent={(event) => {
+          if (!isMutationBusy) {
+            setEditingEventId(event.id);
+          }
+        }}
         onEndSuspension={endSuspensionAndContinue}
+        onOpenBenchSubPicker={() => setBenchSubPickerOpen(true)}
+        onQuickGoal={handleQuickGoal}
         onRecordEvent={handleStartEvent}
+        onSelectOnCourtPlayer={handleSelectOnCourtPlayer}
         onSetStartingLineup={() => {
           if (activeGameData != null) {
             setStarting7DialogOpen(true);
@@ -761,6 +1141,55 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         onQuickSub={handleQuickSubAttempt}
         onSaveStarting7={handleStarting7Attempt}
       />
+      <PlayerQuickActionDialog
+        open={quickPlayerAction !== null}
+        player={quickPlayerAction?.player ?? null}
+        stamp={quickPlayerAction?.stamp ?? null}
+        canSubOut={eligibleBenchCount > 0}
+        disabled={isMutationBusy}
+        onAction={handlePlayerQuickAction}
+        onClose={() => setQuickPlayerAction(null)}
+      />
+      <EditEventDialog
+        event={editingEvent}
+        players={selectedTeamPlayers}
+        disqualifiedPlayerIds={disqualifiedPlayerIds}
+        endedSuspensionIds={endedSuspensionIds}
+        canRemoveGoal={score.us > 0}
+        isSaving={isEditingEvent}
+        onSave={handleSaveEventEdit}
+        onDelete={handleDeleteEditedEvent}
+        onClose={() => setEditingEventId(null)}
+      />
+      {benchPrompt && benchSubPickerOpen ? (
+        <Picker
+          isOpen
+          onClose={() => {
+            if (!isSavingQuickSub) setBenchSubPickerOpen(false);
+          }}
+          title={`Sub ${getPlayerLabel(benchPrompt.playerId)} in for…`}
+        >
+          <Grid columns={2} gap={2}>
+            {onCourtPlayersForBenchSub.map((player) => (
+              <Button
+                key={player.id}
+                tile
+                variant="secondary"
+                isDisabled={isMutationBusy}
+                onClick={() =>
+                  handleQuickSubAttempt(
+                    player.id,
+                    benchPrompt.playerId,
+                    benchPrompt.stamp,
+                  )
+                }
+              >
+                <PlayerLabel number={player.number} name={player.name} />
+              </Button>
+            ))}
+          </Grid>
+        </Picker>
+      ) : null}
       {pendingExternalSuspensionAction ? (
         <SuspensionWarningDialog
           getPlayerLabel={getPlayerLabel}

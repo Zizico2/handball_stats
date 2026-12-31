@@ -1,8 +1,24 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq, inArray, notExists, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  ne,
+  notExists,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { ClientId, MatchClock, MatchHalf } from "@/datamodel";
+import z from "zod";
+import {
+  type ClientId,
+  clientIdSchema,
+  type MatchClock,
+  type MatchHalf,
+  patchPlayerEventBodySchema,
+} from "@/datamodel";
 import {
   type AppDb,
   type DbPlayerEvent,
@@ -131,6 +147,8 @@ function requireGamePlayerEntry(
   }
   return entry;
 }
+
+const eventParam = zValidator("param", z.object({ id: clientIdSchema }));
 
 export const playerEventsRoutes = new Hono<ApiEnv>()
   .get("/", async (c) => {
@@ -529,6 +547,227 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       }),
     );
   })
+  .patch(
+    "/:id",
+    eventParam,
+    zValidator("json", patchPlayerEventBodySchema),
+    async (c) => {
+      const { id: eventClientId } = c.req.valid("param");
+      const body = c.req.valid("json");
+      const { userId } = c.env;
+      const db = await getDb();
+
+      const existing = await db
+        .select({
+          event: schema.playerEvents,
+          gameClientId: schema.games.clientId,
+        })
+        .from(schema.playerEvents)
+        .innerJoin(
+          schema.games,
+          and(
+            eq(schema.games.userId, schema.playerEvents.userId),
+            eq(schema.games.id, schema.playerEvents.gameId),
+          ),
+        )
+        .where(
+          and(
+            eq(schema.playerEvents.userId, userId),
+            eq(schema.playerEvents.clientId, eventClientId),
+          ),
+        )
+        .get();
+
+      if (!existing) {
+        throw new HTTPException(409, {
+          message: "That event was already removed",
+        });
+      }
+
+      if (existing.event.eventType !== body.eventType) {
+        throw new HTTPException(400, {
+          message: "Cannot change the event type of a recorded event",
+        });
+      }
+
+      const gameId = existing.event.gameId;
+      const rosterByGameId = await loadGameRosterInternalIds(db, userId, [
+        gameId,
+      ]);
+      const roster = rosterByGameId.get(gameId);
+      const actor = requireGamePlayerEntry(roster, body.playerId);
+      const subIn =
+        body.eventType === "substitution"
+          ? requireGamePlayerEntry(roster, body.event.playerInId)
+          : null;
+      const servedBy =
+        body.eventType === "twoMinuteSuspension"
+          ? requireGamePlayerEntry(roster, body.event.servedById)
+          : null;
+
+      if (
+        body.eventType === "twoMinuteSuspension" &&
+        actor.internalId !== existing.event.playerId
+      ) {
+        const endedRef = await db
+          .select({ id: schema.playerEvents.id })
+          .from(schema.playerEvents)
+          .where(
+            and(
+              eq(schema.playerEvents.userId, userId),
+              eq(
+                schema.playerEvents.suspensionEndedSuspensionId,
+                eventClientId,
+              ),
+            ),
+          )
+          .get();
+        if (endedRef) {
+          throw new HTTPException(409, {
+            message: "Cannot change player after suspension has ended",
+          });
+        }
+      }
+
+      const otherSanctions = await db
+        .select({
+          eventType: schema.playerEvents.eventType,
+          playerClientId: schema.teamPlayers.clientId,
+        })
+        .from(schema.playerEvents)
+        .innerJoin(
+          schema.teamPlayers,
+          and(
+            eq(schema.teamPlayers.userId, schema.playerEvents.userId),
+            eq(schema.teamPlayers.id, schema.playerEvents.playerId),
+          ),
+        )
+        .where(
+          and(
+            eq(schema.playerEvents.userId, userId),
+            eq(schema.playerEvents.gameId, gameId),
+            ne(schema.playerEvents.id, existing.event.id),
+            inArray(schema.playerEvents.eventType, [
+              "redCard",
+              "twoMinuteSuspension",
+            ]),
+          ),
+        );
+
+      const disqualified = new Set<ClientId>();
+      const suspensionCounts = new Map<ClientId, number>();
+      for (const row of otherSanctions) {
+        const playerClientId = parseClientId(row.playerClientId);
+        if (row.eventType === "redCard") {
+          disqualified.add(playerClientId);
+        } else {
+          const nextCount = (suspensionCounts.get(playerClientId) ?? 0) + 1;
+          suspensionCounts.set(playerClientId, nextCount);
+          if (nextCount >= DISQUALIFICATION_SUSPENSION_COUNT) {
+            disqualified.add(playerClientId);
+          }
+        }
+      }
+
+      const disqualifiedPlayerId = getDisqualifiedParticipantId(
+        body,
+        disqualified,
+      );
+      if (disqualifiedPlayerId !== null) {
+        const number = roster?.get(disqualifiedPlayerId)?.number;
+        throw new HTTPException(409, {
+          message:
+            number !== undefined
+              ? formatDisqualifiedPlayerMessage(number)
+              : "Player is disqualified with a red card",
+        });
+      }
+
+      const removingGoal =
+        existing.event.eventType === "shot" &&
+        Boolean(existing.event.shotGoal) &&
+        body.eventType === "shot" &&
+        !body.event.goal;
+
+      const { playerEvents, matchEvents } = schema;
+      const remainingGoals = db
+        .select({ count: sql<number>`count(*)` })
+        .from(playerEvents)
+        .where(
+          and(
+            eq(playerEvents.userId, userId),
+            eq(playerEvents.gameId, matchEvents.gameId),
+            eq(playerEvents.eventType, "shot"),
+            eq(playerEvents.shotGoal, true),
+            ne(playerEvents.clientId, eventClientId),
+          ),
+        );
+      const scoreSafe = removingGoal
+        ? notExists(
+            db
+              .select({ gameId: matchEvents.gameId })
+              .from(matchEvents)
+              .where(
+                and(
+                  eq(matchEvents.userId, userId),
+                  eq(matchEvents.team, "us"),
+                  eq(matchEvents.gameId, gameId),
+                ),
+              )
+              .groupBy(matchEvents.gameId)
+              .having(
+                sql`sum(${matchEvents.scoreDelta}) + (${remainingGoals}) < 0`,
+              ),
+          )
+        : undefined;
+
+      const updateValues: Partial<typeof schema.playerEvents.$inferInsert> = {
+        playerId: actor.internalId,
+      };
+      if (body.eventType === "shot") {
+        updateValues.shotGoal = body.event.goal;
+        updateValues.shotDirection = body.event.direction;
+        updateValues.shotPosition = body.event.position;
+        updateValues.shotAim = body.event.aim ?? null;
+      } else if (body.eventType === "substitution" && subIn) {
+        updateValues.substitutionPlayerInId = subIn.internalId;
+      } else if (body.eventType === "twoMinuteSuspension" && servedBy) {
+        updateValues.suspensionServedById = servedBy.internalId;
+      }
+
+      const [updated] = await db
+        .update(schema.playerEvents)
+        .set(updateValues)
+        .where(
+          and(
+            eq(schema.playerEvents.userId, userId),
+            eq(schema.playerEvents.clientId, eventClientId),
+            scoreSafe,
+          ),
+        )
+        .returning();
+
+      if (!updated) {
+        throw new HTTPException(409, {
+          message: removingGoal
+            ? "Goal or score changed. Check the scoreboard before editing."
+            : "That event was already removed",
+        });
+      }
+
+      return c.json(
+        dbRowToPlayerEvent(updated, existing.gameClientId, {
+          playerId: body.playerId,
+          playerInId:
+            body.eventType === "substitution" ? body.event.playerInId : null,
+          servedById:
+            body.eventType === "twoMinuteSuspension"
+              ? body.event.servedById
+              : null,
+        }),
+      );
+    },
+  )
   .delete("/", zValidator("json", idsSchema), async (c) => {
     const ids = c.req.valid("json");
     const { userId } = c.env;

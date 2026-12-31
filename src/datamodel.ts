@@ -58,7 +58,7 @@ export type ShotDirectionFields = z.infer<typeof shotDirectionFieldsSchema>;
 
 export const baseShotSchema = z.object({
   goal: z.boolean(),
-  position: shotPosition,
+  position: shotPosition.nullable(),
 });
 
 export const shotSchema = shotDirectionFieldsSchema
@@ -303,6 +303,48 @@ export const playerEventSchema = z.discriminatedUnion("eventType", [
 ]);
 
 export type PlayerEvent = z.infer<typeof playerEventSchema>;
+
+export const patchPlayerEventBodySchema = z.union([
+  z.strictObject({
+    eventType: z.literal("shot"),
+    playerId: clientIdSchema,
+    event: shotSchema,
+  }),
+  z
+    .strictObject({
+      eventType: z.literal("substitution"),
+      playerId: clientIdSchema,
+      event: z.object({ playerInId: clientIdSchema }),
+    })
+    .refine((value) => value.playerId !== value.event.playerInId, {
+      error: "Substitution players must be different",
+      path: ["event", "playerInId"],
+    }),
+  z.strictObject({
+    eventType: z.literal("twoMinuteSuspension"),
+    playerId: clientIdSchema,
+    event: z.object({ servedById: clientIdSchema }),
+  }),
+  z.strictObject({
+    eventType: z.enum([
+      "provoked7meter",
+      "provoked2min",
+      "travelling",
+      "dribbleFault",
+      "forcing",
+      "lostBall",
+      "interception",
+      "sevenMeterConceded",
+      "oneOnOneLost",
+      "blockedShot",
+      "offensiveFoul",
+      "redCard",
+      "yellowCard",
+    ]),
+    playerId: clientIdSchema,
+  }),
+]);
+export type PatchPlayerEventBody = z.infer<typeof patchPlayerEventBodySchema>;
 
 export const eventTypeSchema = z.enum(
   playerEventSchema.options.map((option) => option.shape.eventType.value),

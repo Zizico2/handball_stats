@@ -13,16 +13,33 @@ import type {
 import type { DeepPartial } from "./utils";
 
 interface Context {
-  // eventGroup?: EventGroup;
   playerEvent: DeepPartial<PlayerEvent>;
+  quickGoal: boolean;
+  entryMode: "group" | "quickGoal" | "manualSub" | "playerShortcut";
 }
 
 export type Event =
   | { type: "COMMIT"; playerEvent: PlayerEvent }
   | {
       type: "START";
-      // eventType: EventType;
       eventGroup: EventGroup;
+      ellapsed_seconds: number;
+      game_id: ClientId;
+      id: ClientId;
+      half: MatchHalf;
+    }
+  | {
+      type: "START_QUICK_GOAL";
+      ellapsed_seconds: number;
+      game_id: ClientId;
+      id: ClientId;
+      half: MatchHalf;
+    }
+  | {
+      type: "START_WITH_PLAYER";
+      eventGroup: EventGroup;
+      eventType?: EventType;
+      playerId: ClientId;
       ellapsed_seconds: number;
       game_id: ClientId;
       id: ClientId;
@@ -42,13 +59,80 @@ export type Event =
     }
   | { type: "PICK_SHOT_DIRECTION"; pick: ShotDirectionFields }
   | { type: "PICK_GOAL_OR_NO_GOAL"; goal: boolean }
-  | { type: "PICK_SHOT_POSITION"; position: ShotPosition }
+  | { type: "PICK_SHOT_POSITION"; position: ShotPosition | null }
+  | { type: "BACK" }
   | { type: "RETRY" }
   | { type: "CANCEL" };
 
+const SIMPLE_ATTACK_EVENTS = new Set<EventType>([
+  "provoked7meter",
+  "provoked2min",
+  "travelling",
+  "dribbleFault",
+  "forcing",
+  "lostBall",
+]);
+const SIMPLE_DEFENSE_EVENTS = new Set<EventType>([
+  "interception",
+  "sevenMeterConceded",
+  "oneOnOneLost",
+  "blockedShot",
+  "offensiveFoul",
+]);
+const SIMPLE_SANCTION_EVENTS = new Set<EventType>(["redCard", "yellowCard"]);
+
+function isSimpleEventType(eventType: EventType | undefined): boolean {
+  return (
+    eventType !== undefined &&
+    (SIMPLE_ATTACK_EVENTS.has(eventType) ||
+      SIMPLE_DEFENSE_EVENTS.has(eventType) ||
+      SIMPLE_SANCTION_EVENTS.has(eventType))
+  );
+}
+
+function clearStepFields(
+  playerEvent: DeepPartial<PlayerEvent>,
+  fields: ("eventType" | "playerId" | "event")[],
+): DeepPartial<PlayerEvent> {
+  const next = { ...playerEvent } as Record<string, unknown>;
+  for (const field of fields) {
+    delete next[field];
+  }
+  return next as DeepPartial<PlayerEvent>;
+}
+
+export function canGoBackInEventFlow(state: {
+  value: unknown;
+  context: Context;
+}): boolean {
+  const value = state.value;
+  const { entryMode } = state.context;
+  if (
+    value === "pickingGoalOrNoGoal" ||
+    value === "pickingShotDirection" ||
+    value === "pickingSuspensionToEnd"
+  ) {
+    return true;
+  }
+  if (value === "pickingShotPosition" || value === "pickingSuspensionServer") {
+    return entryMode === "group";
+  }
+  if (value === "pickingSubstitutionPlayerIn") {
+    return entryMode === "manualSub";
+  }
+  if (value === "pickingPlayer") {
+    return entryMode === "group";
+  }
+  return false;
+}
+
 export const eventMachine = setup({
   types: {
-    context: { playerEvent: {} } as Context,
+    context: {
+      playerEvent: {},
+      quickGoal: false,
+      entryMode: "group",
+    } as Context,
     events: {} as Event,
   },
   actors: {
@@ -60,17 +144,18 @@ export const eventMachine = setup({
     resetContext: assign(() => {
       return {
         playerEvent: {},
+        quickGoal: false,
+        entryMode: "group" as const,
       };
     }),
   },
-  // guards: {
-  //   isShotEvent: ({ context }) => context.playerEvent.eventType === "shot",
-  // },
 }).createMachine({
   id: "eventFlow",
   initial: "idle",
   context: {
     playerEvent: {},
+    quickGoal: false,
+    entryMode: "group",
   },
   on: {
     CANCEL: {
@@ -83,7 +168,11 @@ export const eventMachine = setup({
       on: {
         COMMIT: {
           target: "finished",
-          actions: assign(({ event }) => ({ playerEvent: event.playerEvent })),
+          actions: assign(({ event }) => ({
+            playerEvent: event.playerEvent,
+            quickGoal: false,
+            entryMode: "group" as const,
+          })),
         },
         START: {
           target: "startingRouting",
@@ -91,15 +180,50 @@ export const eventMachine = setup({
             return {
               playerEvent: {
                 ...context.playerEvent,
-                // eventType: event.eventType,
                 eventGroup: event.eventGroup,
                 ellapsed_seconds: event.ellapsed_seconds,
                 game_id: event.game_id,
                 id: event.id,
                 half: event.half,
               },
+              quickGoal: false,
+              entryMode:
+                event.eventGroup === "substitution"
+                  ? ("manualSub" as const)
+                  : ("group" as const),
             };
           }),
+        },
+        START_QUICK_GOAL: {
+          target: "pickingPlayer",
+          actions: assign(({ event }) => ({
+            playerEvent: {
+              eventGroup: "attack" as const,
+              eventType: "shot" as const,
+              ellapsed_seconds: event.ellapsed_seconds,
+              game_id: event.game_id,
+              id: event.id,
+              half: event.half,
+            },
+            quickGoal: true,
+            entryMode: "quickGoal" as const,
+          })),
+        },
+        START_WITH_PLAYER: {
+          target: "startingWithPlayerRouting",
+          actions: assign(({ event }) => ({
+            playerEvent: {
+              eventGroup: event.eventGroup,
+              ...(event.eventType ? { eventType: event.eventType } : {}),
+              playerId: event.playerId,
+              ellapsed_seconds: event.ellapsed_seconds,
+              game_id: event.game_id,
+              id: event.id,
+              half: event.half,
+            },
+            quickGoal: false,
+            entryMode: "playerShortcut" as const,
+          })),
         },
       },
     },
@@ -132,9 +256,68 @@ export const eventMachine = setup({
         },
       ],
     },
+    startingWithPlayerRouting: {
+      always: [
+        {
+          target: "pickingShotPosition",
+          guard: ({ context }) => context.playerEvent.eventType === "shot",
+        },
+        {
+          target: "pickingSubstitutionPlayerIn",
+          guard: ({ context }) =>
+            context.playerEvent.eventType === "substitution",
+        },
+        {
+          target: "pickingSuspensionServer",
+          guard: ({ context }) =>
+            context.playerEvent.eventType === "twoMinuteSuspension",
+        },
+        {
+          target: "finished",
+          guard: ({ context }) =>
+            isSimpleEventType(context.playerEvent.eventType),
+        },
+        {
+          target: "startingAttack",
+          guard: ({ context }) => context.playerEvent.eventGroup === "attack",
+        },
+        {
+          target: "startingDefense",
+          guard: ({ context }) => context.playerEvent.eventGroup === "defense",
+        },
+        {
+          target: "startingSanction",
+          guard: ({ context }) => context.playerEvent.eventGroup === "sanction",
+        },
+      ],
+    },
     startingSanction: {
       on: {
         PICK_SANCTION_EVENT_TYPE: [
+          {
+            target: "pickingSuspensionServer",
+            guard: ({ context, event }) =>
+              event.eventType === "twoMinuteSuspension" &&
+              context.playerEvent.playerId != null,
+            actions: assign(({ context, event }) => ({
+              playerEvent: {
+                ...context.playerEvent,
+                eventType: event.eventType,
+              },
+            })),
+          },
+          {
+            target: "finished",
+            guard: ({ context, event }) =>
+              SIMPLE_SANCTION_EVENTS.has(event.eventType) &&
+              context.playerEvent.playerId != null,
+            actions: assign(({ context, event }) => ({
+              playerEvent: {
+                ...context.playerEvent,
+                eventType: event.eventType,
+              },
+            })),
+          },
           {
             target: "pickingPlayer",
             guard: ({ event }) =>
@@ -170,6 +353,18 @@ export const eventMachine = setup({
       on: {
         PICK_ATTACK_EVENT_TYPE: [
           {
+            target: "pickingShotPosition",
+            guard: ({ context, event }) =>
+              event.eventType === "shot" &&
+              context.playerEvent.playerId != null,
+            actions: assign(({ context, event }) => ({
+              playerEvent: {
+                ...context.playerEvent,
+                eventType: event.eventType,
+              },
+            })),
+          },
+          {
             target: "startingShot",
             guard: ({ event }) => event.eventType === "shot",
             actions: assign(({ context, event }) => {
@@ -182,14 +377,20 @@ export const eventMachine = setup({
             }),
           },
           {
+            target: "finished",
+            guard: ({ context, event }) =>
+              SIMPLE_ATTACK_EVENTS.has(event.eventType) &&
+              context.playerEvent.playerId != null,
+            actions: assign(({ context, event }) => ({
+              playerEvent: {
+                ...context.playerEvent,
+                eventType: event.eventType,
+              },
+            })),
+          },
+          {
             target: "pickingPlayer",
-            guard: ({ event }) =>
-              event.eventType === "provoked7meter" ||
-              event.eventType === "provoked2min" ||
-              event.eventType === "travelling" ||
-              event.eventType === "dribbleFault" ||
-              event.eventType === "forcing" ||
-              event.eventType === "lostBall",
+            guard: ({ event }) => SIMPLE_ATTACK_EVENTS.has(event.eventType),
             actions: assign(({ context, event }) => {
               return {
                 playerEvent: {
@@ -205,26 +406,21 @@ export const eventMachine = setup({
     startingDefense: {
       on: {
         PICK_DEFENSE_EVENT_TYPE: [
-          // {
-          //   target: "startingInterception",
-          //   guard: ({ event }) => event.eventType === "interception",
-          //   actions: assign(({ context, event }) => {
-          //     return {
-          //       playerEvent: {
-          //         ...context.playerEvent,
-          //         eventType: event.eventType,
-          //       },
-          //     };
-          //   }),
-          // },
+          {
+            target: "finished",
+            guard: ({ context, event }) =>
+              SIMPLE_DEFENSE_EVENTS.has(event.eventType) &&
+              context.playerEvent.playerId != null,
+            actions: assign(({ context, event }) => ({
+              playerEvent: {
+                ...context.playerEvent,
+                eventType: event.eventType,
+              },
+            })),
+          },
           {
             target: "pickingPlayer",
-            guard: ({ event }) =>
-              event.eventType === "interception" ||
-              event.eventType === "sevenMeterConceded" ||
-              event.eventType === "oneOnOneLost" ||
-              event.eventType === "blockedShot" ||
-              event.eventType === "offensiveFoul",
+            guard: ({ event }) => SIMPLE_DEFENSE_EVENTS.has(event.eventType),
             actions: assign(({ context, event }) => {
               return {
                 playerEvent: {
@@ -237,33 +433,71 @@ export const eventMachine = setup({
         ],
       },
     },
-
-    // starting: {
-    //   always: [
-    //     {
-    //       target: "startingShot",
-    //       guard: ({ context }) => context.playerEvent.eventType === "shot",
-    //     },
-    //     {
-    //       target: "startingInterception",
-    //       guard: ({ context }) =>
-    //         context.playerEvent.eventType === "interception",
-    //     },
-    //   ],
-    // },
     startingShot: {
       always: {
         target: "pickingPlayer",
       },
     },
-    // startingInterception: {
-    //   always: {
-    //     target: "pickingPlayer",
-    //   },
-    // },
     pickingPlayer: {
       on: {
+        BACK: [
+          {
+            target: "startingAttack",
+            guard: ({ context }) =>
+              context.entryMode === "group" &&
+              context.playerEvent.eventGroup === "attack",
+            actions: assign(({ context }) => ({
+              playerEvent: clearStepFields(context.playerEvent, [
+                "eventType",
+                "playerId",
+                "event",
+              ]),
+            })),
+          },
+          {
+            target: "startingDefense",
+            guard: ({ context }) =>
+              context.entryMode === "group" &&
+              context.playerEvent.eventGroup === "defense",
+            actions: assign(({ context }) => ({
+              playerEvent: clearStepFields(context.playerEvent, [
+                "eventType",
+                "playerId",
+                "event",
+              ]),
+            })),
+          },
+          {
+            target: "startingSanction",
+            guard: ({ context }) =>
+              context.entryMode === "group" &&
+              context.playerEvent.eventGroup === "sanction",
+            actions: assign(({ context }) => ({
+              playerEvent: clearStepFields(context.playerEvent, [
+                "eventType",
+                "playerId",
+                "event",
+              ]),
+            })),
+          },
+        ],
         PICK_PLAYER: [
+          {
+            target: "finished",
+            guard: ({ context }) =>
+              context.quickGoal && context.playerEvent.eventType === "shot",
+            actions: assign(({ context, event }) => ({
+              playerEvent: {
+                ...context.playerEvent,
+                playerId: event.playerId,
+                event: {
+                  goal: true,
+                  direction: "OnTarget" as const,
+                  position: null,
+                },
+              },
+            })),
+          },
           {
             target: "pickingSuspensionServer",
             guard: ({ context }) =>
@@ -280,20 +514,7 @@ export const eventMachine = setup({
           {
             target: "finished",
             guard: ({ context }) =>
-              context.playerEvent.eventType === "interception" ||
-              context.playerEvent.eventType === "sevenMeterConceded" ||
-              context.playerEvent.eventType === "oneOnOneLost" ||
-              context.playerEvent.eventType === "blockedShot" ||
-              context.playerEvent.eventType === "offensiveFoul" ||
-              context.playerEvent.eventType === "provoked7meter" ||
-              context.playerEvent.eventType === "provoked2min" ||
-              context.playerEvent.eventType === "travelling" ||
-              context.playerEvent.eventType === "dribbleFault" ||
-              context.playerEvent.eventType === "forcing" ||
-              context.playerEvent.eventType === "lostBall" ||
-              context.playerEvent.eventType === "redCard" ||
-              context.playerEvent.eventType === "yellowCard" ||
-              context.playerEvent.eventType === "twoMinuteSuspension",
+              isSimpleEventType(context.playerEvent.eventType),
             actions: assign(({ context, event }) => {
               return {
                 playerEvent: {
@@ -333,6 +554,16 @@ export const eventMachine = setup({
     },
     pickingSuspensionServer: {
       on: {
+        BACK: {
+          target: "pickingPlayer",
+          guard: ({ context }) => context.entryMode === "group",
+          actions: assign(({ context }) => ({
+            playerEvent: clearStepFields(context.playerEvent, [
+              "playerId",
+              "event",
+            ]),
+          })),
+        },
         PICK_SUSPENSION_SERVER: {
           target: "finished",
           actions: assign(({ context, event }) => {
@@ -350,6 +581,16 @@ export const eventMachine = setup({
     },
     pickingSuspensionToEnd: {
       on: {
+        BACK: {
+          target: "startingSanction",
+          actions: assign(({ context }) => ({
+            playerEvent: clearStepFields(context.playerEvent, [
+              "eventType",
+              "playerId",
+              "event",
+            ]),
+          })),
+        },
         PICK_SUSPENSION_TO_END: {
           target: "finished",
           actions: assign(({ context, event }) => {
@@ -368,6 +609,16 @@ export const eventMachine = setup({
     },
     pickingSubstitutionPlayerIn: {
       on: {
+        BACK: {
+          target: "pickingPlayer",
+          guard: ({ context }) => context.entryMode === "manualSub",
+          actions: assign(({ context }) => ({
+            playerEvent: clearStepFields(context.playerEvent, [
+              "playerId",
+              "event",
+            ]),
+          })),
+        },
         PICK_PLAYER: {
           target: "finished",
           actions: assign(({ context, event }) => {
@@ -385,6 +636,16 @@ export const eventMachine = setup({
     },
     pickingShotPosition: {
       on: {
+        BACK: {
+          target: "pickingPlayer",
+          guard: ({ context }) => context.entryMode === "group",
+          actions: assign(({ context }) => ({
+            playerEvent: clearStepFields(context.playerEvent, [
+              "playerId",
+              "event",
+            ]),
+          })),
+        },
         PICK_SHOT_POSITION: {
           target: "pickingShotDirection",
           actions: assign(({ context, event }) => {
@@ -393,7 +654,7 @@ export const eventMachine = setup({
                 "Invalid event type in pickingShotPosition state:",
                 context.playerEvent.eventType,
               );
-              return context; // Return the original context if the event type is invalid
+              return context;
             }
             return {
               ...context,
@@ -411,6 +672,25 @@ export const eventMachine = setup({
     },
     pickingShotDirection: {
       on: {
+        BACK: {
+          target: "pickingShotPosition",
+          actions: assign(({ context }) => {
+            if (context.playerEvent.eventType !== "shot") {
+              return context;
+            }
+            const nextEvent = { ...context.playerEvent.event };
+            delete nextEvent.direction;
+            delete nextEvent.aim;
+            delete nextEvent.goal;
+            return {
+              ...context,
+              playerEvent: {
+                ...context.playerEvent,
+                event: nextEvent,
+              },
+            };
+          }),
+        },
         PICK_SHOT_DIRECTION: {
           target: "pickingShotDirectionRouting",
           actions: assign(({ context, event }) => {
@@ -419,7 +699,7 @@ export const eventMachine = setup({
                 "Invalid event type in pickingShotDirection state:",
                 context.playerEvent.eventType,
               );
-              return context; // Return the original context if the event type is invalid
+              return context;
             }
             const { pick } = event;
             return {
@@ -453,7 +733,7 @@ export const eventMachine = setup({
                 "Invalid event type in pickingShotDirectionRouting state:",
                 context.playerEvent.eventType,
               );
-              return context; // Return the original context if the event type is invalid
+              return context;
             }
             return {
               ...context,
@@ -471,6 +751,23 @@ export const eventMachine = setup({
     },
     pickingGoalOrNoGoal: {
       on: {
+        BACK: {
+          target: "pickingShotDirection",
+          actions: assign(({ context }) => {
+            if (context.playerEvent.eventType !== "shot") {
+              return context;
+            }
+            const nextEvent = { ...context.playerEvent.event };
+            delete nextEvent.goal;
+            return {
+              ...context,
+              playerEvent: {
+                ...context.playerEvent,
+                event: nextEvent,
+              },
+            };
+          }),
+        },
         PICK_GOAL_OR_NO_GOAL: {
           target: "finished",
           actions: assign(({ context, event }) => {
@@ -479,7 +776,7 @@ export const eventMachine = setup({
                 "Invalid event type in pickingGoalOrNoGoal state:",
                 context.playerEvent.eventType,
               );
-              return context; // Return the original context if the event type is invalid
+              return context;
             }
             return {
               playerEvent: {

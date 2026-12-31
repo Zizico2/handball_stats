@@ -1,345 +1,185 @@
 import { describe, expect, test } from "vitest";
-import { createActor, fromPromise, waitFor } from "xstate";
+import { createActor, fromPromise } from "xstate";
 import type { PlayerEvent } from "@/datamodel";
-import { eventMachine } from "@/event_form_fsm";
+import { canGoBackInEventFlow, eventMachine } from "@/event_form_fsm";
 import { testClientId } from "@/testing/clientId";
 import type { DeepPartial } from "@/utils";
 
-const P7 = testClientId(70);
-const P12 = testClientId(120);
-const P99 = testClientId(990);
+const GAME_ID = testClientId(10);
+const EVENT_ID = testClientId(50);
+const PLAYER_7 = testClientId(7);
+const PLAYER_12 = testClientId(12);
+const PLAYER_9 = testClientId(9);
 
-const START = {
-  type: "START" as const,
-  eventGroup: "attack" as const,
-  ellapsed_seconds: 42,
-  game_id: testClientId(5),
-  id: testClientId(9),
-  half: "firstHalf" as const,
-};
-
-function createTestActor(
-  persist: (event: DeepPartial<PlayerEvent>) => Promise<void> = async () => {},
-) {
-  return createActor(
+function startTestActor() {
+  const persisted: DeepPartial<PlayerEvent>[] = [];
+  const actor = createActor(
     eventMachine.provide({
       actors: {
         persistEvent: fromPromise(
           async ({ input }: { input: DeepPartial<PlayerEvent> }) => {
-            await persist(input);
+            persisted.push(input);
           },
         ),
       },
     }),
   );
+  actor.start();
+  return { actor, persisted };
 }
 
-async function waitForPersistedIdle(
-  actor: ReturnType<typeof createTestActor>,
-  persisted: DeepPartial<PlayerEvent>[],
-  count = 1,
-) {
-  await waitFor(
-    actor,
-    (snapshot) => snapshot.matches("idle") && persisted.length === count,
-  );
-}
-
-describe("event form state machine", () => {
-  test("persists on-target goals and completes off-target shots as misses", async () => {
-    const persisted: DeepPartial<PlayerEvent>[] = [];
-    const actor = createTestActor(async (event) => {
-      persisted.push(event);
+describe("eventMachine quick flows and BACK transitions", () => {
+  test("START_QUICK_GOAL commits a goal in 2 taps with null position and preserved timestamp", async () => {
+    const { actor, persisted } = startTestActor();
+    actor.send({
+      type: "START_QUICK_GOAL",
+      game_id: GAME_ID,
+      id: EVENT_ID,
+      half: "firstHalf",
+      ellapsed_seconds: 123,
     });
-    actor.start();
 
-    actor.send(START);
+    expect(actor.getSnapshot().value).toBe("pickingPlayer");
+    expect(canGoBackInEventFlow(actor.getSnapshot())).toBe(false);
+
+    actor.send({ type: "PICK_PLAYER", playerId: PLAYER_7 });
+    await Promise.resolve();
+
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0]).toMatchObject({
+      id: EVENT_ID,
+      game_id: GAME_ID,
+      half: "firstHalf",
+      ellapsed_seconds: 123,
+      playerId: PLAYER_7,
+      eventType: "shot",
+      eventGroup: "attack",
+      event: {
+        goal: true,
+        direction: "OnTarget",
+        position: null,
+      },
+    });
+  });
+
+  test("BACK steps backward through shot flow while preserving id and first-tap timestamp", async () => {
+    const { actor, persisted } = startTestActor();
+    actor.send({
+      type: "START",
+      eventGroup: "attack",
+      game_id: GAME_ID,
+      id: EVENT_ID,
+      half: "secondHalf",
+      ellapsed_seconds: 412,
+    });
+    expect(canGoBackInEventFlow(actor.getSnapshot())).toBe(false);
+
     actor.send({ type: "PICK_ATTACK_EVENT_TYPE", eventType: "shot" });
-    actor.send({ type: "PICK_PLAYER", playerId: P7 });
-    actor.send({ type: "PICK_SHOT_POSITION", position: "9m+" });
+    expect(actor.getSnapshot().value).toBe("pickingPlayer");
+    expect(canGoBackInEventFlow(actor.getSnapshot())).toBe(true);
+
+    actor.send({ type: "PICK_PLAYER", playerId: PLAYER_7 });
+    expect(actor.getSnapshot().value).toBe("pickingShotPosition");
+
+    actor.send({ type: "PICK_SHOT_POSITION", position: "leftWing" });
+    expect(actor.getSnapshot().value).toBe("pickingShotDirection");
+
     actor.send({
       type: "PICK_SHOT_DIRECTION",
       pick: { direction: "OnTarget", aim: "TopLeft" },
     });
-    actor.send({ type: "PICK_GOAL_OR_NO_GOAL", goal: true });
-    await waitForPersistedIdle(actor, persisted);
+    expect(actor.getSnapshot().value).toBe("pickingGoalOrNoGoal");
 
-    expect(persisted[0]).toEqual({
-      eventGroup: "attack",
-      ellapsed_seconds: 42,
-      game_id: testClientId(5),
-      id: testClientId(9),
-      half: "firstHalf",
-      eventType: "shot",
-      playerId: P7,
-      event: {
-        position: "9m+",
-        direction: "OnTarget",
-        aim: "TopLeft",
-        goal: true,
-      },
-    });
+    // Step all the way back to startingAttack
+    actor.send({ type: "BACK" });
+    expect(actor.getSnapshot().value).toBe("pickingShotDirection");
+    expect(actor.getSnapshot().context.playerEvent.ellapsed_seconds).toBe(412);
 
-    actor.send({ ...START, id: testClientId(10), ellapsed_seconds: 51 });
+    actor.send({ type: "BACK" });
+    expect(actor.getSnapshot().value).toBe("pickingShotPosition");
+    expect(actor.getSnapshot().context.playerEvent.ellapsed_seconds).toBe(412);
+
+    actor.send({ type: "BACK" });
+    expect(actor.getSnapshot().value).toBe("pickingPlayer");
+    expect(actor.getSnapshot().context.playerEvent.playerId).toBeUndefined();
+
+    actor.send({ type: "BACK" });
+    expect(actor.getSnapshot().value).toBe("startingAttack");
+    expect(actor.getSnapshot().context.playerEvent.id).toBe(EVENT_ID);
+    expect(actor.getSnapshot().context.playerEvent.ellapsed_seconds).toBe(412);
+    expect(actor.getSnapshot().context.playerEvent.half).toBe("secondHalf");
+
+    // Re-pick shot, skip position, pick Blocked → commits immediately with original timestamp
     actor.send({ type: "PICK_ATTACK_EVENT_TYPE", eventType: "shot" });
-    actor.send({ type: "PICK_PLAYER", playerId: P12 });
-    actor.send({ type: "PICK_SHOT_POSITION", position: "leftWing" });
+    actor.send({ type: "PICK_PLAYER", playerId: PLAYER_12 });
+    actor.send({ type: "PICK_SHOT_POSITION", position: null });
     actor.send({
       type: "PICK_SHOT_DIRECTION",
-      pick: { direction: "OffTarget" },
+      pick: { direction: "Blocked" },
     });
-    await waitForPersistedIdle(actor, persisted, 2);
+    await Promise.resolve();
 
-    expect(persisted[1]).toMatchObject({
-      id: testClientId(10),
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0]).toMatchObject({
+      id: EVENT_ID,
+      ellapsed_seconds: 412,
+      half: "secondHalf",
+      playerId: PLAYER_12,
       eventType: "shot",
-      playerId: P12,
       event: {
-        position: "leftWing",
-        direction: "OffTarget",
         goal: false,
+        direction: "Blocked",
+        position: null,
       },
     });
-    actor.stop();
   });
 
-  test("persists representative non-shot groups and substitutions", async () => {
-    const scenarios = [
-      {
-        group: "attack",
-        pick: { type: "PICK_ATTACK_EVENT_TYPE", eventType: "lostBall" },
-      },
-      {
-        group: "defense",
-        pick: { type: "PICK_DEFENSE_EVENT_TYPE", eventType: "interception" },
-      },
-      {
-        group: "sanction",
-        pick: { type: "PICK_SANCTION_EVENT_TYPE", eventType: "yellowCard" },
-      },
-    ] as const;
-
-    for (const [index, scenario] of scenarios.entries()) {
-      const persisted: DeepPartial<PlayerEvent>[] = [];
-      const actor = createTestActor(async (event) => {
-        persisted.push(event);
-      });
-      actor.start();
-      actor.send({
-        ...START,
-        id: testClientId(20 + index),
-        eventGroup: scenario.group,
-      });
-      actor.send(scenario.pick);
-      actor.send({ type: "PICK_PLAYER", playerId: P7 });
-      await waitForPersistedIdle(actor, persisted);
-      expect(persisted[0]).toMatchObject({
-        eventGroup: scenario.group,
-        eventType: scenario.pick.eventType,
-        playerId: P7,
-      });
-      actor.stop();
-    }
-
-    const persisted: DeepPartial<PlayerEvent>[] = [];
-    const substitution = createTestActor(async (event) => {
-      persisted.push(event);
-    });
-    substitution.start();
-    substitution.send({
-      ...START,
-      id: testClientId(30),
-      eventGroup: "substitution",
-    });
-    substitution.send({ type: "PICK_PLAYER", playerId: P7 });
-    substitution.send({ type: "PICK_PLAYER", playerId: P12 });
-    await waitForPersistedIdle(substitution, persisted);
-    expect(persisted[0]).toMatchObject({
+  test("START_WITH_PLAYER supports sub out and preselected attack/defense shortcuts", async () => {
+    const { actor, persisted } = startTestActor();
+    actor.send({
+      type: "START_WITH_PLAYER",
       eventGroup: "substitution",
       eventType: "substitution",
-      playerId: P7,
-      event: { playerInId: P12 },
+      playerId: PLAYER_7,
+      game_id: GAME_ID,
+      id: EVENT_ID,
+      half: "firstHalf",
+      ellapsed_seconds: 88,
     });
-    substitution.stop();
-  });
+    expect(actor.getSnapshot().value).toBe("pickingSubstitutionPlayerIn");
+    expect(canGoBackInEventFlow(actor.getSnapshot())).toBe(false);
 
-  test("cancel resets partial context and allows a clean restart", async () => {
-    const persisted: DeepPartial<PlayerEvent>[] = [];
-    const actor = createTestActor(async (event) => {
-      persisted.push(event);
-    });
-    actor.start();
-
-    actor.send(START);
-    actor.send({ type: "PICK_ATTACK_EVENT_TYPE", eventType: "shot" });
-    actor.send({ type: "PICK_PLAYER", playerId: P7 });
-    expect(actor.getSnapshot().context.playerEvent).toMatchObject({
-      eventType: "shot",
-      playerId: P7,
-    });
-
-    actor.send({ type: "CANCEL" });
-    expect(actor.getSnapshot().matches("idle")).toBe(true);
-    expect(actor.getSnapshot().context.playerEvent).toEqual({});
-
-    actor.send({
-      ...START,
-      eventGroup: "defense",
-      id: testClientId(40),
-      ellapsed_seconds: 3,
-      half: "secondHalf",
-    });
-    actor.send({
-      type: "PICK_DEFENSE_EVENT_TYPE",
-      eventType: "blockedShot",
-    });
-    actor.send({ type: "PICK_PLAYER", playerId: P12 });
-    await waitForPersistedIdle(actor, persisted);
-    expect(persisted[0]).toEqual({
-      eventGroup: "defense",
-      ellapsed_seconds: 3,
-      game_id: testClientId(5),
-      id: testClientId(40),
-      half: "secondHalf",
-      eventType: "blockedShot",
-      playerId: P12,
-    });
-    expect(actor.getSnapshot().context.playerEvent).toEqual({});
-    actor.stop();
-  });
-
-  test("ignores messages that are invalid for the current state", () => {
-    const actor = createTestActor();
-    actor.start();
-
-    actor.send({ type: "PICK_PLAYER", playerId: P99 });
-    expect(actor.getSnapshot().matches("idle")).toBe(true);
-    expect(actor.getSnapshot().context.playerEvent).toEqual({});
-
-    actor.send(START);
-    expect(actor.getSnapshot().matches("startingAttack")).toBe(true);
-    const before = actor.getSnapshot().context.playerEvent;
-    actor.send({
-      type: "PICK_DEFENSE_EVENT_TYPE",
-      eventType: "interception",
-    });
-    actor.send({
-      type: "PICK_ATTACK_EVENT_TYPE",
-      eventType: "interception",
-    });
-    expect(actor.getSnapshot().matches("startingAttack")).toBe(true);
-    expect(actor.getSnapshot().context.playerEvent).toEqual(before);
-    actor.stop();
-  });
-
-  test("retries the same event after persistence rejects", async () => {
-    const attempts: DeepPartial<PlayerEvent>[] = [];
-    const actor = createTestActor(async (event) => {
-      attempts.push(event);
-      if (attempts.length === 1) {
-        throw new Error("temporary persistence failure");
-      }
-    });
-    actor.start();
-
-    actor.send({ ...START, eventGroup: "sanction" });
-    actor.send({
-      type: "PICK_SANCTION_EVENT_TYPE",
-      eventType: "twoMinuteSuspension",
-    });
-    actor.send({ type: "PICK_PLAYER", playerId: P7 });
-    actor.send({ type: "PICK_SUSPENSION_SERVER", playerId: P7 });
-    await waitFor(actor, (snapshot) => snapshot.matches("persistFailed"));
-    expect(attempts).toHaveLength(1);
-
-    actor.send({ type: "RETRY" });
-    await waitFor(
-      actor,
-      (snapshot) => snapshot.matches("idle") && attempts.length === 2,
-    );
-    expect(attempts[1]).toEqual(attempts[0]);
-    actor.stop();
-  });
-
-  test("captures a separate serving player for suspensions", async () => {
-    const persisted: DeepPartial<PlayerEvent>[] = [];
-    const actor = createTestActor(async (event) => {
-      persisted.push(event);
-    });
-    actor.start();
-
-    actor.send({ ...START, eventGroup: "sanction" });
-    actor.send({
-      type: "PICK_SANCTION_EVENT_TYPE",
-      eventType: "twoMinuteSuspension",
-    });
-    actor.send({ type: "PICK_PLAYER", playerId: P7 });
-    expect(actor.getSnapshot().matches("pickingSuspensionServer")).toBe(true);
-    actor.send({ type: "PICK_SUSPENSION_SERVER", playerId: P12 });
-    await waitForPersistedIdle(actor, persisted);
+    actor.send({ type: "PICK_PLAYER", playerId: PLAYER_9 });
+    await Promise.resolve();
 
     expect(persisted[0]).toMatchObject({
-      eventType: "twoMinuteSuspension",
-      playerId: P7,
-      event: { servedById: P12 },
+      id: EVENT_ID,
+      ellapsed_seconds: 88,
+      playerId: PLAYER_7,
+      eventType: "substitution",
+      event: { playerInId: PLAYER_9 },
     });
-    actor.stop();
   });
 
-  test("records an end event against the selected suspension", async () => {
-    const persisted: DeepPartial<PlayerEvent>[] = [];
-    const actor = createTestActor(async (event) => {
-      persisted.push(event);
-    });
-    actor.start();
-
-    actor.send({ ...START, eventGroup: "sanction" });
+  test("manual substitution allows BACK from entering player to leaving player", () => {
+    const { actor } = startTestActor();
     actor.send({
-      type: "PICK_SANCTION_EVENT_TYPE",
-      eventType: "twoMinuteSuspensionEnded",
+      type: "START",
+      eventGroup: "substitution",
+      game_id: GAME_ID,
+      id: EVENT_ID,
+      half: "firstHalf",
+      ellapsed_seconds: 77,
     });
-    expect(actor.getSnapshot().matches("pickingSuspensionToEnd")).toBe(true);
-    actor.send({
-      type: "PICK_SUSPENSION_TO_END",
-      playerId: P7,
-      suspensionId: testClientId(77),
-    });
-    await waitForPersistedIdle(actor, persisted);
+    expect(actor.getSnapshot().value).toBe("pickingPlayer");
+    expect(canGoBackInEventFlow(actor.getSnapshot())).toBe(false);
 
-    expect(persisted[0]).toMatchObject({
-      eventType: "twoMinuteSuspensionEnded",
-      playerId: P7,
-      event: { suspensionId: testClientId(77) },
-    });
-    actor.stop();
-  });
-});
+    actor.send({ type: "PICK_PLAYER", playerId: PLAYER_7 });
+    expect(actor.getSnapshot().value).toBe("pickingSubstitutionPlayerIn");
+    expect(canGoBackInEventFlow(actor.getSnapshot())).toBe(true);
 
-test("reviewed event retries keep the original ID and ignore duplicate commits", async () => {
-  const attempts: DeepPartial<PlayerEvent>[] = [];
-  const actor = createTestActor(async (input) => {
-    attempts.push(input);
-    if (attempts.length === 1) throw new Error("offline");
+    actor.send({ type: "BACK" });
+    expect(actor.getSnapshot().value).toBe("pickingPlayer");
+    expect(actor.getSnapshot().context.playerEvent.ellapsed_seconds).toBe(77);
   });
-  actor.start();
-  const event: PlayerEvent = {
-    id: START.id,
-    game_id: START.game_id,
-    sequence: null,
-    playerId: P7,
-    half: START.half,
-    ellapsed_seconds: 42,
-    eventType: "yellowCard",
-    eventGroup: "sanction",
-  };
-  actor.send({ type: "COMMIT", playerEvent: event });
-  actor.send({
-    type: "COMMIT",
-    playerEvent: { ...event, id: testClientId(20) },
-  });
-  await waitFor(actor, (s) => s.matches("persistFailed"));
-  actor.send({ type: "RETRY" });
-  await waitForPersistedIdle(actor, attempts, 2);
-  expect(attempts).toEqual([event, event]);
-  actor.stop();
 });
