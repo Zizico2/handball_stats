@@ -8,6 +8,8 @@ Use Bun for packages and Node 24 to run the app. Commit `bun.lock`. Run `bun run
 
 ## UI with Astryx
 
+Every PR that changes existing UI or introduces new UI must include screenshots of the affected screens in the PR description. Capture the running app with test data, upload the screenshots as GitHub attachments, and verify the embeds. Include mobile and desktop views when the layouts differ.
+
 Build UI from Astryx components: AppShell, TopNav and SideNav for the frame, then Layout, Section, Stack and Grid. Use component props first, then `xstyle` with tokens. Avoid `className`, inline styles and raw hex. Write custom StyleX only for a usability need or a domain visual such as the goal grid.
 
 Check the installed API instead of relying on memory:
