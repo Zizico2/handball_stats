@@ -10,7 +10,12 @@ import { RULES_MATCHER_ID, VOICE_MAX_CAPTURE_MS } from "@/voice/constants";
 import { VoiceReviewDialog } from "./dialogs/VoiceReviewDialog";
 import type { useVoiceInput } from "./hooks/useVoiceInput";
 
-const styles = stylex.create({ microphone: { touchAction: "none" } });
+const styles = stylex.create({
+  microphone: {
+    touchAction: "none",
+    minHeight: 44,
+  },
+});
 
 type Controls = ReturnType<typeof useVoiceInput>;
 type Preferences = Controls["preferences"];
@@ -25,8 +30,23 @@ export function VoiceInput({
   disabled,
   getPlayerLabel,
 }: Controls & { getPlayerLabel: (playerId: ClientId) => string }) {
+  const providerLabel =
+    preferences.providerId === "openai"
+      ? "OpenAI"
+      : "your browser’s speech service";
+  const statusText =
+    voice.state.phase === "idle"
+      ? (voice.state.error ?? availability(preferences))
+      : voice.state.phase === "preparing"
+        ? `Waiting for microphone… · Audio → ${providerLabel}`
+        : voice.state.phase === "finalizing"
+          ? "Finishing recording…"
+          : voice.state.phase === "listening"
+            ? `Listening… · Audio → ${providerLabel}`
+            : "Transcribing…";
+
   return (
-    <Stack gap={2}>
+    <Stack gap={1.5}>
       <Stack direction="horizontal" gap={2} align="center">
         <VoiceRecordButton voice={voice} />
         <VoiceOptions
@@ -34,21 +54,11 @@ export function VoiceInput({
           disabled={disabled || voice.busy}
         />
       </Stack>
-      <small>
-        Audio goes to{" "}
-        {preferences.providerId === "openai"
-          ? "OpenAI"
-          : "your browser’s speech service"}{" "}
-        · 5 seconds
-      </small>{" "}
-      <Stack gap={2} role="status">
-        {voice.state.phase === "idle" &&
-          (voice.state.error ?? availability(preferences))}
-        {voice.state.phase === "preparing" && "Waiting for microphone…"}
-        {voice.state.phase === "finalizing" && "Finishing recording…"}
-        {voice.state.phase === "listening" && "Listening…"}
-        {voice.state.phase === "transcribing" && "Transcribing…"}
-      </Stack>
+      {statusText ? (
+        <Stack gap={1} role="status">
+          <small>{statusText}</small>
+        </Stack>
+      ) : null}
       {review && (
         <VoiceReviewDialog review={review} getPlayerLabel={getPlayerLabel} />
       )}
@@ -203,10 +213,11 @@ function VoiceRecordButton({ voice }: { voice: Capture }) {
         // Scrolling would cancel the pointer and discard a held recording.
         aria-pressed={listening}
         xstyle={styles.microphone}
+        size="sm"
         width="100%"
-        icon={<Mic size={20} />}
+        icon={<Mic size={18} />}
         isDisabled={!preparing && !listening && (!enabled || voice.busy)}
-        variant={listening ? "destructive" : "primary"}
+        variant={listening ? "destructive" : "secondary"}
         onClick={(event) => {
           if (event.detail === 0) toggle();
         }}

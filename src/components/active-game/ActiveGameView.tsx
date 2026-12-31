@@ -1,26 +1,21 @@
 "use client";
 
-import { LayoutContent } from "@astryxdesign/core/Layout";
-import * as stylex from "@stylexjs/stylex";
-import { useMatch, useMatchSync } from "@/components/MatchProvider";
-
-import { countGoals } from "@/lib/display/countGoals";
-import { Scoreboard } from "./Scoreboard";
-
-const styles = stylex.create({
-  columns: {
-    display: "grid",
-    height: "100%",
-    gap: 16,
-    gridTemplateColumns: "repeat(2,minmax(0,1fr))",
-    gridTemplateRows: "minmax(0,1fr)",
-  },
-});
-
-import { Layout } from "@astryxdesign/core/Layout";
+import {
+  Layout,
+  LayoutContent,
+  LayoutFooter,
+  LayoutHeader,
+} from "@astryxdesign/core/Layout";
 import { Stack } from "@astryxdesign/core/Stack";
-
+import {
+  borderVars,
+  colorVars,
+  radiusVars,
+  shadowVars,
+} from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
 import { EventGroupButtons } from "@/components/active-game/EventGroupButtons";
+import { LatestPlayBar } from "@/components/active-game/LatestPlayBar";
 import { MatchClock } from "@/components/active-game/MatchClock";
 import {
   ActiveSuspensionsStrip,
@@ -33,6 +28,8 @@ import type {
 } from "@/components/active-game/utils/activeSuspensions";
 import { VoiceInput } from "@/components/active-game/VoiceInput";
 import { EventLog } from "@/components/event-log/EventLog";
+import { UndoLastEventControl } from "@/components/event-log/UndoLastEventControl";
+import { useMatch, useMatchSync } from "@/components/MatchProvider";
 import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
 import { AlertCallout, AlertCalloutButton } from "@/components/ui/AlertCallout";
 import {
@@ -50,13 +47,57 @@ import type {
   PlayerEventDraft,
   TeamPlayer,
 } from "@/datamodel";
+import { countGoals } from "@/lib/display/countGoals";
 import type {
   ActiveGameControlsState,
   PrimaryClockAction,
 } from "@/lib/matchControls";
 import { hasUnresolvedMatchMutation } from "@/matchSync";
-
 import { useVoiceInput } from "./hooks/useVoiceInput";
+import { Scoreboard } from "./Scoreboard";
+
+const styles = stylex.create({
+  columns: {
+    display: "grid",
+    height: "100%",
+    gridTemplateColumns: "repeat(2,minmax(0,1fr))",
+    gridTemplateRows: "minmax(0,1fr)",
+    backgroundColor: colorVars["--color-background-body"],
+  },
+  recessedLayout: {
+    backgroundColor: colorVars["--color-background-body"],
+  },
+  rightColumn: {
+    borderLeftWidth: borderVars["--border-width"],
+    borderLeftStyle: "solid",
+    borderLeftColor: colorVars["--color-border"],
+  },
+  desktopSurface: {
+    backgroundColor: colorVars["--color-background-surface"],
+  },
+  mobileHeader: {
+    position: "relative",
+    zIndex: 1,
+    backgroundColor: colorVars["--color-background-surface"],
+    borderBottomWidth: borderVars["--border-width"],
+    borderBottomStyle: "solid",
+    borderBottomColor: colorVars["--color-border"],
+    borderBottomLeftRadius: radiusVars["--radius-container"],
+    borderBottomRightRadius: radiusVars["--radius-container"],
+    boxShadow: shadowVars["--shadow-low"],
+  },
+  mobileFooter: {
+    position: "relative",
+    zIndex: 1,
+    backgroundColor: colorVars["--color-background-surface"],
+    borderTopWidth: borderVars["--border-width"],
+    borderTopStyle: "solid",
+    borderTopColor: colorVars["--color-border"],
+    borderTopLeftRadius: radiusVars["--radius-container"],
+    borderTopRightRadius: radiusVars["--radius-container"],
+    boxShadow: shadowVars["--shadow-med"],
+  },
+});
 
 interface ActiveGameViewProps {
   activeGameEvents: PlayerEvent[];
@@ -72,8 +113,11 @@ interface ActiveGameViewProps {
   getPlayerLabel: (playerId: ClientId) => string;
   game: ActiveGame | null;
   isModalOpen?: boolean;
+  latestEvent: PlayerEvent | null;
   matchClock: { minutes: number; seconds: number };
+  redoDisabled: boolean;
   timedActiveSuspensions: TimedActiveSuspension[];
+  undoneSummary: string | null;
   onCommitVoiceEvent: (draft: PlayerEventDraft, stamp: EventStamp) => void;
   onDismissBenchPrompt: () => void;
   onEditEvent: (event: PlayerEvent) => void;
@@ -83,6 +127,8 @@ interface ActiveGameViewProps {
   ) => Promise<boolean>;
   onOpenBenchSubPicker: () => void;
   onQuickGoal: () => void;
+  onQuickUndo: (event: PlayerEvent) => void;
+  onRedo: () => void;
   onSelectOnCourtPlayer: (player: TeamPlayer) => void;
   voiceStamp: EventStamp | null;
   onRecordEvent: (group: EventGroup) => void;
@@ -126,14 +172,19 @@ export function ActiveGameView({
   getPlayerLabel,
   game,
   isModalOpen = false,
+  latestEvent,
   matchClock,
+  redoDisabled,
   timedActiveSuspensions,
+  undoneSummary,
   onCommitVoiceEvent,
   onDismissBenchPrompt,
   onEditEvent,
   onOpenBenchSubPicker,
   onQuickGoal,
+  onQuickUndo,
   onRecordEvent,
+  onRedo,
   onSelectOnCourtPlayer,
   onSetStartingLineup,
   onUndoLastEvent,
@@ -166,8 +217,23 @@ export function ActiveGameView({
         <Button href="/new-game">Go to New Game</Button>
       </Page>
     );
-  const header = (
-    <Stack gap={2} padding={4}>
+
+  const latestPlayStrip = (
+    <LatestPlayBar
+      latestEvent={latestEvent}
+      undoneSummary={undoneSummary}
+      getPlayerLabel={getPlayerLabel}
+      editDisabled={endSuspensionDisabled || voice.busy}
+      undoDisabled={undoDisabled || voice.busy}
+      redoDisabled={redoDisabled || voice.busy}
+      onEditEvent={onEditEvent}
+      onQuickUndo={onQuickUndo}
+      onRedo={onRedo}
+    />
+  );
+
+  const headerContent = (
+    <Stack gap={2}>
       <Scoreboard
         game={game}
         name={inGameControls.teamName ?? "Us"}
@@ -212,6 +278,7 @@ export function ActiveGameView({
       <MatchSyncFailureCallout />
     </Stack>
   );
+
   const players = (
     <Stack padding={4} gap={3}>
       {startingPlayerIds.length === 0 ? (
@@ -223,6 +290,7 @@ export function ActiveGameView({
           selectedTeamPlayers={selectedTeamPlayers}
           disabled={eventButtonsDisabled || voice.busy}
           inert={isModalOpen}
+          grid={desktop}
           onSelectPlayer={onSelectOnCourtPlayer}
         />
       )}
@@ -256,19 +324,63 @@ export function ActiveGameView({
       />
     </Stack>
   );
-  const actions = (
-    <Footer>
-      <EventGroupButtons
-        disabled={eventButtonsDisabled || voice.busy}
-        onQuickGoal={onQuickGoal}
-        onRecordEvent={onRecordEvent}
-      />
-      <VoiceInput {...voice} getPlayerLabel={getPlayerLabel} />
-    </Footer>
+
+  const desktopHeader = (
+    <LayoutHeader padding={4} hasDivider xstyle={styles.desktopSurface}>
+      {headerContent}
+    </LayoutHeader>
   );
+
+  const mobileHeader = (
+    <LayoutHeader padding={4} xstyle={styles.mobileHeader}>
+      {headerContent}
+    </LayoutHeader>
+  );
+
+  const desktopActions = (
+    <LayoutFooter padding={0} hasDivider xstyle={styles.desktopSurface}>
+      <Footer>
+        <EventGroupButtons
+          disabled={eventButtonsDisabled || voice.busy}
+          onQuickGoal={onQuickGoal}
+          onRecordEvent={onRecordEvent}
+        />
+        <VoiceInput {...voice} getPlayerLabel={getPlayerLabel} />
+      </Footer>
+    </LayoutFooter>
+  );
+
+  const mobileActions = (
+    <LayoutFooter padding={0} xstyle={styles.mobileFooter}>
+      <Footer>
+        {latestPlayStrip}
+        <EventGroupButtons
+          disabled={eventButtonsDisabled || voice.busy}
+          onQuickGoal={onQuickGoal}
+          onRecordEvent={onRecordEvent}
+        />
+        <VoiceInput {...voice} getPlayerLabel={getPlayerLabel} />
+      </Footer>
+    </LayoutFooter>
+  );
+
+  const desktopLogHeader = (
+    <LayoutHeader padding={4} hasDivider xstyle={styles.desktopSurface}>
+      <Stack gap={2}>
+        <UndoLastEventControl
+          disabled={undoDisabled || voice.busy}
+          eventLabel={undoEventLabel}
+          onConfirmUndo={onUndoLastEvent}
+        />
+        {latestPlayStrip}
+      </Stack>
+    </LayoutHeader>
+  );
+
   const log = (
     <Stack padding={4}>
       <EventLog
+        hideHeader={desktop}
         matchEvents={game.matchEvents}
         events={activeGameEvents}
         getPlayerLabel={getPlayerLabel}
@@ -280,21 +392,36 @@ export function ActiveGameView({
       />
     </Stack>
   );
+
   return desktop ? (
     <section {...stylex.props(styles.columns)}>
-      <Layout height="fill" header={header} footer={actions}>
+      <Layout
+        height="fill"
+        xstyle={styles.recessedLayout}
+        header={desktopHeader}
+        footer={desktopActions}
+      >
         <LayoutContent padding={0} label="Players">
           {players}
         </LayoutContent>
       </Layout>
-      <Layout height="fill">
+      <Layout
+        height="fill"
+        xstyle={[styles.recessedLayout, styles.rightColumn]}
+        header={desktopLogHeader}
+      >
         <LayoutContent padding={0} role="region" label="Match events">
           {log}
         </LayoutContent>
       </Layout>
     </section>
   ) : (
-    <Layout height="fill" header={header} footer={actions}>
+    <Layout
+      height="fill"
+      xstyle={styles.recessedLayout}
+      header={mobileHeader}
+      footer={mobileActions}
+    >
       <LayoutContent padding={0} role="region" label="Match events">
         {players}
         {log}

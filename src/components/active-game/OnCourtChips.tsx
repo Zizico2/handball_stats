@@ -1,5 +1,6 @@
 "use client";
 
+import { Grid } from "@astryxdesign/core/Grid";
 import { Stack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
@@ -16,7 +17,7 @@ import {
   type TimedActiveSuspension,
 } from "@/components/active-game/utils/activeSuspensions";
 import { AlertCallout, AlertCalloutButton } from "@/components/ui/AlertCallout";
-import { Action as Button } from "@/components/ui/Court";
+import { Action as Button, PlayerLabel } from "@/components/ui/Court";
 import type { ClientId, TeamPlayer } from "@/datamodel";
 
 const styles = stylex.create({
@@ -42,6 +43,7 @@ interface OnCourtChipsProps {
   selectedTeamPlayers: TeamPlayer[];
   disabled?: boolean;
   inert?: boolean;
+  grid?: boolean;
   onSelectPlayer?: (player: TeamPlayer) => void;
 }
 
@@ -51,6 +53,7 @@ export function OnCourtChips({
   selectedTeamPlayers,
   disabled = false,
   inert = false,
+  grid = false,
   onSelectPlayer,
 }: OnCourtChipsProps) {
   const onCourtPlayers = selectedTeamPlayers
@@ -65,27 +68,45 @@ export function OnCourtChips({
   return (
     <Stack gap={2} inert={inert || undefined} aria-hidden={inert || undefined}>
       <strong>On Court ({onCourtPlayers.length})</strong>
-      <Stack direction="horizontal" wrap="wrap" gap={1.5}>
-        {onCourtPlayers.map((p) =>
-          onSelectPlayer ? (
+      {grid && onSelectPlayer ? (
+        <Grid columns={3} gap={2}>
+          {onCourtPlayers.map((p) => (
             <Button
               key={p.id}
+              tile
               data-player={p.number}
               aria-label={`Quick actions for #${p.number} ${p.name}`}
-              size="sm"
               variant="secondary"
               isDisabled={disabled}
               onClick={() => onSelectPlayer(p)}
             >
-              {`#${p.number} ${p.name.split(" ")[0]}`}
+              <PlayerLabel number={p.number} name={p.name.split(" ")[0]} />
             </Button>
-          ) : (
-            <span data-player={p.number} key={p.id}>
-              #{p.number} {p.name.split(" ")[0]}
-            </span>
-          ),
-        )}
-      </Stack>
+          ))}
+        </Grid>
+      ) : (
+        <Stack direction="horizontal" wrap="wrap" gap={1.5}>
+          {onCourtPlayers.map((p) =>
+            onSelectPlayer ? (
+              <Button
+                key={p.id}
+                data-player={p.number}
+                aria-label={`Quick actions for #${p.number} ${p.name}`}
+                size="sm"
+                variant="secondary"
+                isDisabled={disabled}
+                onClick={() => onSelectPlayer(p)}
+              >
+                {`#${p.number} ${p.name.split(" ")[0]}`}
+              </Button>
+            ) : (
+              <span data-player={p.number} key={p.id}>
+                #{p.number} {p.name.split(" ")[0]}
+              </span>
+            ),
+          )}
+        </Stack>
+      )}
       {disqualifiedPlayers.length > 0 ? (
         <Stack gap={1}>
           <Text type="supporting" color="secondary" weight="semibold">

@@ -54,18 +54,21 @@ test("2-tap Goal, + Details enrichment, Back step, on-court quick actions, bench
   ).toBeVisible();
   await button("#7 Alex").click();
   await expect(button("Reconcile score")).toHaveText("1 – 0");
-  await expect(page.getByText("+ Details")).toBeVisible();
+  await expect(page.getByText("+ Details").first()).toBeVisible();
 
   // Reload and confirm quick goal persists without "other" position
   await page.reload();
   await expect(button("Reconcile score")).toHaveText("1 – 0");
-  await expect(page.getByText("+ Details")).toBeVisible();
+  await expect(page.getByText("+ Details").first()).toBeVisible();
 
-  // Enrich via tapping the event row (+ Details)
-  await page.getByText("#7 Alex · Shot").first().click();
-  await expect(
-    page.getByRole("heading", { name: "Add shot details" }),
-  ).toBeVisible();
+  // Enrich via tapping the event row (+ Details); retry after reload in case
+  // SSR renders the row before React attaches client click handlers.
+  await expect(async () => {
+    await page.getByText("#7 Alex · Shot").first().click();
+    await expect(
+      page.getByRole("heading", { name: "Add shot details" }),
+    ).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
   await button("Left Wing").click();
   await button("Top left").click();
   await button("Save changes").click();
