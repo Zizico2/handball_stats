@@ -1,6 +1,5 @@
 "use client";
 
-import { AddPlayerDialog } from "@/components/create-teams/dialogs/AddPlayerDialog";
 import { AddQuickSubPairDialog } from "@/components/create-teams/dialogs/AddQuickSubPairDialog";
 import { CreateTeamDialog } from "@/components/create-teams/dialogs/CreateTeamDialog";
 import { DeleteTeamDialog } from "@/components/create-teams/dialogs/DeleteTeamDialog";
@@ -10,21 +9,17 @@ import { Action as Button, Page } from "@/components/ui/Court";
 
 function CreateTeams() {
   const {
-    addPlayerTeamId,
+    archivedPlayers,
     addQuickSubTeamId,
     closeDeleteTeam,
     createTeamOpen,
-    existingPlayerNumbersForSelectedTeam,
-    handleAddPlayer,
     handleAddQuickSubPair,
     handleCreateTeam,
-    handleDeletePlayer,
     handleDeleteQuickSubPair,
     handleDeleteTeam,
     normalizedTeamNames,
     quickSubPairs,
     requestDeleteTeam,
-    setAddPlayerTeamId,
     setAddQuickSubTeamId,
     setCreateTeamOpen,
     teamPlayers,
@@ -50,9 +45,8 @@ function CreateTeams() {
               (player) => player.teamId === team.id,
             )}
             team={team}
-            onAddPlayer={() => setAddPlayerTeamId(team.id)}
+            archived={archivedPlayers.data.filter((p) => p.teamId === team.id)}
             onAddQuickSubPair={() => setAddQuickSubTeamId(team.id)}
-            onDeletePlayer={handleDeletePlayer}
             onDeleteQuickSubPair={handleDeleteQuickSubPair}
             onDeleteTeam={() => requestDeleteTeam(team)}
           />
@@ -63,12 +57,6 @@ function CreateTeams() {
         isOpen={createTeamOpen}
         onCancel={() => setCreateTeamOpen(false)}
         onCreateTeam={handleCreateTeam}
-      />
-      <AddPlayerDialog
-        existingPlayerNumbers={existingPlayerNumbersForSelectedTeam}
-        isOpen={addPlayerTeamId !== null}
-        onAddPlayer={handleAddPlayer}
-        onCancel={() => setAddPlayerTeamId(null)}
       />
       {addQuickSubTeamId !== null ? (
         <AddQuickSubPairDialog

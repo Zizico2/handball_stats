@@ -131,7 +131,7 @@ test.describe("past game roster snapshot", () => {
     await addPlayerDialog.getByLabel("Player Name").fill("Sofia");
     await addPlayerDialog.getByLabel("Player Number").fill("7");
     await addPlayerDialog
-      .getByRole("button", { name: "Add Player", exact: true })
+      .getByRole("button", { name: "Save & close", exact: true })
       .click();
     await expect(addPlayerDialog).toBeHidden({ timeout: 15_000 });
     await expect(

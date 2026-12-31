@@ -1,45 +1,132 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { dbRowToTeamPlayer, teamPlayerToDbRow } from "@/db";
+import z from "zod";
+import { clientIdSchema, newPlayerNumberSchema } from "@/datamodel";
+import { dbRowToTeamPlayer } from "@/db";
 import * as schema from "@/db/schema";
-import { parseClientId } from "@/lib/clientId";
 import type { ApiEnv } from "@/server/api/types";
 import { getDb } from "@/server/db";
 import { getTeamsByClientId } from "@/server/dbClientIds";
 import { idsSchema, teamPlayersArraySchema } from "./shared";
 
-export const teamPlayersRoutes = new Hono<ApiEnv>()
-  .get("/", async (c) => {
-    const { userId } = c.env;
-    const db = await getDb();
-    const rows = await db
-      .select({
-        player: schema.teamPlayers,
-        teamClientId: schema.teams.clientId,
-      })
-      .from(schema.teamPlayers)
-      .innerJoin(
-        schema.teams,
-        and(
-          eq(schema.teams.userId, schema.teamPlayers.userId),
-          eq(schema.teams.id, schema.teamPlayers.teamId),
-        ),
-      )
-      .where(
-        and(
-          eq(schema.teamPlayers.userId, userId),
-          isNull(schema.teamPlayers.archivedAt),
-        ),
-      );
+const playerParam = zValidator("param", z.object({ id: clientIdSchema }));
+const restoreFields = z.object({ number: newPlayerNumberSchema.optional() });
+const editFields = restoreFields
+  .extend({ name: z.string().trim().min(1).optional() })
+  .refine((fields) => fields.name !== undefined || fields.number !== undefined);
 
-    return c.json(
-      rows.map(({ player, teamClientId }) =>
-        dbRowToTeamPlayer(player, teamClientId),
+async function listPlayers(userId: string, archived: boolean) {
+  const db = await getDb();
+  const rows = await db
+    .select({
+      player: schema.teamPlayers,
+      teamClientId: schema.teams.clientId,
+    })
+    .from(schema.teamPlayers)
+    .innerJoin(
+      schema.teams,
+      and(
+        eq(schema.teams.userId, schema.teamPlayers.userId),
+        eq(schema.teams.id, schema.teamPlayers.teamId),
+      ),
+    )
+    .where(
+      and(
+        eq(schema.teamPlayers.userId, userId),
+        archived
+          ? isNotNull(schema.teamPlayers.archivedAt)
+          : isNull(schema.teamPlayers.archivedAt),
       ),
     );
+
+  return rows.map(({ player, teamClientId }) =>
+    dbRowToTeamPlayer(player, teamClientId),
+  );
+}
+
+function numberConflict() {
+  return new HTTPException(409, { message: "Shirt number already in use" });
+}
+
+async function changePlayer(
+  userId: string,
+  id: string,
+  fields: { name?: string; number?: number },
+  restore: boolean,
+) {
+  const db = await getDb();
+  const players = schema.teamPlayers;
+  const target = and(
+    eq(players.userId, userId),
+    eq(players.clientId, id),
+    restore ? isNotNull(players.archivedAt) : isNull(players.archivedAt),
+  );
+  const other = alias(players, "other");
+  const available = notExists(
+    db
+      .select({ id: other.id })
+      .from(other)
+      .where(
+        and(
+          eq(other.userId, userId),
+          eq(other.teamId, players.teamId),
+          isNull(other.archivedAt),
+          eq(other.number, fields.number ?? players.number),
+          sql`${other.id} <> ${players.id}`,
+        ),
+      ),
+  );
+  const [before, updated] = await db.batch([
+    db.select({ id: players.id }).from(players).where(target),
+    db
+      .update(players)
+      .set({ ...fields, archivedAt: null })
+      .where(and(target, available))
+      .returning({ id: players.id }),
+  ]);
+  if (!before.length)
+    throw new HTTPException(404, { message: "Player not found" });
+  if (!updated.length) throw numberConflict();
+}
+
+export const teamPlayersRoutes = new Hono<ApiEnv>()
+  .get("/", async (c) => c.json(await listPlayers(c.env.userId, false)))
+  .get("/archived", async (c) => c.json(await listPlayers(c.env.userId, true)))
+  .patch("/:id", playerParam, zValidator("json", editFields), async (c) => {
+    await changePlayer(
+      c.env.userId,
+      c.req.valid("param").id,
+      c.req.valid("json"),
+      false,
+    );
+    return c.body(null, 204);
   })
+  .post(
+    "/:id/restore",
+    playerParam,
+    zValidator("json", restoreFields),
+    async (c) => {
+      await changePlayer(
+        c.env.userId,
+        c.req.valid("param").id,
+        c.req.valid("json"),
+        true,
+      );
+      return c.body(null, 204);
+    },
+  )
   .post("/", zValidator("json", teamPlayersArraySchema), async (c) => {
     const items = c.req.valid("json");
     const { userId } = c.env;
@@ -50,81 +137,52 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
       items.map((item) => item.teamId),
     );
 
-    if (items.some((item) => !teamsByClientId.has(item.teamId))) {
-      throw new HTTPException(400, {
-        message: "Team players must reference an existing team",
-      });
-    }
-
-    const inserted = await db
-      .insert(schema.teamPlayers)
-      .values(
-        items.map((item) => {
-          const team = teamsByClientId.get(item.teamId);
-          if (!team) throw new Error("Validated team was not resolved");
-          return teamPlayerToDbRow(item, userId, team.id);
-        }),
-      )
-      .returning();
-
-    // If an active game exists for this team, include newly added players whose
-    // shirt numbers are not already taken in that match's snapshot (e.g. late
-    // arrivals), without overwriting a previously removed player's number.
-    const active = await db
-      .select({
-        gameId: schema.activeGame.gameId,
-        homeTeamId: schema.activeGame.homeTeamId,
-      })
-      .from(schema.activeGame)
-      .where(eq(schema.activeGame.userId, userId))
-      .get();
-
-    if (active) {
-      const additionsForActiveTeam = inserted.filter(
-        (row) => row.teamId === active.homeTeamId,
-      );
-      if (additionsForActiveTeam.length > 0) {
-        const existingSnapshot = await db
-          .select({ number: schema.gamePlayers.number })
-          .from(schema.gamePlayers)
-          .where(
-            and(
-              eq(schema.gamePlayers.userId, userId),
-              eq(schema.gamePlayers.gameId, active.gameId),
-            ),
-          );
-        if (existingSnapshot.length > 0) {
-          const takenNumbers = new Set(
-            existingSnapshot.map((row) => row.number),
-          );
-          const newGamePlayers = additionsForActiveTeam
-            .filter((row) => !takenNumbers.has(row.number))
-            .map((row) => {
-              takenNumbers.add(row.number);
-              return {
-                userId,
-                gameId: active.gameId,
-                teamPlayerId: row.id,
-                name: row.name,
-                number: row.number,
-              };
-            });
-          if (newGamePlayers.length > 0) {
-            await db.insert(schema.gamePlayers).values(newGamePlayers);
-          }
-        }
-      }
-    }
-
-    const itemsByClientId = new Map(items.map((item) => [item.id, item]));
-
-    return c.json(
-      inserted.map((row) => {
-        const item = itemsByClientId.get(parseClientId(row.clientId));
-        if (!item) throw new Error("Inserted player was not in the request");
-        return dbRowToTeamPlayer(row, item.teamId);
-      }),
-    );
+    const seen = new Set<string>();
+    const values = items.map((item) => {
+      const team = teamsByClientId.get(item.teamId);
+      if (!team) throw new HTTPException(400, { message: "Unknown team" });
+      const key = `${team.id}/${item.number}`;
+      if (seen.has(key)) throw numberConflict();
+      seen.add(key);
+      return sql`(${item.id},${team.id},${item.name},${item.number})`;
+    });
+    // Guard the entire import in the write statement so a concurrent tab can't
+    // claim a shirt between validation and insertion. Both writes share one batch.
+    const [inserted] = await db.batch([
+      db
+        .insert(schema.teamPlayers)
+        .select(sql`
+          WITH incoming(client_id, team_id, name, number) AS (
+            VALUES ${sql.join(values, sql`, `)}
+          )
+          SELECT NULL, ${userId}, client_id, team_id, name, number, NULL
+          FROM incoming
+          WHERE NOT EXISTS (
+            SELECT 1 FROM incoming i
+            JOIN team_players p ON p.team_id = i.team_id AND p.number = i.number
+            WHERE p.user_id = ${userId} AND p.archived_at IS NULL
+          )
+        `)
+        .returning({ id: schema.teamPlayers.id }),
+      // Only new arrivals with unused match-day numbers join the active snapshot.
+      db.insert(schema.gamePlayers).select(sql`
+        SELECT NULL, p.user_id, a.game_id, p.id, p.name, p.number
+        FROM team_players p
+        JOIN active_game a ON a.user_id = p.user_id AND a.home_team_id = p.team_id
+        WHERE p.user_id = ${userId} AND changes() > 0
+          AND p.client_id IN ${items.map((item) => item.id)}
+          AND EXISTS (
+            SELECT 1 FROM game_players g
+            WHERE g.user_id = ${userId} AND g.game_id = a.game_id
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM game_players g
+            WHERE g.user_id = ${userId} AND g.game_id = a.game_id AND g.number = p.number
+          )
+      `),
+    ]);
+    if (!inserted.length) throw numberConflict();
+    return c.json(items);
   })
   .delete("/", zValidator("json", idsSchema), async (c) => {
     const ids = c.req.valid("json");

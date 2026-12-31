@@ -106,6 +106,115 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     await resetAppTables();
   });
 
+  function request(
+    path: string,
+    method: string,
+    body: unknown,
+    userId = USER_ID,
+  ) {
+    return teamPlayersRoutes.request(
+      path,
+      {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      { userId },
+    );
+  }
+  test("only one simultaneous import can claim a free shirt", async () => {
+    await seedHomeTeamWithRoster();
+    const results = await Promise.all(
+      [31, 32].map((n) =>
+        request("/", "POST", [
+          { id: testClientId(n), name: "Alex", number: 3, teamId: TEAM_ID },
+        ]),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+  test("edits preserve pair identity and leave the match roster unchanged", async () => {
+    const db = getTestDb();
+    const { team, insertedPlayers } = await seedHomeTeamWithRoster();
+    await db.insert(schema.quickSubPairs).values({
+      teamId: team.id,
+      clientId: testClientId(52),
+      userId: USER_ID,
+      playerAId: insertedPlayers[0].id,
+      playerBId: insertedPlayers[1].id,
+    });
+    await startGame(db, USER_ID, {
+      id: GAME_ID,
+      homeTeamId: TEAM_ID,
+      createdAt: "2026-04-01T18:00:00.000Z",
+    });
+    const url = `/${MADALENA_ID}`;
+    expect(
+      (await request(url, "PATCH", { number: 9 }, OTHER_USER_ID)).status,
+    ).toBe(404);
+    expect((await request(url, "PATCH", { number: 12 })).status).toBe(409);
+    expect((await request(url, "PATCH", { name: "  " })).status).toBe(400);
+    expect(
+      (await request(url, "PATCH", { number: 9, name: "Mada" })).status,
+    ).toBe(204);
+    const pair = await db
+      .select()
+      .from(schema.quickSubPairs)
+      .where(eq(schema.quickSubPairs.userId, USER_ID))
+      .get();
+    expect(pair?.playerAId).toBe(insertedPlayers[0].id);
+    const snapshot = await db
+      .select()
+      .from(schema.gamePlayers)
+      .where(
+        and(
+          eq(schema.gamePlayers.userId, USER_ID),
+          eq(schema.gamePlayers.teamPlayerId, insertedPlayers[0].id),
+        ),
+      )
+      .get();
+    expect(snapshot).toMatchObject({ name: "Madalena", number: 7 });
+  });
+  test("rejects a conflicting batch atomically and restores only the owner's player under a free number", async () => {
+    await seedHomeTeamWithRoster();
+    const player = { teamId: TEAM_ID, id: SOFIA_ID, name: "Sofia", number: 9 };
+    expect(
+      (
+        await request("/", "POST", [
+          player,
+          { ...player, id: testClientId(54) },
+        ])
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await request("/", "POST", [
+          player,
+          { ...player, id: testClientId(55), number: 12 },
+        ])
+      ).status,
+    ).toBe(409);
+    expect((await request("/", "DELETE", [MADALENA_ID])).status).toBe(204);
+    expect(
+      (await request("/", "POST", [{ ...player, number: 7 }])).status,
+    ).toBe(200);
+    const url = `/${MADALENA_ID}/restore`;
+    expect((await request(url, "POST", {}, OTHER_USER_ID)).status).toBe(404);
+    expect((await request(url, "POST", {})).status).toBe(409);
+    expect((await request(url, "POST", { number: 9 })).status).toBe(204);
+    const active = await teamPlayersRoutes.request(
+      "/",
+      {},
+      { userId: USER_ID },
+    );
+    expect(await active.json()).toContainEqual({
+      id: MADALENA_ID,
+      teamId: TEAM_ID,
+      name: "Madalena",
+      number: 9,
+    });
+  });
+
   test("startGame atomically snapshots only active home team players with stable internal FK", async () => {
     const db = getTestDb();
     const { team, insertedPlayers } = await seedHomeTeamWithRoster();
