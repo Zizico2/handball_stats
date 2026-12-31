@@ -33,6 +33,7 @@ export function PlayerSelect({
       onChange={(v) => onChange(v ? clientIdSchema.parse(v) : null)}
       options={players
         .filter((p) => p.id !== excludePlayerId)
+        .sort((a, b) => a.number - b.number)
         .map((p) => ({
           value: p.id,
           label: formatPlayerLabelById(p.id, [p]),

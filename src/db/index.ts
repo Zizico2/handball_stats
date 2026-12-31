@@ -25,7 +25,6 @@ export type DbPlayerEventInsert = typeof schema.playerEvents.$inferInsert;
 export type DbTeam = typeof schema.teams.$inferSelect;
 export type DbTeamInsert = typeof schema.teams.$inferInsert;
 export type DbTeamPlayer = typeof schema.teamPlayers.$inferSelect;
-export type DbTeamPlayerInsert = typeof schema.teamPlayers.$inferInsert;
 export type DbQuickSubPair = typeof schema.quickSubPairs.$inferSelect;
 export type DbQuickSubPairInsert = typeof schema.quickSubPairs.$inferInsert;
 export type DbGame = typeof schema.games.$inferSelect;
@@ -246,20 +245,6 @@ export function dbRowToTeamPlayer(
     teamId: parseClientId(teamClientId),
     name: row.name,
     number: row.number,
-  };
-}
-
-export function teamPlayerToDbRow(
-  player: TeamPlayer,
-  userId: string,
-  teamId: number,
-): DbTeamPlayerInsert {
-  return {
-    userId,
-    clientId: player.id,
-    teamId,
-    name: player.name,
-    number: player.number,
   };
 }
 

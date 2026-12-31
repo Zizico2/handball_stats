@@ -241,6 +241,24 @@ export const teamsCollection = collectionOptions("teams", (client) => {
   });
 });
 
+export const archivedPlayersCollection = collectionOptions(
+  "archived-players",
+  (client) => {
+    const queryFns = queryFnsFor(client);
+    return queryCollectionOptions({
+      id: "archived-players",
+      queryKey: ["archived-players"],
+      queryClient: client.requireDependency<QueryClient>("queryClient"),
+      schema: teamPlayerSchema,
+      getKey: (item: TeamPlayer) => item.id,
+      queryFn: queryFns.listArchivedPlayersQuery,
+    });
+  },
+);
+export const archivedPlayersLiveQuery = {
+  query: (q: InitialQueryBuilder) =>
+    q.from({ player: archivedPlayersCollection }),
+};
 export const teamPlayersCollection = collectionOptions(
   "team-players",
   (client) => {
@@ -414,6 +432,7 @@ export function materializeCollections(client: DbClient) {
     gamesCollection: client.collection(gamesCollection),
     playerEventsCollection: client.collection(playerEventsCollection),
     quickSubPairsCollection: client.collection(quickSubPairsCollection),
+    archivedPlayersCollection: client.collection(archivedPlayersCollection),
     teamPlayersCollection: client.collection(teamPlayersCollection),
     teamsCollection: client.collection(teamsCollection),
   };

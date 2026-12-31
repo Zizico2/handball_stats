@@ -46,6 +46,7 @@ async function withServerTime<T extends { serverNowMs: number }>(
 export type CollectionQueryFns = {
   listPlayerEventsQuery: () => Promise<PlayerEvent[]>;
   listTeamsQuery: () => Promise<Team[]>;
+  listArchivedPlayersQuery: () => Promise<TeamPlayer[]>;
   listTeamPlayersQuery: () => Promise<TeamPlayer[]>;
   listGamePlayersQuery: () => Promise<GamePlayer[]>;
   listGamesQuery: () => Promise<Game[]>;
@@ -66,6 +67,15 @@ export function createCollectionQueries(client: ApiClient): CollectionQueryFns {
       return teamSchema
         .array()
         .parse(await parseResponse(client.api.collections.teams.$get()));
+    },
+    async listArchivedPlayersQuery() {
+      return teamPlayerSchema
+        .array()
+        .parse(
+          await parseResponse(
+            client.api.collections["team-players"].archived.$get(),
+          ),
+        );
     },
     async listTeamPlayersQuery() {
       return teamPlayerSchema
@@ -162,6 +172,26 @@ export async function createTeamPlayersMutation(items: TeamPlayer[]) {
         apiClient.api.collections["team-players"].$post({ json: items }),
       ),
     );
+}
+
+export async function updatePlayer(
+  id: ClientId,
+  json: Pick<TeamPlayer, "name" | "number">,
+) {
+  await parseResponse(
+    apiClient.api.collections["team-players"][":id"].$patch({
+      param: { id },
+      json,
+    }),
+  );
+}
+export async function restorePlayer(id: ClientId, number: number) {
+  await parseResponse(
+    apiClient.api.collections["team-players"][":id"].restore.$post({
+      param: { id },
+      json: { number },
+    }),
+  );
 }
 
 export async function deleteTeamPlayersMutation(ids: ClientId[]) {

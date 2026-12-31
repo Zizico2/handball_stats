@@ -31,6 +31,7 @@ async function handleRequest(request: Request) {
 export {
   handleRequest as DELETE,
   handleRequest as GET,
+  handleRequest as PATCH,
   handleRequest as POST,
   handleRequest as PUT,
 };

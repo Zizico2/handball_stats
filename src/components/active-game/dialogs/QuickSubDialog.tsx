@@ -1,6 +1,6 @@
 "use client";
 import { Stack } from "@astryxdesign/core/Stack";
-import { ArrowLeftRight } from "lucide-react";
+
 import type { ActiveSuspension } from "@/components/active-game/utils/activeSuspensions";
 import { Action as Button } from "@/components/ui/Court";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
@@ -41,20 +41,10 @@ export function QuickSubDialog({
         suspension.offenderId === playerId ||
         suspension.servedById === playerId,
     ).length;
-  const renderPlayerLabel = (playerId: ClientId) => {
-    const suspensionCount = getSuspensionCount(playerId);
-    const disqualified = disqualifiedPlayerIds.has(playerId);
-    return (
-      <span>
-        {suspensionCount > 0 ? (
-          <strong>
-            {suspensionCount > 1 ? `2 min ×${suspensionCount}` : "2 min"}{" "}
-          </strong>
-        ) : null}
-        {getPlayerLabel(playerId)}
-        {disqualified ? " · Red card" : ""}
-      </span>
-    );
+  const shirt = (id: ClientId) => {
+    const count = getSuspensionCount(id);
+    const number = players.find((p) => p.id === id)?.number;
+    return `#${number}${count ? " (2 min)" : ""}`;
   };
   const rosteredPairs = filterQuickSubPairsForRoster(pairs, players);
 
@@ -93,6 +83,12 @@ export function QuickSubDialog({
               return (
                 <Button
                   key={pair.id}
+                  tile
+                  aria-label={
+                    playerOutId && playerInId
+                      ? `${shirt(playerOutId)} out → ${shirt(playerInId)} in · ${getPlayerLabel(playerOutId)} → ${getPlayerLabel(playerInId)}`
+                      : undefined
+                  }
                   isDisabled={isDisabled}
                   isLoading={isSaving && disabledReason === null}
                   variant={disabledReason !== null ? "secondary" : "primary"}
@@ -106,20 +102,9 @@ export function QuickSubDialog({
                     }
                   }}
                 >
-                  <Stack gap={2}>
-                    <p>{renderPlayerLabel(pair.playerAId)}</p>
-                    <ArrowLeftRight />
-                    <p>{renderPlayerLabel(pair.playerBId)}</p>
-                  </Stack>
-                  {disabledReason ? <p>{disabledReason}</p> : null}
-                  {!disabledReason &&
-                  playerOutId !== null &&
-                  playerInId !== null ? (
-                    <p>
-                      {getPlayerLabel(playerOutId)} out /{" "}
-                      {getPlayerLabel(playerInId)} in
-                    </p>
-                  ) : null}
+                  {playerOutId && playerInId
+                    ? `${shirt(playerOutId)} out → ${shirt(playerInId)} in`
+                    : `${shirt(pair.playerAId)} ↔ ${shirt(pair.playerBId)} · ${disabledReason}`}
                 </Button>
               );
             })}

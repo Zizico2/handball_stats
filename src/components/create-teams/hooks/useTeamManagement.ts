@@ -4,13 +4,14 @@ import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { useMemo, useRef, useState } from "react";
 import type { AppCollections } from "@/collections";
 import {
+  archivedPlayersLiveQuery,
   quickSubPairsLiveQuery,
   teamPlayersLiveQuery,
   teamsLiveQuery,
 } from "@/collections";
-import type { ClientId, QuickSubPair, Team, TeamPlayer } from "@/datamodel";
+import type { ClientId, QuickSubPair, Team } from "@/datamodel";
 import { createClientId } from "@/lib/clientId";
-import { quickSubPairReferencesPlayer } from "@/lib/quickSubPairs";
+
 import { TeamHasGamesError } from "@/lib/teamDeletionErrors";
 import { useAppCollections } from "@/useAppCollections";
 
@@ -42,12 +43,12 @@ export function useTeamManagement() {
   const collections = useAppCollections();
   const teams = useLiveSuspenseQuery(teamsLiveQuery);
 
+  const archivedPlayers = useLiveSuspenseQuery(archivedPlayersLiveQuery);
   const teamPlayers = useLiveSuspenseQuery(teamPlayersLiveQuery);
 
   const quickSubPairs = useLiveSuspenseQuery(quickSubPairsLiveQuery);
 
   const [createTeamOpen, setCreateTeamOpen] = useState(false);
-  const [addPlayerTeamId, setAddPlayerTeamId] = useState<ClientId | null>(null);
   const [addQuickSubTeamId, setAddQuickSubTeamId] = useState<ClientId | null>(
     null,
   );
@@ -59,16 +60,6 @@ export function useTeamManagement() {
   const normalizedTeamNames = useMemo(
     () => new Set(teams.data.map((team) => team.name.trim().toLowerCase())),
     [teams.data],
-  );
-
-  const existingPlayerNumbersForSelectedTeam = useMemo(
-    () =>
-      new Set(
-        teamPlayers.data
-          .filter((player) => player.teamId === addPlayerTeamId)
-          .map((player) => player.number),
-      ),
-    [addPlayerTeamId, teamPlayers.data],
   );
 
   const handleCreateTeam = (name: string) => {
@@ -83,22 +74,6 @@ export function useTeamManagement() {
       name: name.trim(),
     });
     setCreateTeamOpen(false);
-  };
-
-  const handleAddPlayer = (name: string, number: number) => {
-    if (addPlayerTeamId === null) return;
-
-    if (existingPlayerNumbersForSelectedTeam.has(number)) {
-      return;
-    }
-
-    collections.teamPlayersCollection.insert({
-      id: createClientId(),
-      teamId: addPlayerTeamId,
-      name: name.trim(),
-      number,
-    });
-    setAddPlayerTeamId(null);
   };
 
   const requestDeleteTeam = (team: Team) => {
@@ -158,32 +133,6 @@ export function useTeamManagement() {
     }
   };
 
-  const handleDeletePlayer = async (player: TeamPlayer) => {
-    const affectedPairs = quickSubPairs.data.filter((candidate) =>
-      quickSubPairReferencesPlayer(candidate, player),
-    );
-    if (
-      affectedPairs.some(
-        (pair) =>
-          collections.quickSubPairsCollection.get(pair.id) === undefined,
-      )
-    ) {
-      await collections.quickSubPairsCollection.utils.refetch();
-    }
-    for (const pair of affectedPairs) {
-      if (collections.quickSubPairsCollection.get(pair.id) !== undefined) {
-        collections.quickSubPairsCollection.delete(pair.id);
-      }
-    }
-    if (collections.teamPlayersCollection.get(player.id) === undefined) {
-      await collections.teamPlayersCollection.utils.refetch();
-      if (collections.teamPlayersCollection.get(player.id) === undefined) {
-        return;
-      }
-    }
-    collections.teamPlayersCollection.delete(player.id);
-  };
-
   const handleAddQuickSubPair = (playerAId: ClientId, playerBId: ClientId) => {
     if (addQuickSubTeamId === null) return;
     collections.quickSubPairsCollection.insert({
@@ -200,21 +149,17 @@ export function useTeamManagement() {
   };
 
   return {
-    addPlayerTeamId,
+    archivedPlayers,
     addQuickSubTeamId,
     closeDeleteTeam,
     createTeamOpen,
-    existingPlayerNumbersForSelectedTeam,
-    handleAddPlayer,
     handleAddQuickSubPair,
     handleCreateTeam,
-    handleDeletePlayer,
     handleDeleteQuickSubPair,
     handleDeleteTeam,
     normalizedTeamNames,
     quickSubPairs,
     requestDeleteTeam,
-    setAddPlayerTeamId,
     setAddQuickSubTeamId,
     setCreateTeamOpen,
     teamPlayers,
