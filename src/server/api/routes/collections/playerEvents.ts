@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ClientId, MatchClock, MatchHalf } from "@/datamodel";
@@ -539,6 +539,8 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     const existingRows = await db
       .select({
         clientId: schema.playerEvents.clientId,
+        gameId: schema.playerEvents.gameId,
+        shotGoal: schema.playerEvents.shotGoal,
         eventType: schema.playerEvents.eventType,
       })
       .from(schema.playerEvents)
@@ -557,11 +559,48 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     const suspensionIds = existingRows
       .filter((row) => row.eventType === "twoMinuteSuspension")
       .map((row) => row.clientId);
+    // A second recorder may have reconciled away the goal since Undo opened.
+    // Check the remaining score in the delete statement so both writes serialize.
+    const affectedGames = existingRows
+      .filter((row) => row.shotGoal)
+      .map((row) => row.gameId);
+    const { playerEvents, matchEvents } = schema;
+    const remainingGoals = db
+      .select({ count: sql<number>`count(*)` })
+      .from(playerEvents)
+      .where(
+        and(
+          eq(playerEvents.userId, userId),
+          eq(playerEvents.gameId, matchEvents.gameId),
+          eq(playerEvents.eventType, "shot"),
+          eq(playerEvents.shotGoal, true),
+          notInArray(playerEvents.clientId, uniqueIds),
+        ),
+      );
+    const scoreSafe = affectedGames.length
+      ? notExists(
+          db
+            .select({ gameId: matchEvents.gameId })
+            .from(matchEvents)
+            .where(
+              and(
+                eq(matchEvents.userId, userId),
+                eq(matchEvents.team, "us"),
+                inArray(matchEvents.gameId, affectedGames),
+              ),
+            )
+            .groupBy(matchEvents.gameId)
+            .having(
+              sql`sum(${matchEvents.scoreDelta}) + (${remainingGoals}) < 0`,
+            ),
+        )
+      : undefined;
     const deleteRequestedEvents = db
       .delete(schema.playerEvents)
       .where(
         and(
           eq(schema.playerEvents.userId, userId),
+          scoreSafe,
           inArray(schema.playerEvents.clientId, uniqueIds),
         ),
       )
@@ -575,6 +614,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
                 .where(
                   and(
                     eq(schema.playerEvents.userId, userId),
+                    scoreSafe,
                     inArray(
                       schema.playerEvents.suspensionEndedSuspensionId,
                       suspensionIds,
@@ -587,7 +627,9 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
         : await deleteRequestedEvents;
     if (deletedRows.length < uniqueIds.length) {
       throw new HTTPException(409, {
-        message: "That event was already removed",
+        message: affectedGames.length
+          ? "Goal or score changed. Check the scoreboard before undoing."
+          : "That event was already removed",
       });
     }
     return c.body(null, 204);

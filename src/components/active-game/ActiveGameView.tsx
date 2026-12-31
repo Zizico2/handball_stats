@@ -4,8 +4,10 @@ import { LayoutContent } from "@astryxdesign/core/Layout";
 import * as stylex from "@stylexjs/stylex";
 import { useMatch, useMatchSync } from "@/components/MatchProvider";
 
+import { countGoals } from "@/lib/display/countGoals";
+import { Scoreboard } from "./Scoreboard";
+
 const styles = stylex.create({
-  score: { whiteSpace: "nowrap" },
   columns: {
     display: "grid",
     height: "100%",
@@ -39,6 +41,7 @@ import {
   useDesktop,
 } from "@/components/ui/Court";
 import type {
+  ActiveGame,
   ClientId,
   EventGroup,
   EventStamp,
@@ -62,7 +65,7 @@ interface ActiveGameViewProps {
   endSuspensionDisabled: boolean;
   eventButtonsDisabled: boolean;
   getPlayerLabel: (playerId: ClientId) => string;
-  hasActiveGame: boolean;
+  game: ActiveGame | null;
   matchClock: { minutes: number; seconds: number };
   timedActiveSuspensions: TimedActiveSuspension[];
   onCommitVoiceEvent: (draft: PlayerEventDraft, stamp: EventStamp) => void;
@@ -109,7 +112,7 @@ export function ActiveGameView({
   endSuspensionDisabled,
   eventButtonsDisabled,
   getPlayerLabel,
-  hasActiveGame,
+  game,
   matchClock,
   timedActiveSuspensions,
   onCommitVoiceEvent,
@@ -138,7 +141,7 @@ export function ActiveGameView({
   const hasUnresolvedMutation = hasUnresolvedMatchMutation(matchSync);
 
   const desktop = useDesktop();
-  if (!hasActiveGame)
+  if (!game)
     return (
       <Page title="Active Game">
         <p>No active game. Choose a home team first.</p>
@@ -147,39 +150,46 @@ export function ActiveGameView({
     );
   const header = (
     <Stack gap={2} padding={4}>
-      <Stack direction="horizontal" justify="between" align="center">
-        <h2>{inGameControls.teamName}</h2>
-        <strong {...stylex.props(styles.score)}>
-          {inGameControls.goals} {inGameControls.goals === 1 ? "goal" : "goals"}
-        </strong>
-      </Stack>
-      <MatchClock
-        hasActiveGame={hasActiveGame}
-        isRunning={inGameControls.isRunning}
-        matchStatus={inGameControls.matchStatus}
-        minutes={matchClock.minutes}
-        seconds={matchClock.seconds}
-        primaryActionDisabled={
-          inGameControls.primaryClockActionDisabled || hasUnresolvedMutation
-        }
-        primaryActionLabel={inGameControls.primaryClockActionLabel}
-        showHalftimeAction={inGameControls.matchStatus === "firstHalf"}
-        halftimeDisabled={
-          inGameControls.isClockMutationPending || hasUnresolvedMutation
-        }
-        halftimePending={inGameControls.isClockMutationPending}
-        showReturnToFirstHalfAction={inGameControls.matchStatus === "halftime"}
-        returnToFirstHalfDisabled={
-          inGameControls.isClockMutationPending || hasUnresolvedMutation
-        }
-        onPrimaryAction={() => {
-          runPrimaryClockAction(
-            inGameControls.primaryClockAction,
-            inGameControls,
-          );
-        }}
-        onStartHalftime={inGameControls.onStartHalftime}
-        onReturnToFirstHalf={inGameControls.onReturnToFirstHalf}
+      <Scoreboard
+        game={game}
+        name={inGameControls.teamName ?? "Us"}
+        goals={countGoals(activeGameEvents)}
+        disabled={endSuspensionDisabled || voice.busy}
+        reductions={timedActiveSuspensions.length}
+        renderClock={(opponentGoal) => (
+          <MatchClock
+            hasActiveGame
+            duration={game.halfDurationMinutes}
+            secondaryAction={opponentGoal}
+            isRunning={inGameControls.isRunning}
+            matchStatus={inGameControls.matchStatus}
+            minutes={matchClock.minutes}
+            seconds={matchClock.seconds}
+            primaryActionDisabled={
+              inGameControls.primaryClockActionDisabled || hasUnresolvedMutation
+            }
+            primaryActionLabel={inGameControls.primaryClockActionLabel}
+            showHalftimeAction={inGameControls.matchStatus === "firstHalf"}
+            halftimeDisabled={
+              inGameControls.isClockMutationPending || hasUnresolvedMutation
+            }
+            halftimePending={inGameControls.isClockMutationPending}
+            showReturnToFirstHalfAction={
+              inGameControls.matchStatus === "halftime"
+            }
+            returnToFirstHalfDisabled={
+              inGameControls.isClockMutationPending || hasUnresolvedMutation
+            }
+            onPrimaryAction={() => {
+              runPrimaryClockAction(
+                inGameControls.primaryClockAction,
+                inGameControls,
+              );
+            }}
+            onStartHalftime={inGameControls.onStartHalftime}
+            onReturnToFirstHalf={inGameControls.onReturnToFirstHalf}
+          />
+        )}
       />
       <MatchSyncFailureCallout />
     </Stack>
@@ -220,6 +230,7 @@ export function ActiveGameView({
   const log = (
     <Stack padding={4}>
       <EventLog
+        matchEvents={game.matchEvents}
         events={activeGameEvents}
         getPlayerLabel={getPlayerLabel}
         undoDisabled={undoDisabled || voice.busy}

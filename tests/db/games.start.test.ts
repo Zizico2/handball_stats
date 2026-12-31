@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import type { ClientId, StartGameResult } from "@/datamodel";
+import type { StartGameBody, StartGameResult } from "@/datamodel";
 import * as schema from "@/db/schema";
 import { insertGameAndActiveMarkerAtomic } from "@/server/startGame";
 import { testClientId } from "@/testing/clientId";
@@ -35,11 +35,7 @@ async function seedTeam() {
   });
 }
 
-function startRequest(body: {
-  id: ClientId;
-  homeTeamId: ClientId;
-  createdAt: string;
-}) {
+function startRequest(body: StartGameBody) {
   return gamesRoutes.request(
     "/start",
     {
@@ -57,6 +53,64 @@ describe("games start API (libSQL)", () => {
     await seedTeam();
   });
 
+  test("rejects stale squads and snapshots only selected players for an away practice", async () => {
+    const db = getTestDb();
+    const [team] = await db
+      .select()
+      .from(schema.teams)
+      .where(eq(schema.teams.userId, USER_ID));
+    await db.insert(schema.teamPlayers).values({
+      userId: USER_ID,
+      teamId: team.id,
+      clientId: testClientId(3),
+      number: 11,
+      name: "Rita",
+    });
+    const options = {
+      opponentName: "Porto",
+      isHome: false,
+      matchMode: "practice",
+      halfDurationMinutes: 18,
+    } as const;
+    const game = {
+      id: GAME_ID,
+      homeTeamId: TEAM_ID,
+      createdAt: "2026-01-02T00:00:00.000Z",
+      ...options,
+    };
+    expect(
+      (
+        await startRequest({
+          ...game,
+          squadIds: [testClientId(3), testClientId(99)],
+        })
+      ).status,
+    ).toBe(409);
+    const response = await startRequest({
+      ...game,
+      squadIds: [testClientId(3)],
+    });
+    expect(await response.json()).toMatchObject({
+      game: options,
+      activeGame: options,
+    });
+    const updated = await gamesRoutes.request(
+      "/",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify([{ ...game, opponentName: "Braga" }]),
+      },
+      { userId: USER_ID },
+    );
+    expect(updated.status).toBe(200);
+    expect(
+      await db
+        .select({ name: schema.gamePlayers.name })
+        .from(schema.gamePlayers)
+        .where(eq(schema.gamePlayers.userId, USER_ID)),
+    ).toEqual([{ name: "Rita" }]);
+  });
   test("POST /start creates game and active-game atomically", async () => {
     const res = await startRequest({
       id: GAME_ID,
@@ -66,13 +120,21 @@ describe("games start API (libSQL)", () => {
 
     expect(res.status).toBe(200);
     const body = (await res.json()) as StartGameResult;
+    const defaults = {
+      opponentName: "Opponent",
+      isHome: true,
+      halfDurationMinutes: 30,
+      matchMode: "match",
+    };
     expect(body).toEqual({
       game: {
+        ...defaults,
         id: GAME_ID,
         homeTeamId: TEAM_ID,
         createdAt: "2026-01-02T00:00:00.000Z",
       },
       activeGame: {
+        ...defaults,
         id: 1,
         gameId: GAME_ID,
         homeTeamId: TEAM_ID,

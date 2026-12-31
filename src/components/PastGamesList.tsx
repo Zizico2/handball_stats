@@ -1,4 +1,5 @@
 import { List, ListItem } from "@astryxdesign/core/List";
+import { scoreLine } from "@/lib/display/score";
 
 import { listPastGames } from "@/server/gameHistory";
 
@@ -10,7 +11,10 @@ export async function PastGamesList() {
       {games.map((game) => (
         <ListItem
           key={game.id}
-          label={<span>{game.homeTeamName}</span>}
+          label={scoreLine(game.homeTeamName, game, {
+            us: game.score,
+            opponent: game.opponentScore,
+          })}
           description={`${game.createdAt.slice(0, 10)} · ${game.eventCount} events`}
           endContent={
             <strong>

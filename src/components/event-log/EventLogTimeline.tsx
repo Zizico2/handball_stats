@@ -1,19 +1,24 @@
+import { ListItem } from "@astryxdesign/core/List";
 import { Stack } from "@astryxdesign/core/Stack";
 import { buildEventTimeline } from "@/components/event-log/buildEventTimeline";
 import { EventLogCard } from "@/components/event-log/EventLogCard";
 import { StartingLineupCard } from "@/components/event-log/StartingLineupCard";
-import type { ClientId, PlayerEvent } from "@/datamodel";
+import type { ClientId, MatchEvent, PlayerEvent } from "@/datamodel";
+import { formatMatchTime } from "@/lib/display/formatMatchTime";
+import { formatHalfLabel } from "./eventDisplay";
 
 interface EventLogTimelineProps {
+  matchEvents?: MatchEvent[];
   events: PlayerEvent[];
   getPlayerLabel: (playerId: ClientId) => string;
 }
 
 export function EventLogTimeline({
+  matchEvents,
   events,
   getPlayerLabel,
 }: EventLogTimelineProps) {
-  const sortedItems = buildEventTimeline(events);
+  const sortedItems = buildEventTimeline(events, matchEvents);
 
   if (sortedItems.length === 0) {
     return <p>No events recorded yet.</p>;
@@ -33,6 +38,23 @@ export function EventLogTimeline({
           );
         }
 
+        if (item.matchEvent) {
+          const e = item.matchEvent;
+          const label =
+            e.eventType === "opponentGoal"
+              ? "Opponent goal"
+              : `${e.team === "us" ? "Us" : "Opponent"} ${e.scoreDelta === 1 ? "+1" : "−1"} adjustment`;
+          return (
+            <ListItem
+              key={item.id}
+              label={`${label} · ${formatHalfLabel(e.half)}`}
+              description={e.note}
+              startContent={
+                <strong>{formatMatchTime(e.ellapsed_seconds)}</strong>
+              }
+            />
+          );
+        }
         const event = item.event;
         if (!event) return null;
 

@@ -5,9 +5,10 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { useMemo } from "react";
 import { EventLogTimeline } from "@/components/event-log/EventLogTimeline";
 import { UndoLastEventControl } from "@/components/event-log/UndoLastEventControl";
-import type { ClientId, PlayerEvent } from "@/datamodel";
+import type { ClientId, MatchEvent, PlayerEvent } from "@/datamodel";
 
 interface EventLogProps {
+  matchEvents?: MatchEvent[];
   events: PlayerEvent[];
   getPlayerLabel?: (playerId: ClientId) => string;
   playerLabels?: Record<ClientId, string>;
@@ -17,6 +18,7 @@ interface EventLogProps {
 }
 
 export function EventLog({
+  matchEvents,
   events,
   getPlayerLabel,
   playerLabels,
@@ -45,7 +47,11 @@ export function EventLog({
         <h2>Match Log</h2>
       )}
       <List>
-        <EventLogTimeline events={events} getPlayerLabel={resolvePlayerLabel} />
+        <EventLogTimeline
+          matchEvents={matchEvents}
+          events={events}
+          getPlayerLabel={resolvePlayerLabel}
+        />
       </List>
     </Stack>
   );

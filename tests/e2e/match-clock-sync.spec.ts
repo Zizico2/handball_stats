@@ -137,7 +137,7 @@ test.describe("match clock on two devices", () => {
         target.locator("[data-player]", { hasText: label });
 
       await expect(control(other, "Pause")).toBeVisible({ timeout: 30_000 });
-      await expect(other.getByText("0 goals", { exact: true })).toBeVisible();
+      await expect(other.getByText("0 – 0", { exact: true })).toBeVisible();
       await expect(onCourtChip(other, "#7 Alex")).toBeVisible();
       await expect(onCourtChip(other, "#12 Blake")).toBeVisible();
 
@@ -157,7 +157,7 @@ test.describe("match clock on two devices", () => {
         page.getByRole("heading", { name: "Was it a Goal?" }),
       ).toBeVisible();
       await page.getByRole("button", { name: "Goal", exact: true }).click();
-      await expect(page.getByText("1 goal", { exact: true })).toBeVisible({
+      await expect(page.getByText("1 – 0", { exact: true })).toBeVisible({
         timeout: 15_000,
       });
 
@@ -165,9 +165,7 @@ test.describe("match clock on two devices", () => {
       await expect(control(page, "Resume")).toBeEnabled();
 
       await expect(control(other, "Resume")).toBeVisible(SYNC);
-      await expect(other.getByText("1 goal", { exact: true })).toBeVisible(
-        SYNC,
-      );
+      await expect(other.getByText("1 – 0", { exact: true })).toBeVisible(SYNC);
       await expect(other.getByText(/9m\+/)).toBeVisible(SYNC);
       await expect(other.getByText(/top left/)).toBeVisible(SYNC);
 
@@ -218,13 +216,17 @@ test.describe("match clock on two devices", () => {
       ).toBeVisible();
       await page.getByRole("button", { name: "Undo event" }).click();
 
-      await expect(other.getByText("0 goals", { exact: true })).toBeVisible(
-        SYNC,
-      );
+      await expect(other.getByText("0 – 0", { exact: true })).toBeVisible(SYNC);
       await expect(other.getByText(/9m\+/)).toHaveCount(0, SYNC);
       await expect(
         other.getByRole("button", { name: "Undo last event" }),
       ).toBeDisabled(SYNC);
+
+      await control(other, "Opp +1").click();
+      await expect(control(page, "Reconcile score")).toHaveText("0 – 1", SYNC);
+      await control(page, "Reconcile score").click();
+      await control(page, "Opponent -1").click();
+      await expect(control(other, "Reconcile score")).toHaveText("0 – 0", SYNC);
     } finally {
       await context.close();
     }

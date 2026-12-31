@@ -276,6 +276,25 @@ export function quickSubPairToDbRow(
   };
 }
 
+export function matchFields({
+  opponentName,
+  isHome,
+  matchMode,
+  halfDurationMinutes,
+}: Game | DbGame) {
+  return { opponentName, isHome, matchMode, halfDurationMinutes };
+}
+export function dbRowToMatchEvent(row: typeof schema.matchEvents.$inferSelect) {
+  return {
+    id: parseClientId(row.clientId),
+    half: row.half,
+    ellapsed_seconds: row.ellapsedSeconds,
+    eventType: row.eventType,
+    team: row.team,
+    scoreDelta: row.scoreDelta,
+    note: row.note ?? undefined,
+  };
+}
 export function dbRowToGamePlayer(
   row: DbGamePlayer,
   gameClientId: string,
@@ -293,6 +312,7 @@ export function dbRowToGame(row: DbGame, homeTeamClientId: string): Game {
   return {
     id: parseClientId(row.clientId),
     homeTeamId: parseClientId(homeTeamClientId),
+    ...matchFields(row),
     createdAt: row.createdAt,
   };
 }
@@ -316,6 +336,7 @@ export function gameToDbRow(
     userId,
     clientId: game.id,
     homeTeamId,
+    ...matchFields(game),
     createdAt: game.createdAt,
   };
 }
@@ -328,6 +349,7 @@ export function dbRowToActiveGame(
     id: 1,
     gameId: parseClientId(game.clientId),
     homeTeamId: parseClientId(homeTeamClientId),
+    ...matchFields(game),
     clock: dbRowToMatchClock(game),
   };
 }

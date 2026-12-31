@@ -354,12 +354,18 @@ export function keepNewestClock(
   current: ActiveGame | undefined,
   incoming: ActiveGame[],
 ): ActiveGame[] {
-  return incoming.map((next) =>
-    current?.gameId === next.gameId &&
-    current.clock.version > next.clock.version
-      ? current
-      : next,
-  );
+  return incoming.map((next) => {
+    if (!current || current.gameId !== next.gameId) return next;
+    // A response can contain a newer clock but an older append-only score log.
+    const latest = current.clock.version > next.clock.version ? current : next;
+    const events =
+      (current.matchEvents?.length ?? 0) > (next.matchEvents?.length ?? 0)
+        ? current.matchEvents
+        : next.matchEvents;
+    return latest.matchEvents === events
+      ? latest
+      : { ...latest, matchEvents: events };
+  });
 }
 
 export const activeGameCollection = collectionOptions(

@@ -2,7 +2,7 @@ import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { and, asc, desc, eq } from "drizzle-orm";
 import type { ClientId } from "@/datamodel";
-import { type AppDb, dbRowToPlayerEvent } from "@/db";
+import { type AppDb, dbRowToMatchEvent, dbRowToPlayerEvent } from "@/db";
 import { PLAYER_EVENTS_CSV_COLUMN_KEYS } from "@/db/playerEventCsv";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
@@ -20,6 +20,9 @@ export interface PastGameSummary {
   id: ClientId;
   createdAt: string;
   homeTeamName: string;
+  opponentName: string;
+  isHome: boolean;
+  opponentScore: number;
   score: number;
   eventCount: number;
 }
@@ -31,7 +34,14 @@ export interface PastGamePlayer {
 }
 
 export interface PastGameLog {
-  game: { id: ClientId; createdAt: string; homeTeamName: string };
+  game: {
+    id: ClientId;
+    createdAt: string;
+    homeTeamName: string;
+    isHome: boolean;
+    opponentName: string;
+  };
+  matchEvents: ReturnType<typeof dbRowToMatchEvent>[];
   players: PastGamePlayer[];
   events: ReturnType<typeof dbRowToPlayerEvent>[];
 }
@@ -45,7 +55,7 @@ export async function listPastGames(): Promise<PastGameSummary[]> {
   if (!userId) return [];
 
   const db = await getDb();
-  const [games, activeRows, eventRows] = await Promise.all([
+  const [games, activeRows, eventRows, scoreRows] = await Promise.all([
     db
       .select({ game: schema.games, homeTeamName: schema.teams.name })
       .from(schema.games)
@@ -70,15 +80,37 @@ export async function listPastGames(): Promise<PastGameSummary[]> {
       })
       .from(schema.playerEvents)
       .where(eq(schema.playerEvents.userId, userId)),
+    db
+      .select({
+        gameId: schema.matchEvents.gameId,
+        team: schema.matchEvents.team,
+        scoreDelta: schema.matchEvents.scoreDelta,
+      })
+      .from(schema.matchEvents)
+      .where(eq(schema.matchEvents.userId, userId)),
   ]);
 
   const activeGameIds = new Set(activeRows.map((row) => row.gameId));
   const statsByGameId = new Map<
     number,
-    { score: number; eventCount: number }
+    { opponentScore: number; score: number; eventCount: number }
   >();
+  for (const row of scoreRows) {
+    const stats = statsByGameId.get(row.gameId) ?? {
+      score: 0,
+      opponentScore: 0,
+      eventCount: 0,
+    };
+    stats.eventCount++;
+    stats[row.team === "us" ? "score" : "opponentScore"] += row.scoreDelta;
+    statsByGameId.set(row.gameId, stats);
+  }
   for (const row of eventRows) {
-    const stats = statsByGameId.get(row.gameId) ?? { score: 0, eventCount: 0 };
+    const stats = statsByGameId.get(row.gameId) ?? {
+      score: 0,
+      opponentScore: 0,
+      eventCount: 0,
+    };
     stats.eventCount += 1;
     if (row.eventType === "shot" && row.shotGoal) stats.score += 1;
     statsByGameId.set(row.gameId, stats);
@@ -87,12 +119,19 @@ export async function listPastGames(): Promise<PastGameSummary[]> {
   return games
     .filter(({ game }) => !activeGameIds.has(game.id))
     .map(({ game, homeTeamName }) => {
-      const stats = statsByGameId.get(game.id) ?? { score: 0, eventCount: 0 };
+      const stats = statsByGameId.get(game.id) ?? {
+        score: 0,
+        opponentScore: 0,
+        eventCount: 0,
+      };
       return {
         id: parseClientId(game.clientId),
         createdAt: game.createdAt,
         homeTeamName,
-        score: stats.score,
+        isHome: game.isHome,
+        opponentName: game.opponentName,
+        score: Math.max(0, stats.score),
+        opponentScore: stats.opponentScore,
         eventCount: stats.eventCount,
       };
     });
@@ -162,7 +201,7 @@ export async function getPastGameLog(
   if (!loaded) return null;
   const { game, homeTeamName } = loaded;
   const db = await getDb();
-  const [roster, eventRows] = await Promise.all([
+  const [roster, eventRows, scoreRows] = await Promise.all([
     loadGameRoster(db, userId, game.id),
     db
       .select()
@@ -174,6 +213,16 @@ export async function getPastGameLog(
         ),
       )
       .orderBy(asc(schema.playerEvents.id)),
+    db
+      .select()
+      .from(schema.matchEvents)
+      .where(
+        and(
+          eq(schema.matchEvents.userId, userId),
+          eq(schema.matchEvents.gameId, game.id),
+        ),
+      )
+      .orderBy(schema.matchEvents.id),
   ]);
 
   const byInternalId = new Map(
@@ -205,7 +254,10 @@ export async function getPastGameLog(
       id: parseClientId(game.clientId),
       createdAt: game.createdAt,
       homeTeamName,
+      isHome: game.isHome,
+      opponentName: game.opponentName,
     },
+    matchEvents: scoreRows.map(dbRowToMatchEvent),
     players: roster.map(({ id, name, number }) => ({ id, name, number })),
     events,
   };

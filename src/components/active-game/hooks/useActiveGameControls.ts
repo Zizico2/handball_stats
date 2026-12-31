@@ -17,7 +17,7 @@ interface UseActiveGameControlsParams {
   activeGameData: ActiveGame | null;
   eventCount: number;
   firstHalfStartingPlayerIds: ClientId[];
-  goals: number;
+  scoreLine: string;
   secondHalfStartingPlayerIds: ClientId[];
   matchStatus: MatchStatus | null;
   teamName: string | null;
@@ -28,7 +28,7 @@ export function useActiveGameControls({
   activeGameData,
   eventCount,
   firstHalfStartingPlayerIds,
-  goals,
+  scoreLine,
   secondHalfStartingPlayerIds,
   matchStatus,
   teamName,
@@ -144,7 +144,7 @@ export function useActiveGameControls({
       gameId: activeGameData?.gameId ?? null,
       clockMinutes: minutes,
       clockSeconds: seconds,
-      goals,
+      scoreLine,
       eventCount,
       primaryClockAction: primary.action,
       primaryClockActionLabel: primary.label,
@@ -154,6 +154,8 @@ export function useActiveGameControls({
       onStartSecondHalf: startSecondHalf,
       onStartHalftime: startHalftime,
       onReturnToFirstHalf: returnToFirstHalf,
+      clockVersion: activeGameData?.clock.version ?? 0,
+      onAdjustClock: sendCommand,
       onTogglePause: togglePause,
     });
 
@@ -163,7 +165,7 @@ export function useActiveGameControls({
   }, [
     activeGameData,
     eventCount,
-    goals,
+    scoreLine,
     handleEndMatch,
     isClockMutationPending,
     isRunning,
@@ -178,6 +180,7 @@ export function useActiveGameControls({
     startHalftime,
     startSecondHalf,
     teamName,
+    sendCommand,
     togglePause,
   ]);
 

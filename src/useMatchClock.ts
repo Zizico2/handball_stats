@@ -51,6 +51,7 @@ export function useMatchClock(clock: MatchClock | null, initialNowMs: number) {
 }
 
 const FAILURE_MESSAGES: Record<MatchClockCommand["type"], string> = {
+  adjust: "Could not adjust the clock.",
   startFirstHalf: "Could not start the first half. Retry, or reload the match.",
   startHalftime: "Could not start halftime. Retry, or reload the match.",
   returnToFirstHalf:
@@ -102,7 +103,7 @@ export function useMatchClockCommands(gameId: ClientId | null) {
           await playerEventsCollection.utils.refetch();
         }
         markMatchSaved();
-        return true;
+        return command.type !== "adjust" || applied;
       } catch (error) {
         const conflictMessage = getStaleMatchConflictMessage(error);
         if (conflictMessage) {

@@ -6,7 +6,8 @@ import type {
   MatchClockCommandResult,
 } from "@/datamodel";
 import * as schema from "@/db/schema";
-import { applyMatchClockCommand } from "@/server/matchClock";
+import { applyMatchClockCommand, loadActiveGame } from "@/server/matchClock";
+import { recordScore } from "@/server/score";
 import { testClientId } from "@/testing/clientId";
 import { getTestDb, resetAppTables } from "./db";
 
@@ -95,6 +96,78 @@ describe("match clock commands (libSQL)", () => {
     await seedActiveMatch(OTHER_USER_ID);
   });
 
+  test("adjustment requires the current paused clock and updates halftime carry", async () => {
+    await send({ type: "startFirstHalf" }, 0);
+    const adjust = {
+      type: "adjust",
+      phase: "firstHalf",
+      seconds: 75,
+      version: 1,
+    } as const;
+    expect((await send(adjust, 1)).applied).toBe(false);
+    await send(pause, 100);
+    expect((await send(adjust, 101)).applied).toBe(false);
+    expect(
+      clockOf(await send({ ...adjust, version: 2 }, 102)).accumulatedMs,
+    ).toBe(75000);
+    await send({ type: "startHalftime" }, 103);
+    expect(
+      clockOf(
+        await send(
+          { ...adjust, phase: "halftime", version: 4, seconds: 90 },
+          104,
+        ),
+      ).firstHalfDurationMs,
+    ).toBe(90000);
+    expect(
+      clockOf(await send({ type: "startSecondHalf" }, 105)).firstHalfDurationMs,
+    ).toBe(90000);
+  });
+  test("score writes are scoped, retry-safe, and cannot subtract below zero", async () => {
+    const db = getTestDb();
+    const goal = {
+      id: testClientId(201),
+      team: "opponent",
+      scoreDelta: 1,
+      eventType: "opponentGoal",
+      half: "firstHalf",
+    } as const;
+    const remove = {
+      ...goal,
+      id: testClientId(202),
+      eventType: "scoreAdjustment",
+      scoreDelta: -1,
+    } as const;
+    expect(await recordScore(db, USER_ID, GAME_ID, goal)).toBe(false);
+    await send({ type: "startFirstHalf" }, 0);
+    await send(pause, 10);
+    expect(await recordScore(db, USER_ID, GAME_ID, goal)).toBe(true);
+    expect(await recordScore(db, USER_ID, GAME_ID, goal)).toBe(true);
+    expect(
+      await recordScore(db, USER_ID, GAME_ID, { ...remove, team: "us" }),
+    ).toBe(false);
+    expect(await recordScore(db, USER_ID, GAME_ID, remove)).toBe(true);
+    expect(
+      await recordScore(db, USER_ID, GAME_ID, {
+        ...remove,
+        id: testClientId(203),
+      }),
+    ).toBe(false);
+    expect((await loadActiveGame(db, USER_ID))?.matchEvents).toEqual([
+      { ...goal, ellapsed_seconds: 10 },
+      { ...remove, ellapsed_seconds: 10 },
+    ]);
+    expect(
+      (await loadActiveGame(db, OTHER_USER_ID))?.matchEvents,
+    ).toBeUndefined();
+    await send({ type: "startSecondHalf" }, 12);
+    expect(
+      await recordScore(db, USER_ID, GAME_ID, {
+        ...goal,
+        id: testClientId(204),
+      }),
+    ).toBe(false);
+  });
   test("counts only play time through a whole match", async () => {
     expect(clockOf(await send({ type: "startFirstHalf" }, 0))).toEqual({
       phase: "firstHalf",

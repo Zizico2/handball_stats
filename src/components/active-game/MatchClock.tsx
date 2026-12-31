@@ -1,8 +1,9 @@
 "use client";
 
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Stack } from "@astryxdesign/core/Stack";
-import { useState } from "react";
+import { Stack, StackItem } from "@astryxdesign/core/Stack";
+import * as stylex from "@stylexjs/stylex";
+import { type ReactNode, useState } from "react";
 import { Action as Button, Digits } from "@/components/ui/Court";
 import {
   formatClockRunningState,
@@ -11,7 +12,18 @@ import {
 import { formatClockDigits } from "@/lib/display/formatMatchTime";
 import type { MatchStatus } from "@/lib/matchControls";
 
+const styles = stylex.create({
+  primaryAction: {
+    minHeight: 56,
+    whiteSpace: "nowrap",
+    paddingInline: 14,
+  },
+});
+
 interface MatchClockProps {
+  duration?: number;
+  /** Extra action shown beside the primary clock button. */
+  secondaryAction?: ReactNode;
   minutes: number;
   seconds: number;
   matchStatus: MatchStatus | null;
@@ -30,6 +42,8 @@ interface MatchClockProps {
 }
 
 export function MatchClock({
+  duration = 30,
+  secondaryAction,
   minutes,
   seconds,
   matchStatus,
@@ -54,17 +68,31 @@ export function MatchClock({
 
   return hasActiveGame ? (
     <Stack gap={1}>
-      <Stack direction="horizontal" align="center" justify="between">
-        <Digits>{clockDigits}</Digits>
-        {primaryActionLabel && (
-          <Button
-            variant="primary"
-            isDisabled={primaryActionDisabled}
-            onClick={onPrimaryAction}
-          >
-            {primaryActionLabel}
-          </Button>
-        )}
+      <Stack direction="horizontal" align="center" justify="between" gap={2}>
+        <StackItem size="static">
+          <Digits overrun={minutes * 60 + seconds > duration * 60}>
+            {clockDigits}
+          </Digits>
+        </StackItem>
+        <StackItem size="static">
+          <Stack direction="horizontal" align="center" gap={2}>
+            {secondaryAction && (
+              <StackItem size="static">{secondaryAction}</StackItem>
+            )}
+            {primaryActionLabel && (
+              <StackItem size="static">
+                <Button
+                  variant="primary"
+                  xstyle={styles.primaryAction}
+                  isDisabled={primaryActionDisabled}
+                  onClick={onPrimaryAction}
+                >
+                  {primaryActionLabel}
+                </Button>
+              </StackItem>
+            )}
+          </Stack>
+        </StackItem>
       </Stack>
       <Stack direction="horizontal" justify="between" align="center" gap={2}>
         <span>

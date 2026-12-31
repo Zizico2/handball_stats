@@ -1,14 +1,19 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq, getColumns, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, getColumns, isNull, notExists, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { startGameBodySchema } from "@/datamodel";
+import {
+  clientIdSchema,
+  scoreCommandSchema,
+  startGameBodySchema,
+} from "@/datamodel";
 import { dbRowToGame, gameToDbRow } from "@/db";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
 import type { ApiEnv } from "@/server/api/types";
 import { getDb } from "@/server/db";
 import { getTeamsByClientId } from "@/server/dbClientIds";
+import { recordScore } from "@/server/score";
 import {
   StartGameConflictError,
   StartGameRosterTooSmallError,
@@ -98,6 +103,19 @@ export const gamesRoutes = new Hono<ApiEnv>()
       }),
     );
   })
+  .post("/:gameId/score", zValidator("json", scoreCommandSchema), async (c) => {
+    const id = clientIdSchema.safeParse(c.req.param("gameId"));
+    if (!id.success) throw new HTTPException(400);
+    const saved = await recordScore(
+      await getDb(),
+      c.env.userId,
+      id.data,
+      c.req.valid("json"),
+    );
+    if (!saved)
+      throw new HTTPException(409, { message: "Score or match phase changed" });
+    return c.json({ saved });
+  })
   .post("/start", zValidator("json", startGameBodySchema), async (c) => {
     const body = c.req.valid("json");
     const { userId } = c.env;
@@ -151,6 +169,12 @@ export const gamesRoutes = new Hono<ApiEnv>()
         target: [schema.games.userId, schema.games.clientId],
         set: {
           homeTeamId: sql.raw(`excluded.${gameColumns.homeTeamId.name}`),
+          opponentName: sql.raw(`excluded.${gameColumns.opponentName.name}`),
+          isHome: sql.raw(`excluded.${gameColumns.isHome.name}`),
+          halfDurationMinutes: sql.raw(
+            `excluded.${gameColumns.halfDurationMinutes.name}`,
+          ),
+          matchMode: sql.raw(`excluded.${gameColumns.matchMode.name}`),
           createdAt: sql.raw(`excluded.${gameColumns.createdAt.name}`),
         },
       })
@@ -173,6 +197,18 @@ export const gamesRoutes = new Hono<ApiEnv>()
               and(
                 eq(schema.teamPlayers.userId, userId),
                 eq(schema.teamPlayers.teamId, row.homeTeamId),
+                // Updating metadata must never re-add players left off the squad.
+                notExists(
+                  db
+                    .select({ id: schema.gamePlayers.id })
+                    .from(schema.gamePlayers)
+                    .where(
+                      and(
+                        eq(schema.gamePlayers.userId, userId),
+                        eq(schema.gamePlayers.gameId, row.id),
+                      ),
+                    ),
+                ),
                 isNull(schema.teamPlayers.archivedAt),
               ),
             )

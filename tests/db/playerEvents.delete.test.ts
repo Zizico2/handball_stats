@@ -72,6 +72,35 @@ describe("player-events DELETE API (libSQL)", () => {
     await seedEvent();
   });
 
+  test("undo cannot make the reconciled score negative", async () => {
+    const db = getTestDb();
+    const [event] = await db
+      .update(schema.playerEvents)
+      .set({
+        eventType: "shot",
+        shotDirection: "topLeft",
+        shotPosition: "9m+",
+        shotGoal: true,
+      })
+      .where(eq(schema.playerEvents.userId, USER_ID))
+      .returning();
+    const adjustment = {
+      userId: USER_ID,
+      gameId: event.gameId,
+      eventType: "scoreAdjustment",
+      team: "us",
+      half: "firstHalf",
+      ellapsedSeconds: 16,
+    } as const;
+    await db
+      .insert(schema.matchEvents)
+      .values({ ...adjustment, clientId: testClientId(99), scoreDelta: -1 });
+    expect((await deleteEvents([EVENT_ID])).status).toBe(409);
+    await db
+      .insert(schema.matchEvents)
+      .values({ ...adjustment, clientId: testClientId(100), scoreDelta: 1 });
+    expect((await deleteEvents([EVENT_ID])).status).toBe(204);
+  });
   test("deletes an existing event and returns 409 if already removed", async () => {
     const first = await deleteEvents([EVENT_ID]);
     expect(first.status).toBe(204);

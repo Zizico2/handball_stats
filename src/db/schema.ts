@@ -88,6 +88,12 @@ export const games = sqliteTable(
     clientId: text("client_id").notNull(),
     homeTeamId: integer("home_team_id").notNull(),
     createdAt: text("created_at").notNull(),
+    opponentName: text("opponent_name").notNull().default("Opponent"),
+    isHome: integer("is_home", { mode: "boolean" }).notNull().default(true),
+    halfDurationMinutes: integer("half_duration_minutes").notNull().default(30),
+    matchMode: text("match_mode", { enum: ["match", "practice"] })
+      .notNull()
+      .default("match"),
     clockPhase: text("clock_phase").notNull().default("notStarted"),
     clockAccumulatedMs: integer("clock_accumulated_ms").notNull().default(0),
     clockRunningSinceMs: integer("clock_running_since_ms"),
@@ -101,6 +107,32 @@ export const games = sqliteTable(
       columns: [table.userId, table.homeTeamId],
       foreignColumns: [teams.userId, teams.id],
     }),
+  ],
+);
+
+export const matchEvents = sqliteTable(
+  "match_events",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    clientId: text("client_id").notNull(),
+    gameId: integer("game_id").notNull(),
+    half: text({ enum: ["firstHalf", "secondHalf"] }).notNull(),
+    ellapsedSeconds: integer("ellapsed_seconds").notNull(),
+    eventType: text("event_type", {
+      enum: ["opponentGoal", "scoreAdjustment"],
+    }).notNull(),
+    team: text({ enum: ["us", "opponent"] }).notNull(),
+    scoreDelta: integer("score_delta").$type<1 | -1>().notNull(),
+    note: text(),
+  },
+  (t) => [
+    uniqueIndex("match_events_user_client").on(t.userId, t.clientId),
+    index("match_events_user_game").on(t.userId, t.gameId),
+    foreignKey({
+      columns: [t.userId, t.gameId],
+      foreignColumns: [games.userId, games.id],
+    }).onDelete("cascade"),
   ],
 );
 

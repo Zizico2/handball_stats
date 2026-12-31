@@ -3,9 +3,11 @@ import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { PastGameCsvDownloadButton } from "@/components/PastGameCsvDownloadButton";
 import { PastGameEventLog } from "@/components/PastGameEventLog";
+
 import { Action } from "@/components/ui/Court";
 import { clientIdSchema } from "@/datamodel";
 import { countGoals } from "@/lib/display/countGoals";
+import { matchScore, scoreLine } from "@/lib/display/score";
 import {
   getPastGameLog,
   getPastGamePlayerEventsCsv,
@@ -33,15 +35,20 @@ export async function PastGameDetailContent({
     notFound();
   }
 
-  const score = countGoals(gameLog.events);
+  const result = matchScore(countGoals(gameLog.events), gameLog.matchEvents);
+  const score = result.us;
 
   return (
     <>
       <h1>{gameLog.game.homeTeamName}</h1>
+      <strong>
+        {scoreLine(gameLog.game.homeTeamName, gameLog.game, result)}
+      </strong>
       <p>
         {gameLog.game.createdAt.slice(0, 10)} · {score}{" "}
-        {score === 1 ? "goal" : "goals"} · {gameLog.events.length} logged events
-        · {gameLog.players.length} players
+        {score === 1 ? "goal" : "goals"} ·{" "}
+        {gameLog.events.length + gameLog.matchEvents.length} logged events ·{" "}
+        {gameLog.players.length} players
       </p>
       <PastGameCsvDownloadButton
         csv={csvPayload?.csv ?? ""}
@@ -49,7 +56,12 @@ export async function PastGameDetailContent({
           csvPayload?.fileName ?? `game-${gameLog.game.id}-player-events.csv`
         }
       />
-      <PastGameEventLog events={gameLog.events} players={gameLog.players} />
+
+      <PastGameEventLog
+        matchEvents={gameLog.matchEvents}
+        events={gameLog.events}
+        players={gameLog.players}
+      />
     </>
   );
 }

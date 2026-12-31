@@ -1,4 +1,4 @@
-import type { ClientId, MatchClock } from "@/datamodel";
+import type { ClientId, MatchClock, MatchClockCommand } from "@/datamodel";
 
 export type MatchStatus = "firstHalf" | "halftime" | "secondHalf";
 
@@ -22,6 +22,10 @@ interface ActiveGameControlActions {
   onStartSecondHalf: () => void;
   onStartHalftime: () => Promise<boolean>;
   onReturnToFirstHalf: () => Promise<boolean>;
+  clockVersion: number;
+  onAdjustClock: (
+    command: Extract<MatchClockCommand, { type: "adjust" }>,
+  ) => Promise<boolean>;
   onTogglePause: () => void;
 }
 
@@ -36,7 +40,7 @@ export interface ActiveGameControlsState extends ActiveGameControlActions {
   gameId: ClientId | null;
   clockMinutes: number;
   clockSeconds: number;
-  goals: number;
+  scoreLine: string;
   eventCount: number;
   primaryClockAction: PrimaryClockAction;
   primaryClockActionLabel: string | null;
@@ -106,7 +110,9 @@ export const initialActiveGameControlsState: ActiveGameControlsState = {
   gameId: null,
   clockMinutes: 0,
   clockSeconds: 0,
-  goals: 0,
+  scoreLine: "",
+  clockVersion: 0,
+  onAdjustClock: asyncNoop,
   eventCount: 0,
   primaryClockAction: null,
   primaryClockActionLabel: null,
