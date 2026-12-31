@@ -1,4 +1,5 @@
 import { hc, parseResponse } from "hono/client";
+import type { ScoreCommand } from "@/datamodel";
 import {
   type ActiveGame,
   activeGameSchema,
@@ -226,6 +227,14 @@ export async function createGamesMutation(items: Game[]) {
     );
 }
 
+export async function recordScoreMutation(gameId: string, json: ScoreCommand) {
+  await parseResponse(
+    apiClient.api.collections.games[":gameId"].score.$post({
+      param: { gameId },
+      json,
+    }),
+  );
+}
 export async function startGameMutation(body: StartGameBody) {
   return startGameResultSchema.parse(
     await parseResponse(

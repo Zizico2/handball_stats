@@ -1,5 +1,5 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import type { ActiveGame, ClientId, Game } from "@/datamodel";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { ActiveGame, ClientId, Game, StartGameBody } from "@/datamodel";
 import {
   type AppDb,
   type DbActiveGame,
@@ -7,6 +7,7 @@ import {
   type DbGameInsert,
   dbRowToActiveGame,
   dbRowToGame,
+  gameToDbRow,
 } from "@/db";
 import * as schema from "@/db/schema";
 import { MIN_ROSTER_SIZE } from "@/lib/roster/minRosterSize";
@@ -38,24 +39,7 @@ export class StartGameRosterTooSmallError extends Error {
   }
 }
 
-export type StartGameInput = {
-  id: ClientId;
-  homeTeamId: ClientId;
-  createdAt: string;
-};
-
-function gameInsertRow(
-  input: StartGameInput,
-  userId: string,
-  homeTeamId: number,
-): DbGameInsert {
-  return {
-    userId,
-    clientId: input.id,
-    homeTeamId,
-    createdAt: input.createdAt,
-  };
-}
+export type StartGameInput = StartGameBody;
 
 function gameIdSubquery(userId: string, gameClientId: ClientId) {
   return sql<number>`(SELECT ${schema.games.id} FROM ${schema.games} WHERE ${schema.games.userId} = ${userId} AND ${schema.games.clientId} = ${gameClientId})`;
@@ -68,6 +52,7 @@ export async function insertGameAndActiveMarkerAtomic(
   userId: string,
   gameClientId: ClientId,
   homeTeamId: number,
+  squadIds?: ClientId[],
 ): Promise<{ game: DbGame; activeGame: DbActiveGame }> {
   const [gamesRows, , activeRows] = await db.batch([
     db.insert(schema.games).values(gameRow).returning(),
@@ -85,6 +70,9 @@ export async function insertGameAndActiveMarkerAtomic(
           and(
             eq(schema.teamPlayers.userId, userId),
             eq(schema.teamPlayers.teamId, gameRow.homeTeamId),
+            squadIds
+              ? inArray(schema.teamPlayers.clientId, squadIds)
+              : undefined,
             isNull(schema.teamPlayers.archivedAt),
           ),
         )
@@ -137,6 +125,9 @@ export async function startGame(
       and(
         eq(schema.teamPlayers.userId, userId),
         eq(schema.teamPlayers.teamId, team.id),
+        input.squadIds
+          ? inArray(schema.teamPlayers.clientId, input.squadIds)
+          : undefined,
         isNull(schema.teamPlayers.archivedAt),
       ),
     )
@@ -146,13 +137,16 @@ export async function startGame(
     throw new StartGameRosterTooSmallError(playerCount);
   }
 
+  if (input.squadIds && input.squadIds.length !== playerCount)
+    throw new StartGameConflictError("Squad changed. Refresh the roster.");
   try {
     const { game } = await insertGameAndActiveMarkerAtomic(
       db,
-      gameInsertRow(input, userId, team.id),
+      gameToDbRow(input, userId, team.id),
       userId,
       input.id,
       team.id,
+      input.squadIds,
     );
     return {
       game: dbRowToGame(game, input.homeTeamId),

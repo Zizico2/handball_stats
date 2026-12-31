@@ -4,6 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { Layout } from "@astryxdesign/core/Layout";
 import { Stack, StackItem } from "@astryxdesign/core/Stack";
+import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
   type ComponentProps,
@@ -26,6 +27,7 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
     whiteSpace: "normal",
   },
+  overrun: { backgroundColor: colorVars["--color-warning-muted"] },
   time: {
     fontSize: "2rem",
     fontVariantNumeric: "tabular-nums",
@@ -73,12 +75,18 @@ export function PlayerLabel({
     </Stack>
   );
 }
-export function Digits({ children }: { children: ReactNode }) {
+export function Digits({
+  children,
+  overrun,
+}: {
+  children: ReactNode;
+  overrun?: boolean;
+}) {
   return (
     <strong
       role="timer"
       aria-label="Match clock"
-      {...stylex.props(styles.time)}
+      {...stylex.props(styles.time, overrun && styles.overrun)}
     >
       {children}
     </strong>

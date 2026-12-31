@@ -41,6 +41,7 @@ import {
 } from "@/lib/activeMatchSync";
 import { createClientId } from "@/lib/clientId";
 import { countGoals } from "@/lib/display/countGoals";
+import { matchScore, scoreLine } from "@/lib/display/score";
 import {
   formatDisqualifiedPlayerMessage,
   getDisqualifiedParticipantId,
@@ -158,12 +159,17 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     teamQuickSubPairs,
   } = useActiveGameData();
 
+  const score = matchScore(
+    countGoals(activeGameEvents),
+    activeGameData?.matchEvents,
+  );
   const { activeHalf, eventElapsedSeconds, minutes, seconds } =
     useActiveGameControls({
       activeGameData,
-      eventCount: activeGameEvents.length,
+      eventCount:
+        activeGameEvents.length + (activeGameData?.matchEvents?.length ?? 0),
       firstHalfStartingPlayerIds,
-      goals: countGoals(activeGameEvents),
+      scoreLine: scoreLine(teamName ?? "Us", activeGameData ?? {}, score),
       secondHalfStartingPlayerIds,
       matchStatus,
       teamName,
@@ -679,7 +685,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         disqualifiedPlayerIds={disqualifiedPlayerIds}
         endSuspensionDisabled={isMutationBusy}
         getPlayerLabel={getPlayerLabel}
-        hasActiveGame={activeGameData != null}
+        game={activeGameData}
         matchClock={{ minutes, seconds }}
         timedActiveSuspensions={timedActiveSuspensions}
         voiceStamp={
@@ -702,7 +708,13 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         onUndoLastEvent={handleUndoLastEvent}
         selectedTeamPlayers={selectedTeamPlayers}
         startingPlayerIds={startingPlayerIds}
-        undoDisabled={lastUndoableEvent == null || isMutationBusy}
+        undoDisabled={
+          lastUndoableEvent == null ||
+          isMutationBusy ||
+          (lastUndoableEvent.eventType === "shot" &&
+            lastUndoableEvent.event.goal &&
+            score.us === 0)
+        }
         undoEventLabel={undoEventLabel}
       />
       <ActiveGameEventDialogs

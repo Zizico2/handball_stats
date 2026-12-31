@@ -27,7 +27,7 @@ async function startActiveGame(
 }
 
 async function assertContentGridAlignment(page: Page) {
-  const clock = page.getByRole("heading", { name: "E2E Home" });
+  const clock = page.getByRole("timer", { name: "Match clock" });
   const warning = page.getByTestId("starting-lineup-prompt");
   const attack = page.getByRole("button", { name: "Attack" });
   const defense = page.getByRole("button", { name: "Defense" });
@@ -225,11 +225,9 @@ test.describe("home hub and match UX polish", () => {
       });
       await page.goto("/active-game");
 
-      await expect(page.getByRole("heading", { name: "E2E Home" })).toBeVisible(
-        {
-          timeout: 15_000,
-        },
-      );
+      await expect(page.getByText("E2E Home", { exact: true })).toBeVisible({
+        timeout: 15_000,
+      });
       await assertContentGridAlignment(page);
     });
   }
@@ -240,7 +238,7 @@ test.describe("home hub and match UX polish", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/active-game");
 
-    await expect(page.getByRole("heading", { name: "E2E Home" })).toBeVisible({
+    await expect(page.getByText("E2E Home", { exact: true })).toBeVisible({
       timeout: 15_000,
     });
 

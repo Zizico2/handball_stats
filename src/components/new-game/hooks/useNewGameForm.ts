@@ -2,19 +2,21 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useMatch } from "@/components/MatchProvider";
-import type { ClientId } from "@/datamodel";
+import type { ClientId, StartGameBody } from "@/datamodel";
 import { createClientId } from "@/lib/clientId";
 
 import { startGameMutation } from "@/sdk/client";
 import { useAppCollections } from "@/useAppCollections";
 
 interface UseNewGameFormParams {
+  options: Omit<StartGameBody, "id" | "homeTeamId" | "createdAt">;
   onStarted: () => void;
   rosterReady: boolean;
   selectedTeamId: ClientId | null;
 }
 
 export function useNewGameForm({
+  options,
   onStarted,
   rosterReady,
   selectedTeamId,
@@ -45,6 +47,7 @@ export function useNewGameForm({
 
     try {
       await startGameMutation({
+        ...options,
         id: gameId,
         homeTeamId: selectedTeamId,
         createdAt: new Date().toISOString(),
@@ -95,6 +98,7 @@ export function useNewGameForm({
     gamesCollection,
     isStarting,
     onStarted,
+    options,
     rosterReady,
     selectedTeamId,
     markMatchSaved,

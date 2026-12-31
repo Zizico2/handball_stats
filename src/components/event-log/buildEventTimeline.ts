@@ -1,8 +1,9 @@
 import { comparePlayerEventOrder } from "@/components/active-game/utils/playerEventOrder";
-import type { MatchHalf, PlayerEvent } from "@/datamodel";
+import type { MatchEvent, MatchHalf, PlayerEvent } from "@/datamodel";
 
 export interface TimelineItem {
-  type: "event" | "startingLineup";
+  matchEvent?: MatchEvent;
+  type: "matchEvent" | "event" | "startingLineup";
   id: string | number;
   half: MatchHalf;
   ellapsed_seconds: number;
@@ -10,7 +11,10 @@ export interface TimelineItem {
   startingPlayers?: PlayerEvent[];
 }
 
-export function buildEventTimeline(events: PlayerEvent[]): TimelineItem[] {
+export function buildEventTimeline(
+  events: PlayerEvent[],
+  matchEvents: MatchEvent[] = [],
+): TimelineItem[] {
   const firstHalfStarting = events.filter(
     (event) =>
       event.eventType === "startingPlayer" && event.half === "firstHalf",
@@ -25,6 +29,15 @@ export function buildEventTimeline(events: PlayerEvent[]): TimelineItem[] {
 
   const items: TimelineItem[] = [];
 
+  for (const matchEvent of matchEvents.slice().reverse()) {
+    items.push({
+      type: "matchEvent",
+      matchEvent,
+      id: `score-${matchEvent.id}`,
+      half: matchEvent.half,
+      ellapsed_seconds: matchEvent.ellapsed_seconds,
+    });
+  }
   for (const event of gameplayEvents) {
     items.push({
       type: "event",

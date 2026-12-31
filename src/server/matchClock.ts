@@ -13,14 +13,18 @@ import type {
   MatchClockCommand,
   MatchPhase,
 } from "@/datamodel";
-import { type AppDb, dbRowToActiveGame } from "@/db";
+import { type AppDb, dbRowToActiveGame, dbRowToMatchEvent } from "@/db";
 import * as schema from "@/db/schema";
 
 const { games } = schema;
 
 function selectActiveGame(db: AppDb, userId: string) {
   return db
-    .select({ game: games, teamClientId: schema.teams.clientId })
+    .select({
+      event: schema.matchEvents,
+      game: games,
+      teamClientId: schema.teams.clientId,
+    })
     .from(schema.activeGame)
     .innerJoin(
       games,
@@ -36,14 +40,28 @@ function selectActiveGame(db: AppDb, userId: string) {
         eq(schema.teams.id, schema.activeGame.homeTeamId),
       ),
     )
-    .where(eq(schema.activeGame.userId, userId));
+    .leftJoin(
+      schema.matchEvents,
+      and(
+        eq(schema.matchEvents.userId, games.userId),
+        eq(schema.matchEvents.gameId, games.id),
+      ),
+    )
+    .where(eq(schema.activeGame.userId, userId))
+    .orderBy(schema.matchEvents.id);
 }
 
 function toActiveGame(
   rows: Awaited<ReturnType<typeof selectActiveGame>>,
 ): ActiveGame | null {
   const row = rows.at(0);
-  return row ? dbRowToActiveGame(row.game, row.teamClientId) : null;
+  if (!row) return null;
+  const game = dbRowToActiveGame(row.game, row.teamClientId);
+  if (row.event)
+    game.matchEvents = rows.flatMap((r) =>
+      r.event ? [dbRowToMatchEvent(r.event)] : [],
+    );
+  return game;
 }
 
 export async function loadActiveGame(
@@ -109,6 +127,21 @@ function transitionFor(
           clockAccumulatedMs: 0,
           clockRunningSinceMs: nowMs,
           firstHalfDurationMs: sql`coalesce(${games.firstHalfDurationMs}, ${accumulated})`,
+        },
+      };
+    case "adjust":
+      return {
+        from: [command.phase],
+        when: and(
+          isNull(games.clockRunningSinceMs),
+          eq(games.clockVersion, command.version),
+        ),
+        set: {
+          clockRunningSinceMs: null,
+          clockAccumulatedMs: command.seconds * 1000,
+          ...(command.phase === "halftime"
+            ? { firstHalfDurationMs: command.seconds * 1000 }
+            : {}),
         },
       };
     case "pause":

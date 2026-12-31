@@ -344,7 +344,30 @@ export const gamePlayerSchema = z.object({
 });
 export type GamePlayer = z.infer<typeof gamePlayerSchema>;
 
+const matchFields = {
+  opponentName: z.string().trim().min(1).max(80).optional(),
+  isHome: z.boolean().optional(),
+  halfDurationMinutes: z.int().min(1).max(99).optional(),
+  matchMode: z.enum(["match", "practice"]).optional(),
+};
+export const scoreCommandSchema = z
+  .object({
+    id: clientIdSchema,
+    half: matchHalfSchema,
+    eventType: z.enum(["opponentGoal", "scoreAdjustment"]),
+    team: z.enum(["us", "opponent"]),
+    scoreDelta: z.literal([1, -1]),
+    note: z.string().trim().max(160).optional(),
+  })
+  .refine(
+    (e) =>
+      e.eventType === "scoreAdjustment" ||
+      (e.team === "opponent" && e.scoreDelta === 1),
+  );
+export type ScoreCommand = z.infer<typeof scoreCommandSchema>;
+export type MatchEvent = ScoreCommand & { ellapsed_seconds: number };
 export const gameSchema = z.object({
+  ...matchFields,
   id: clientIdSchema,
   homeTeamId: clientIdSchema,
   createdAt: z.iso.datetime(),
@@ -379,6 +402,12 @@ export const matchClockCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("startHalftime") }),
   z.object({ type: z.literal("returnToFirstHalf") }),
   z.object({ type: z.literal("startSecondHalf") }),
+  z.object({
+    type: z.literal("adjust"),
+    phase: z.enum(["firstHalf", "secondHalf", "halftime"]),
+    seconds: z.int().min(0).max(5999),
+    version: z.int().nonnegative(),
+  }),
   z.object({ type: z.literal("pause"), half: matchHalfSchema }),
   z.object({ type: z.literal("resume"), half: matchHalfSchema }),
 ]);
@@ -389,6 +418,14 @@ export const activeGameSchema = z.object({
   gameId: clientIdSchema,
   homeTeamId: clientIdSchema,
   clock: matchClockSchema,
+  ...matchFields,
+  matchEvents: z
+    .array(
+      scoreCommandSchema.safeExtend({
+        ellapsed_seconds: z.int().nonnegative(),
+      }),
+    )
+    .optional(),
 });
 export type ActiveGame = z.infer<typeof activeGameSchema>;
 
@@ -406,10 +443,8 @@ export type MatchClockCommandResult = z.infer<
   typeof matchClockCommandResultSchema
 >;
 
-export const startGameBodySchema = z.object({
-  id: clientIdSchema,
-  homeTeamId: clientIdSchema,
-  createdAt: z.iso.datetime(),
+export const startGameBodySchema = gameSchema.extend({
+  squadIds: z.array(clientIdSchema).min(1).optional(),
 });
 export type StartGameBody = z.infer<typeof startGameBodySchema>;
 
