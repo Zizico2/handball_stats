@@ -29,6 +29,7 @@ async function startActiveGame(
 async function assertContentGridAlignment(page: Page) {
   const clock = page.getByRole("timer", { name: "Match clock" });
   const warning = page.getByTestId("starting-lineup-prompt");
+  const goal = page.getByRole("button", { name: "Quick goal", exact: true });
   const attack = page.getByRole("button", { name: "Attack" });
   const defense = page.getByRole("button", { name: "Defense" });
   const sanction = page.getByRole("button", { name: "Sanction" });
@@ -40,11 +41,13 @@ async function assertContentGridAlignment(page: Page) {
   await expect(
     page.getByText(/Starting lineup is not defined yet/i),
   ).toBeVisible();
+  await expect(goal).toBeVisible();
   await expect(attack).toBeVisible();
   await expect(matchLog).toBeVisible();
 
   const clockBox = await clock.boundingBox();
   const warningBox = await warning.boundingBox();
+  const goalBox = await goal.boundingBox();
   const attackBox = await attack.boundingBox();
   const defenseBox = await defense.boundingBox();
   const sanctionBox = await sanction.boundingBox();
@@ -53,6 +56,7 @@ async function assertContentGridAlignment(page: Page) {
 
   expect(clockBox).not.toBeNull();
   expect(warningBox).not.toBeNull();
+  expect(goalBox).not.toBeNull();
   expect(attackBox).not.toBeNull();
   expect(defenseBox).not.toBeNull();
   expect(sanctionBox).not.toBeNull();
@@ -61,6 +65,7 @@ async function assertContentGridAlignment(page: Page) {
   if (
     clockBox == null ||
     warningBox == null ||
+    goalBox == null ||
     attackBox == null ||
     defenseBox == null ||
     sanctionBox == null ||
@@ -73,14 +78,15 @@ async function assertContentGridAlignment(page: Page) {
   // 16px minimum mobile gutters (also holds on desktop via content padding).
   expect(clockBox.x).toBeGreaterThanOrEqual(16);
   expect(warningBox.x).toBeGreaterThanOrEqual(16);
+  expect(goalBox.x).toBeGreaterThanOrEqual(16);
   expect(attackBox.x).toBeGreaterThanOrEqual(16);
   expect(logBox.x).toBeGreaterThanOrEqual(16);
 
   // Clock, warning, event controls, and log share the same content-grid left edge.
   const desktop = (page.viewportSize()?.width ?? 0) >= 900;
-  const leftEdges = [clockBox.x, warningBox.x, attackBox.x];
+  const leftEdges = [clockBox.x, warningBox.x, goalBox.x, attackBox.x];
   if (desktop)
-    expect(logBox.x).toBeGreaterThan(defenseBox.x + defenseBox.width);
+    expect(logBox.x).toBeGreaterThan(sanctionBox.x + sanctionBox.width);
   else leftEdges.push(logBox.x);
   expect(
     await page.evaluate(
@@ -90,28 +96,37 @@ async function assertContentGridAlignment(page: Page) {
   await expect(page.getByRole("region", { name: "Match events" })).toHaveCount(
     1,
   );
+  expect(Math.abs(goalBox.width - substitutionBox.width)).toBeLessThanOrEqual(
+    1,
+  );
   expect(Math.abs(attackBox.width - defenseBox.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(defenseBox.width - sanctionBox.width)).toBeLessThanOrEqual(1);
   const contentLeft = Math.min(...leftEdges);
   for (const left of leftEdges) {
     expect(Math.abs(left - contentLeft)).toBeLessThanOrEqual(2);
   }
 
-  // Event buttons keep ≥44×44 touch targets and do not collide.
-  for (const box of [attackBox, defenseBox, sanctionBox, substitutionBox]) {
+  // Event buttons keep ≥56px touch targets and do not collide.
+  for (const box of [
+    goalBox,
+    substitutionBox,
+    attackBox,
+    defenseBox,
+    sanctionBox,
+  ]) {
     expect(box.y + box.height).toBeLessThanOrEqual(
       page.viewportSize()?.height ?? 0,
     );
     expect(box.width).toBeGreaterThanOrEqual(56);
     expect(box.height).toBeGreaterThanOrEqual(56);
   }
+  expect(goalBox.x + goalBox.width).toBeLessThanOrEqual(substitutionBox.x);
+  expect(goalBox.y + goalBox.height).toBeLessThanOrEqual(attackBox.y);
+  expect(substitutionBox.y + substitutionBox.height).toBeLessThanOrEqual(
+    sanctionBox.y,
+  );
   expect(attackBox.x + attackBox.width).toBeLessThanOrEqual(defenseBox.x);
-  expect(sanctionBox.x + sanctionBox.width).toBeLessThanOrEqual(
-    substitutionBox.x,
-  );
-  expect(attackBox.y + attackBox.height).toBeLessThanOrEqual(sanctionBox.y);
-  expect(defenseBox.y + defenseBox.height).toBeLessThanOrEqual(
-    substitutionBox.y,
-  );
+  expect(defenseBox.x + defenseBox.width).toBeLessThanOrEqual(sanctionBox.x);
 }
 
 test.describe("home hub and match UX polish", () => {

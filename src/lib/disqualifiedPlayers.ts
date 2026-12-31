@@ -1,4 +1,9 @@
-import type { ClientId, PlayerEvent, PlayerEventDraft } from "@/datamodel";
+import type {
+  ClientId,
+  PatchPlayerEventBody,
+  PlayerEvent,
+  PlayerEventDraft,
+} from "@/datamodel";
 
 export const DISQUALIFICATION_SUSPENSION_COUNT = 3;
 
@@ -33,7 +38,7 @@ export function getDisqualifiedPlayerIds(
  * player who was subsequently disqualified can still be ended cleanly.
  */
 export function getDisqualifiedParticipantId(
-  event: PlayerEvent,
+  event: PlayerEvent | PatchPlayerEventBody,
   disqualifiedPlayerIds: ReadonlySet<ClientId>,
 ): ClientId | null {
   if (

@@ -78,7 +78,7 @@ describe("player-events DELETE API (libSQL)", () => {
       .update(schema.playerEvents)
       .set({
         eventType: "shot",
-        shotDirection: "topLeft",
+        shotDirection: "OnTarget",
         shotPosition: "9m+",
         shotGoal: true,
       })

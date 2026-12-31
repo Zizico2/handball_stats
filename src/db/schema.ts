@@ -251,15 +251,51 @@ export const playerEvents = sqliteTable(
       sql.raw(`\`${table.half.name}\` IN ('firstHalf', 'secondHalf')`),
     ),
     check(
+      "shot_goal_required_for_shot",
+      sql.raw(
+        `\`${table.eventType.name}\` != 'shot' OR \`${table.shotGoal.name}\` IS NOT NULL`,
+      ),
+    ),
+    check(
       "shot_direction_required_for_shot",
       sql.raw(
         `\`${table.eventType.name}\` != 'shot' OR \`${table.shotDirection.name}\` IS NOT NULL`,
       ),
     ),
     check(
-      "shot_position_required_for_shot",
+      "shot_fields_null_for_non_shot",
       sql.raw(
-        `\`${table.eventType.name}\` != 'shot' OR \`${table.shotPosition.name}\` IS NOT NULL`,
+        `\`${table.eventType.name}\` = 'shot' OR (\`${table.shotGoal.name}\` IS NULL AND \`${table.shotDirection.name}\` IS NULL AND \`${table.shotAim.name}\` IS NULL AND \`${table.shotPosition.name}\` IS NULL)`,
+      ),
+    ),
+    check(
+      "shot_direction_valid",
+      sql.raw(
+        `\`${table.shotDirection.name}\` IS NULL OR \`${table.shotDirection.name}\` IN ('OnTarget', 'OffTarget', 'Blocked', 'Post')`,
+      ),
+    ),
+    check(
+      "shot_position_valid",
+      sql.raw(
+        `\`${table.shotPosition.name}\` IS NULL OR \`${table.shotPosition.name}\` IN ('9m+', '6m+', 'penetration', 'rightWing', 'leftWing', 'pivot', 'other')`,
+      ),
+    ),
+    check(
+      "shot_aim_valid",
+      sql.raw(
+        `\`${table.shotAim.name}\` IS NULL OR \`${table.shotAim.name}\` IN ('TopLeft', 'TopCenter', 'TopRight', 'MiddleLeft', 'MiddleCenter', 'MiddleRight', 'BottomLeft', 'BottomCenter', 'BottomRight')`,
+      ),
+    ),
+    check(
+      "shot_goal_must_be_on_target",
+      sql.raw(
+        `\`${table.shotGoal.name}\` != 1 OR \`${table.shotDirection.name}\` = 'OnTarget'`,
+      ),
+    ),
+    check(
+      "shot_aim_requires_on_target",
+      sql.raw(
+        `\`${table.shotAim.name}\` IS NULL OR \`${table.shotDirection.name}\` = 'OnTarget'`,
       ),
     ),
     check(

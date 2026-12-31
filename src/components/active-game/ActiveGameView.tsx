@@ -34,6 +34,7 @@ import type {
 import { VoiceInput } from "@/components/active-game/VoiceInput";
 import { EventLog } from "@/components/event-log/EventLog";
 import { MatchSyncFailureCallout } from "@/components/MatchSyncFailureCallout";
+import { AlertCallout, AlertCalloutButton } from "@/components/ui/AlertCallout";
 import {
   Action as Button,
   Footer,
@@ -61,18 +62,28 @@ interface ActiveGameViewProps {
   activeGameEvents: PlayerEvent[];
   activePlayerIds: Set<ClientId>;
   activeSuspensions: ActiveSuspension[];
+  benchAttributionPrompt: {
+    playerId: ClientId;
+    playerLabel: string;
+  } | null;
   disqualifiedPlayerIds: ReadonlySet<ClientId>;
   endSuspensionDisabled: boolean;
   eventButtonsDisabled: boolean;
   getPlayerLabel: (playerId: ClientId) => string;
   game: ActiveGame | null;
+  isModalOpen?: boolean;
   matchClock: { minutes: number; seconds: number };
   timedActiveSuspensions: TimedActiveSuspension[];
   onCommitVoiceEvent: (draft: PlayerEventDraft, stamp: EventStamp) => void;
+  onDismissBenchPrompt: () => void;
+  onEditEvent: (event: PlayerEvent) => void;
   onEndSuspension: (
     suspension: ActiveSuspension,
     stamp: EventStamp,
   ) => Promise<boolean>;
+  onOpenBenchSubPicker: () => void;
+  onQuickGoal: () => void;
+  onSelectOnCourtPlayer: (player: TeamPlayer) => void;
   voiceStamp: EventStamp | null;
   onRecordEvent: (group: EventGroup) => void;
   onSetStartingLineup: () => void;
@@ -108,15 +119,22 @@ export function ActiveGameView({
   activeGameEvents,
   activePlayerIds,
   activeSuspensions,
+  benchAttributionPrompt,
   disqualifiedPlayerIds,
   endSuspensionDisabled,
   eventButtonsDisabled,
   getPlayerLabel,
   game,
+  isModalOpen = false,
   matchClock,
   timedActiveSuspensions,
   onCommitVoiceEvent,
+  onDismissBenchPrompt,
+  onEditEvent,
+  onOpenBenchSubPicker,
+  onQuickGoal,
   onRecordEvent,
+  onSelectOnCourtPlayer,
   onSetStartingLineup,
   onUndoLastEvent,
   onEndSuspension,
@@ -203,8 +221,28 @@ export function ActiveGameView({
           activePlayerIds={activePlayerIds}
           disqualifiedPlayerIds={disqualifiedPlayerIds}
           selectedTeamPlayers={selectedTeamPlayers}
+          disabled={eventButtonsDisabled || voice.busy}
+          inert={isModalOpen}
+          onSelectPlayer={onSelectOnCourtPlayer}
         />
       )}
+      {benchAttributionPrompt ? (
+        <AlertCallout
+          variant="warning"
+          action={
+            <Stack direction="horizontal" gap={2}>
+              <AlertCalloutButton onPress={onOpenBenchSubPicker}>
+                Sub in for…
+              </AlertCalloutButton>
+              <Button size="sm" variant="ghost" onClick={onDismissBenchPrompt}>
+                Dismiss
+              </Button>
+            </Stack>
+          }
+        >
+          {`${benchAttributionPrompt.playerLabel} is on the bench.`}
+        </AlertCallout>
+      ) : null}
       <ActiveSuspensionsStrip
         suspensions={timedActiveSuspensions}
         getPlayerLabel={getPlayerLabel}
@@ -222,6 +260,7 @@ export function ActiveGameView({
     <Footer>
       <EventGroupButtons
         disabled={eventButtonsDisabled || voice.busy}
+        onQuickGoal={onQuickGoal}
         onRecordEvent={onRecordEvent}
       />
       <VoiceInput {...voice} getPlayerLabel={getPlayerLabel} />
@@ -236,6 +275,8 @@ export function ActiveGameView({
         undoDisabled={undoDisabled || voice.busy}
         undoEventLabel={undoEventLabel}
         onUndoLastEvent={onUndoLastEvent}
+        editDisabled={endSuspensionDisabled || voice.busy}
+        onEditEvent={onEditEvent}
       />
     </Stack>
   );

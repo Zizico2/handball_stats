@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { Layout } from "@astryxdesign/core/Layout";
 import { Stack, StackItem } from "@astryxdesign/core/Stack";
-import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { borderVars, colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
   type ComponentProps,
@@ -13,7 +13,17 @@ import {
 } from "react";
 
 const styles = stylex.create({
-  save: { position: "sticky", bottom: 0 },
+  save: {
+    position: "sticky",
+    bottom: 0,
+    zIndex: 1,
+    backgroundColor: colorVars["--color-background-surface"],
+    borderTopWidth: borderVars["--border-width"],
+    borderTopStyle: "solid",
+    borderTopColor: colorVars["--color-border"],
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
   action: {
     minHeight: 44,
     height: "auto",
@@ -132,12 +142,14 @@ export function Picker({
   title,
   isOpen,
   onClose,
+  onBack,
   children,
   footer,
 }: {
   title: string;
   isOpen: boolean;
   onClose: () => void;
+  onBack?: () => void;
   children: ReactNode;
   footer?: ReactNode;
 }) {
@@ -152,6 +164,13 @@ export function Picker({
   const body = (
     <Stack gap={3} padding={3}>
       <Stack direction="horizontal" justify="between" align="center" gap={2}>
+        {onBack && (
+          <StackItem size="static">
+            <Action variant="ghost" onClick={onBack}>
+              Back
+            </Action>
+          </StackItem>
+        )}
         <StackItem size="fill">
           <h2>{title}</h2>
         </StackItem>

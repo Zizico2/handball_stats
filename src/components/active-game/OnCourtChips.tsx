@@ -40,29 +40,51 @@ interface OnCourtChipsProps {
   activePlayerIds: Set<ClientId>;
   disqualifiedPlayerIds?: ReadonlySet<ClientId>;
   selectedTeamPlayers: TeamPlayer[];
+  disabled?: boolean;
+  inert?: boolean;
+  onSelectPlayer?: (player: TeamPlayer) => void;
 }
 
 export function OnCourtChips({
   activePlayerIds,
   disqualifiedPlayerIds = new Set(),
   selectedTeamPlayers,
+  disabled = false,
+  inert = false,
+  onSelectPlayer,
 }: OnCourtChipsProps) {
-  const onCourtPlayers = selectedTeamPlayers.filter(
-    (p) => activePlayerIds.has(p.id) && !disqualifiedPlayerIds.has(p.id),
-  );
-  const disqualifiedPlayers = selectedTeamPlayers.filter((p) =>
-    disqualifiedPlayerIds.has(p.id),
-  );
+  const onCourtPlayers = selectedTeamPlayers
+    .filter(
+      (p) => activePlayerIds.has(p.id) && !disqualifiedPlayerIds.has(p.id),
+    )
+    .sort((a, b) => a.number - b.number);
+  const disqualifiedPlayers = selectedTeamPlayers
+    .filter((p) => disqualifiedPlayerIds.has(p.id))
+    .sort((a, b) => a.number - b.number);
 
   return (
-    <Stack gap={2}>
+    <Stack gap={2} inert={inert || undefined} aria-hidden={inert || undefined}>
       <strong>On Court ({onCourtPlayers.length})</strong>
-      <Stack direction="horizontal" wrap="wrap" gap={2}>
-        {onCourtPlayers.map((p) => (
-          <span data-player={p.number} key={p.id}>
-            #{p.number} {p.name.split(" ")[0]}
-          </span>
-        ))}
+      <Stack direction="horizontal" wrap="wrap" gap={1.5}>
+        {onCourtPlayers.map((p) =>
+          onSelectPlayer ? (
+            <Button
+              key={p.id}
+              data-player={p.number}
+              aria-label={`Quick actions for #${p.number} ${p.name}`}
+              size="sm"
+              variant="secondary"
+              isDisabled={disabled}
+              onClick={() => onSelectPlayer(p)}
+            >
+              {`#${p.number} ${p.name.split(" ")[0]}`}
+            </Button>
+          ) : (
+            <span data-player={p.number} key={p.id}>
+              #{p.number} {p.name.split(" ")[0]}
+            </span>
+          ),
+        )}
       </Stack>
       {disqualifiedPlayers.length > 0 ? (
         <Stack gap={1}>
