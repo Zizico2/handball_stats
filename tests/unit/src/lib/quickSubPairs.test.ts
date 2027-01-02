@@ -15,9 +15,9 @@ const MISSING = testClientId(99);
 const DREW = testClientId(8);
 
 const players: TeamPlayer[] = [
-  { id: ALEX, teamId: TEAM_A, name: "Alex", number: 7 },
-  { id: BLAIR, teamId: TEAM_A, name: "Blair", number: 9 },
-  { id: CASEY, teamId: TEAM_B, name: "Casey", number: 7 },
+  { id: ALEX, teamId: TEAM_A, name: "Alex", number: 7, isGoalkeeper: false },
+  { id: BLAIR, teamId: TEAM_A, name: "Blair", number: 9, isGoalkeeper: false },
+  { id: CASEY, teamId: TEAM_B, name: "Casey", number: 7, isGoalkeeper: false },
 ];
 
 const pairs: QuickSubPair[] = [
@@ -53,7 +53,16 @@ describe("filterQuickSubPairsForRoster", () => {
             playerBId: DREW,
           },
         ],
-        [players[0], { id: DREW, teamId: TEAM_B, name: "Drew", number: 12 }],
+        [
+          players[0],
+          {
+            id: DREW,
+            teamId: TEAM_B,
+            name: "Drew",
+            number: 12,
+            isGoalkeeper: false,
+          },
+        ],
       ),
     ).toEqual([]);
   });

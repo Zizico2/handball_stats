@@ -1,12 +1,15 @@
 import z from "zod";
 import {
   clientIdSchema,
+  isShotOnTarget,
   type PlayerEventDraft,
   playerEventDraftSchema,
   playerSchema,
   shotAimSchema,
-  shotDirectionSchema,
-  shotPosition,
+  shotOutcomeSchema,
+  shotSituationHasZone,
+  shotSituationSchema,
+  shotZoneSchema,
   teamPlayerSchema,
 } from "@/datamodel";
 import {
@@ -67,7 +70,6 @@ export const transcriptMatchSchema = z.discriminatedUnion("ok", [
   z.object({
     ok: z.literal(true),
     draft: playerEventDraftSchema,
-
     notes: z.array(z.string()),
   }),
 ]);
@@ -87,9 +89,9 @@ export const voiceExtractionSchema = z.strictObject({
   player: nullableInteger,
   playerIn: nullableInteger,
   servedBy: nullableInteger,
-  goal: z.boolean().nullable(),
-  position: shotPosition.nullable(),
-  direction: shotDirectionSchema.nullable(),
+  outcome: shotOutcomeSchema.nullable(),
+  situation: shotSituationSchema.nullable(),
+  zone: shotZoneSchema.nullable(),
   aim: shotAimSchema.nullable(),
   notes: z.array(z.string()),
 });
@@ -181,40 +183,43 @@ export function validateDraftAgainstMatch(
   return null;
 }
 
-type WithoutGroup<T> = T extends unknown ? Omit<T, "eventGroup"> : never;
-
 type DraftResult =
-  | { ok: true; draft: WithoutGroup<PlayerEventDraft>; warnings?: string[] }
+  | { ok: true; draft: PlayerEventDraft; warnings?: string[] }
   | MatchFailure;
 
 function shotDraft(extraction: VoiceExtraction, player: number): DraftResult {
-  const direction =
-    extraction.direction ?? (extraction.goal ? "OnTarget" : null);
-  if (!direction) {
+  const outcome = extraction.outcome;
+  if (!outcome) {
     return {
       ok: false,
       reason:
         "Say whether the shot was scored, saved, missed, blocked or hit the post",
     };
   }
-  // An explicit direction is a result. Only credit a goal when stated.
-  const goal = extraction.goal ?? false;
 
-  const aim = direction === "OnTarget" ? extraction.aim : null;
+  const aim = isShotOnTarget(outcome) ? extraction.aim : null;
+  const zone = shotSituationHasZone(extraction.situation)
+    ? extraction.zone
+    : null;
+  const situation =
+    extraction.situation ?? (zone && zone !== "unknown" ? "openPlay" : null);
+
   return {
     ok: true,
     draft: {
       eventType: "shot",
       player,
       event: {
-        goal,
-        position: extraction.position ?? "other",
-        direction,
-        ...(aim ? { aim } : {}),
+        outcome,
+        situation,
+        zone,
+        aim,
       },
     },
     warnings: [
-      ...(extraction.position == null ? ["Position was not said"] : []),
+      ...(situation === null && zone === null
+        ? ["Shot origin was not said"]
+        : []),
       ...(extraction.aim && !aim
         ? ["Aim ignored for a shot that was not on target"]
         : []),
@@ -267,9 +272,9 @@ function buildDraft(
 
   const { eventType, player, playerIn, servedBy } = extraction;
   const hasShotFields = [
-    extraction.goal,
-    extraction.position,
-    extraction.direction,
+    extraction.outcome,
+    extraction.situation,
+    extraction.zone,
     extraction.aim,
   ].some((value) => value !== null);
   if (
@@ -313,17 +318,12 @@ export function voiceDraftFromExtraction(
   raw: unknown,
   context: VoiceMatchContext,
 ): TranscriptMatch {
-  // Malformed matcher output is an integration error. A valid but unclear
-  // command returns a normal unsuccessful match from buildDraft.
   const extraction = voiceExtractionSchema.parse(raw);
   const result = buildDraft(extraction, context);
   if (!result.ok) return result;
   const { draft: candidate, warnings = [] } = result;
   const schema = draftSchemas.get(candidate.eventType);
-  const validated = schema?.safeParse({
-    eventGroup: schema.shape.eventGroup.value,
-    ...candidate,
-  });
+  const validated = schema?.safeParse(candidate);
   if (validated && !validated.success)
     return { ok: false, reason: validated.error.issues[0].message };
   if (!validated)

@@ -108,30 +108,29 @@ describe("client UUID concurrency (libSQL)", () => {
   beforeEach(resetAppTables);
   test("delayed events keep their original match time and never change halves", async () => {
     const db = getTestDb();
-    const game_id = testClientId(2);
+    const gameId = testClientId(2);
     const playerId = testClientId(70);
     const now = Date.now();
     await seedRosteredGame({
       teamClientId: testClientId(1),
-      gameClientId: game_id,
+      gameClientId: gameId,
       players: [{ clientId: playerId, name: "Alex", number: 7 }],
       clockPhase: "firstHalf",
       clockRunningSinceMs: now - 60000,
     });
     const event = {
       id: testClientId(3),
-      game_id,
+      gameId,
       playerId,
       eventType: "yellowCard",
-      eventGroup: "sanction",
-      ellapsed_seconds: 12,
+      elapsedSeconds: 12,
       half: "firstHalf",
     };
     for (const seconds of [-1, 1.5, 120]) {
       expect(
         (
           await post(playerEventsRoutes, [
-            { ...event, ellapsed_seconds: seconds },
+            { ...event, elapsedSeconds: seconds },
           ])
         ).status,
       ).toBe(400);
@@ -145,13 +144,13 @@ describe("client UUID concurrency (libSQL)", () => {
         clockPhase: "secondHalf",
         clockRunningSinceMs: now - 20000,
       })
-      .where(eq(schema.games.clientId, game_id));
+      .where(eq(schema.games.clientId, gameId));
     expect(
       (await post(playerEventsRoutes, [{ ...event, id: testClientId(4) }]))
         .status,
     ).toBe(409);
-    expect(await db.select().from(schema.playerEvents)).toMatchObject([
-      { ellapsedSeconds: 12, half: "firstHalf" },
+    expect(await db.select().from(schema.gameEvents)).toMatchObject([
+      { elapsedSeconds: 12, half: "firstHalf" },
     ]);
   });
 
@@ -164,21 +163,20 @@ describe("client UUID concurrency (libSQL)", () => {
       clockPhase: "firstHalf",
       clockAccumulatedMs: 60_000,
     });
-    const send = (id: ClientId, ellapsed_seconds: number) =>
+    const send = (id: ClientId, elapsedSeconds: number) =>
       post(playerEventsRoutes, [
         {
           id,
-          game_id: testClientId(2),
+          gameId: testClientId(2),
           playerId,
           eventType: "yellowCard",
-          eventGroup: "sanction",
           half: "firstHalf",
-          ellapsed_seconds,
+          elapsedSeconds,
         },
       ]);
     const clamped = await send(testClientId(4), 90);
     expect(clamped.status).toBe(200);
-    expect(await clamped.json()).toMatchObject([{ ellapsed_seconds: 60 }]);
+    expect(await clamped.json()).toMatchObject([{ elapsedSeconds: 60 }]);
     expect((await send(testClientId(5), 91)).status).toBe(400);
   });
 
@@ -309,6 +307,8 @@ describe("client UUID concurrency (libSQL)", () => {
         { clientId: p9, name: "Casey", number: 9 },
         { clientId: p12, name: "Blake", number: 12 },
       ],
+      clockPhase: "firstHalf",
+      clockRunningSinceMs: Date.now() - 5_000,
     });
 
     const eventBody = (id: ClientId, playerId: ClientId) => [
@@ -316,11 +316,10 @@ describe("client UUID concurrency (libSQL)", () => {
         id,
         sequence: null,
         playerId,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
-        eventType: "startingPlayer",
-        eventGroup: "substitution",
+        eventType: "lostBall",
       },
     ];
     const firstIds = [testClientId(401), testClientId(402)];
@@ -352,9 +351,9 @@ describe("client UUID concurrency (libSQL)", () => {
     expect(second).toBe(first + 1);
 
     await db
-      .delete(schema.playerEvents)
+      .delete(schema.gameEvents)
       .where(
-        eq(schema.playerEvents.clientId, firstIds[sequences.indexOf(second)]),
+        eq(schema.gameEvents.clientId, firstIds[sequences.indexOf(second)]),
       );
     const thirdId = testClientId(403);
     const thirdResponse = await post(
@@ -368,9 +367,9 @@ describe("client UUID concurrency (libSQL)", () => {
 
     const rows = await db
       .select()
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.gameId, game.id))
-      .orderBy(asc(schema.playerEvents.id));
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.gameId, game.id))
+      .orderBy(asc(schema.gameEvents.id));
     expect(rows.map((row) => row.id)).toEqual([first, second + 1]);
   });
 
@@ -398,11 +397,10 @@ describe("client UUID concurrency (libSQL)", () => {
         id: suspensionId,
         sequence: null,
         playerId: p7,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
         event: { servedById: p12 },
       },
     ]);
@@ -420,11 +418,10 @@ describe("client UUID concurrency (libSQL)", () => {
         id: endId,
         sequence: null,
         playerId: p7,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspensionEnded",
-        eventGroup: "sanction",
         event: { suspensionId },
       },
     ]);
@@ -441,11 +438,10 @@ describe("client UUID concurrency (libSQL)", () => {
         id: testClientId(504),
         sequence: null,
         playerId: p7,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspensionEnded",
-        eventGroup: "sanction",
         event: { suspensionId },
       },
     ]);
@@ -456,11 +452,10 @@ describe("client UUID concurrency (libSQL)", () => {
         id: testClientId(505),
         sequence: null,
         playerId: p7,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspensionEnded",
-        eventGroup: "sanction",
         event: { suspensionId: testClientId(999) },
       },
     ]);
@@ -470,8 +465,8 @@ describe("client UUID concurrency (libSQL)", () => {
     expect(deleteResponse.status).toBe(204);
     const remainingLifecycleRows = await db
       .select()
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.userId, USER_ID));
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.userId, USER_ID));
     expect(
       remainingLifecycleRows.some(
         (row) => row.clientId === suspensionId || row.clientId === endId,
@@ -498,22 +493,20 @@ describe("client UUID concurrency (libSQL)", () => {
         id: suspensionId,
         sequence: null,
         playerId: p7,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
         event: { servedById: p7 },
       },
       {
         id: endId,
         sequence: null,
         playerId: p7,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspensionEnded",
-        eventGroup: "sanction",
         event: { suspensionId },
       },
     ]);
@@ -552,11 +545,10 @@ describe("client UUID concurrency (libSQL)", () => {
         id: suspensionId,
         sequence: null,
         playerId: p7,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
         event: { servedById: p7 },
       },
     ]);
@@ -567,11 +559,10 @@ describe("client UUID concurrency (libSQL)", () => {
         id,
         sequence: null,
         playerId: p7,
-        game_id: gameClientId,
-        ellapsed_seconds: 0,
+        gameId: gameClientId,
+        elapsedSeconds: 0,
         half: "firstHalf",
         eventType: "twoMinuteSuspensionEnded" as const,
-        eventGroup: "sanction" as const,
         event: { suspensionId },
       },
     ];

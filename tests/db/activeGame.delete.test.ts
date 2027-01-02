@@ -66,14 +66,13 @@ async function seedMatch(
     name: player.name,
     number: player.number,
   });
-  await db.insert(schema.playerEvents).values({
+  await db.insert(schema.gameEvents).values({
     userId,
     clientId: testClientId(gameId),
     playerId: player.id,
     gameId: game.id,
-    ellapsedSeconds: 5,
-    eventType: "startingPlayer",
-    eventGroup: "substitution",
+    elapsedSeconds: 5,
+    eventType: "lostBall",
     half: "firstHalf",
   });
   if (isActive) {
@@ -153,11 +152,11 @@ describe("active-game DELETE API (libSQL)", () => {
     expect(
       await getTestDb()
         .select()
-        .from(schema.playerEvents)
+        .from(schema.gameEvents)
         .where(
           and(
-            eq(schema.playerEvents.userId, USER_ID),
-            eq(schema.playerEvents.gameId, internalGameId),
+            eq(schema.gameEvents.userId, USER_ID),
+            eq(schema.gameEvents.gameId, internalGameId),
           ),
         ),
     ).toHaveLength(1);
@@ -168,7 +167,7 @@ describe("active-game DELETE API (libSQL)", () => {
     const before = await Promise.all([
       db.select().from(schema.activeGame),
       db.select().from(schema.games),
-      db.select().from(schema.playerEvents),
+      db.select().from(schema.gameEvents),
     ]);
 
     const response = await deleteRequest([]);
@@ -177,7 +176,7 @@ describe("active-game DELETE API (libSQL)", () => {
     const after = await Promise.all([
       db.select().from(schema.activeGame),
       db.select().from(schema.games),
-      db.select().from(schema.playerEvents),
+      db.select().from(schema.gameEvents),
     ]);
     expect(after).toEqual(before);
   });

@@ -38,7 +38,8 @@ export function useActiveGameControls({
     useMatch().actions;
   const setActiveGameControls = useMatch().setControls;
   const endMatchPendingRef = useRef(false);
-  const { activeGameCollection, playerEventsCollection } = useAppCollections();
+  const { activeGameCollection, gameEventsCollection, gameLineupsCollection } =
+    useAppCollections();
 
   const { activeHalf, elapsedSeconds, isRunning, minutes, seconds } =
     useMatchClock(activeGameData?.clock ?? null, initialNowMs);
@@ -69,15 +70,16 @@ export function useActiveGameControls({
     }
   }, [activeHalf, isRunning, sendCommand]);
 
-  // Refresh both active-game state and events whenever this tab becomes
+  // Refresh active-game state, events, and lineups whenever this tab becomes
   // visible or regains focus so multi-tab edits appear immediately.
   useEffect(
     () =>
       subscribeActiveMatchVisibilityRefresh({
         activeGameCollection,
-        playerEventsCollection,
+        gameEventsCollection,
+        gameLineupsCollection,
       }),
-    [activeGameCollection, playerEventsCollection],
+    [activeGameCollection, gameEventsCollection, gameLineupsCollection],
   );
 
   const handleEndMatch = useCallback(async () => {

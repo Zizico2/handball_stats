@@ -5,6 +5,7 @@ import type {
   ActiveGame,
   ClientId,
   Game,
+  GameEvent,
   GamePlayer,
   MatchClock,
   PlayerEvent,
@@ -12,16 +13,14 @@ import type {
   Team,
   TeamPlayer,
 } from "@/datamodel";
-import {
-  clientIdSchema,
-  matchClockSchema,
-  playerEventSchema,
-} from "@/datamodel";
+import { clientIdSchema, gameEventSchema, matchClockSchema } from "@/datamodel";
 import { parseClientId } from "@/lib/clientId";
 import * as schema from "./schema";
 
-export type DbPlayerEvent = typeof schema.playerEvents.$inferSelect;
-export type DbPlayerEventInsert = typeof schema.playerEvents.$inferInsert;
+export type DbGameEvent = typeof schema.gameEvents.$inferSelect;
+export type DbGameEventInsert = typeof schema.gameEvents.$inferInsert;
+export type DbGameLineup = typeof schema.gameLineups.$inferSelect;
+export type DbGameLineupInsert = typeof schema.gameLineups.$inferInsert;
 export type DbTeam = typeof schema.teams.$inferSelect;
 export type DbTeamInsert = typeof schema.teams.$inferInsert;
 export type DbTeamPlayer = typeof schema.teamPlayers.$inferSelect;
@@ -34,10 +33,10 @@ export type DbGamePlayerInsert = typeof schema.gamePlayers.$inferInsert;
 export type DbActiveGame = typeof schema.activeGame.$inferSelect;
 export type DbActiveGameInsert = typeof schema.activeGame.$inferInsert;
 
-export const dbPlayerEventSchema = createSelectSchema(schema.playerEvents);
+export const dbGameEventSchema = createSelectSchema(schema.gameEvents);
 
-export interface PlayerEventResolvedIds {
-  playerId: ClientId;
+export interface GameEventResolvedIds {
+  playerId?: ClientId | null;
   playerInId?: ClientId | null;
   servedById?: ClientId | null;
 }
@@ -58,10 +57,10 @@ export interface QuickSubPairDbPlayerIds {
   playerBId: number;
 }
 
-const dbPlayerEventToDomainSchema = dbPlayerEventSchema
+const dbGameEventToDomainSchema = dbGameEventSchema
   .extend({
     gameClientId: clientIdSchema,
-    resolvedPlayerId: clientIdSchema,
+    resolvedPlayerId: clientIdSchema.nullable().default(null),
     resolvedPlayerInId: clientIdSchema.nullable().default(null),
     resolvedServedById: clientIdSchema.nullable().default(null),
   })
@@ -69,26 +68,49 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
     const base = {
       id: row.clientId,
       sequence: row.id,
-      playerId: row.resolvedPlayerId,
-      game_id: row.gameClientId,
-      ellapsed_seconds: row.ellapsedSeconds,
+      gameId: row.gameClientId,
+      elapsedSeconds: row.elapsedSeconds,
       half: row.half,
+    };
+
+    if (row.eventType === "opponentGoal") {
+      return {
+        ...base,
+        eventType: "opponentGoal",
+        team: row.team,
+        scoreDelta: row.scoreDelta,
+      };
+    }
+
+    if (row.eventType === "scoreAdjustment") {
+      return {
+        ...base,
+        eventType: "scoreAdjustment",
+        team: row.team,
+        scoreDelta: row.scoreDelta,
+        note: row.note ?? null,
+      };
+    }
+
+    if (row.resolvedPlayerId === null) {
+      throw new Error("Missing playerId in DB row for player event");
+    }
+
+    const playerBase = {
+      ...base,
+      team: row.team,
+      playerId: row.resolvedPlayerId,
     };
 
     if (row.eventType === "shot") {
       return {
-        ...base,
-        eventType: row.eventType,
-        eventGroup: row.eventGroup,
+        ...playerBase,
+        eventType: "shot",
         event: {
-          goal: row.shotGoal ?? false,
-          // Older writes allowed blocked goals. Preserve the recorded score on read.
-          direction:
-            row.shotGoal && row.shotDirection === "Blocked"
-              ? "OnTarget"
-              : row.shotDirection,
-          position: row.shotPosition,
-          ...(row.shotAim !== null ? { aim: row.shotAim } : {}),
+          outcome: row.shotOutcome,
+          situation: row.shotSituation,
+          zone: row.shotZone,
+          aim: row.shotAim,
         },
       };
     }
@@ -98,9 +120,8 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
         throw new Error("Missing substitutionPlayerInId in DB row");
       }
       return {
-        ...base,
-        eventType: row.eventType,
-        eventGroup: row.eventGroup,
+        ...playerBase,
+        eventType: "substitution",
         event: {
           playerInId: row.resolvedPlayerInId,
         },
@@ -112,9 +133,8 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
         throw new Error("Missing suspensionServedById in DB row");
       }
       return {
-        ...base,
-        eventType: row.eventType,
-        eventGroup: row.eventGroup,
+        ...playerBase,
+        eventType: "twoMinuteSuspension",
         event: {
           servedById: row.resolvedServedById,
         },
@@ -126,9 +146,8 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
         throw new Error("Missing suspensionEndedSuspensionId in DB row");
       }
       return {
-        ...base,
-        eventType: row.eventType,
-        eventGroup: row.eventGroup,
+        ...playerBase,
+        eventType: "twoMinuteSuspensionEnded",
         event: {
           suspensionId: parseClientId(row.suspensionEndedSuspensionId),
         },
@@ -136,12 +155,11 @@ const dbPlayerEventToDomainSchema = dbPlayerEventSchema
     }
 
     return {
-      ...base,
+      ...playerBase,
       eventType: row.eventType,
-      eventGroup: row.eventGroup,
     };
   })
-  .pipe(playerEventSchema);
+  .pipe(gameEventSchema);
 
 export function createDb(client: import("@libsql/client").Client) {
   return drizzle({ client });
@@ -164,15 +182,15 @@ export function teamToDbRow(team: Team, userId: string): DbTeamInsert {
   };
 }
 
-export function dbRowToPlayerEvent(
-  row: DbPlayerEvent,
+export function dbRowToGameEvent(
+  row: DbGameEvent,
   gameClientId: string,
-  resolvedIds: PlayerEventResolvedIds,
-): PlayerEvent {
-  return dbPlayerEventToDomainSchema.parse({
+  resolvedIds: GameEventResolvedIds = {},
+): GameEvent {
+  return dbGameEventToDomainSchema.parse({
     ...row,
     gameClientId,
-    resolvedPlayerId: resolvedIds.playerId,
+    resolvedPlayerId: resolvedIds.playerId ?? null,
     resolvedPlayerInId: resolvedIds.playerInId ?? null,
     resolvedServedById: resolvedIds.servedById ?? null,
   });
@@ -183,32 +201,34 @@ export function playerEventToDbRow(
   userId: string,
   gameId: number,
   playerIds: PlayerEventDbPlayerIds,
-): DbPlayerEventInsert {
-  const base = {
+): DbGameEventInsert {
+  const base: DbGameEventInsert = {
     userId,
     clientId: event.id,
-    playerId: playerIds.playerId,
     gameId,
-    ellapsedSeconds: event.ellapsed_seconds,
-    eventType: event.eventType,
-    eventGroup: event.eventGroup,
     half: event.half,
-    shotGoal: null as boolean | null,
-    shotDirection: null as string | null,
-    shotAim: null as string | null,
-    shotPosition: null as string | null,
-    substitutionPlayerInId: null as number | null,
-    suspensionServedById: null as number | null,
-    suspensionEndedSuspensionId: null as string | null,
+    elapsedSeconds: event.elapsedSeconds,
+    eventType: event.eventType,
+    team: event.team,
+    playerId: playerIds.playerId,
+    shotOutcome: null,
+    shotSituation: null,
+    shotZone: null,
+    shotAim: null,
+    substitutionPlayerInId: null,
+    suspensionServedById: null,
+    suspensionEndedSuspensionId: null,
+    scoreDelta: null,
+    note: null,
   };
 
   if (event.eventType === "shot") {
     return {
       ...base,
-      shotGoal: event.event.goal,
-      shotDirection: event.event.direction,
-      shotAim: event.event.aim ?? null,
-      shotPosition: event.event.position,
+      shotOutcome: event.event.outcome,
+      shotSituation: event.event.situation,
+      shotZone: event.event.zone,
+      shotAim: event.event.aim,
     };
   }
 
@@ -245,6 +265,7 @@ export function dbRowToTeamPlayer(
     teamId: parseClientId(teamClientId),
     name: row.name,
     number: row.number,
+    isGoalkeeper: row.isGoalkeeper,
   };
 }
 
@@ -284,17 +305,7 @@ export function matchFields({
 }: Game | DbGame) {
   return { opponentName, isHome, matchMode, halfDurationMinutes };
 }
-export function dbRowToMatchEvent(row: typeof schema.matchEvents.$inferSelect) {
-  return {
-    id: parseClientId(row.clientId),
-    half: row.half,
-    ellapsed_seconds: row.ellapsedSeconds,
-    eventType: row.eventType,
-    team: row.team,
-    scoreDelta: row.scoreDelta,
-    note: row.note ?? undefined,
-  };
-}
+
 export function dbRowToGamePlayer(
   row: DbGamePlayer,
   gameClientId: string,
@@ -305,6 +316,7 @@ export function dbRowToGamePlayer(
     gameId: parseClientId(gameClientId),
     name: row.name,
     number: row.number,
+    isGoalkeeper: row.isGoalkeeper,
   };
 }
 

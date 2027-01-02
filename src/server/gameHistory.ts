@@ -1,14 +1,17 @@
 import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { and, asc, desc, eq } from "drizzle-orm";
-import type { ClientId } from "@/datamodel";
-import { type AppDb, dbRowToMatchEvent, dbRowToPlayerEvent } from "@/db";
-import { PLAYER_EVENTS_CSV_COLUMN_KEYS } from "@/db/playerEventCsv";
+import type { ClientId, GameEvent, GameLineup, MatchHalf } from "@/datamodel";
+import { type AppDb, dbRowToGameEvent } from "@/db";
+import { GAME_EVENTS_CSV_COLUMN_KEYS } from "@/db/playerEventCsv";
 import * as schema from "@/db/schema";
 import { parseClientId } from "@/lib/clientId";
 import { getDb } from "@/server/db";
 
-export { PLAYER_EVENTS_CSV_COLUMN_KEYS };
+export {
+  GAME_EVENTS_CSV_COLUMN_KEYS,
+  GAME_EVENTS_CSV_COLUMN_KEYS as PLAYER_EVENTS_CSV_COLUMN_KEYS,
+};
 
 function toCsvCell(value: unknown) {
   if (value === null || value === undefined) return "";
@@ -31,6 +34,7 @@ export interface PastGamePlayer {
   id: ClientId;
   name: string;
   number: number;
+  isGoalkeeper: boolean;
 }
 
 export interface PastGameLog {
@@ -41,9 +45,9 @@ export interface PastGameLog {
     isHome: boolean;
     opponentName: string;
   };
-  matchEvents: ReturnType<typeof dbRowToMatchEvent>[];
   players: PastGamePlayer[];
-  events: ReturnType<typeof dbRowToPlayerEvent>[];
+  lineups: GameLineup[];
+  events: GameEvent[];
 }
 
 interface RosterEntry extends PastGamePlayer {
@@ -55,7 +59,7 @@ export async function listPastGames(): Promise<PastGameSummary[]> {
   if (!userId) return [];
 
   const db = await getDb();
-  const [games, activeRows, eventRows, scoreRows] = await Promise.all([
+  const [games, activeRows, eventRows] = await Promise.all([
     db
       .select({ game: schema.games, homeTeamName: schema.teams.name })
       .from(schema.games)
@@ -74,20 +78,14 @@ export async function listPastGames(): Promise<PastGameSummary[]> {
       .where(eq(schema.activeGame.userId, userId)),
     db
       .select({
-        gameId: schema.playerEvents.gameId,
-        eventType: schema.playerEvents.eventType,
-        shotGoal: schema.playerEvents.shotGoal,
+        gameId: schema.gameEvents.gameId,
+        eventType: schema.gameEvents.eventType,
+        team: schema.gameEvents.team,
+        shotOutcome: schema.gameEvents.shotOutcome,
+        scoreDelta: schema.gameEvents.scoreDelta,
       })
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.userId, userId)),
-    db
-      .select({
-        gameId: schema.matchEvents.gameId,
-        team: schema.matchEvents.team,
-        scoreDelta: schema.matchEvents.scoreDelta,
-      })
-      .from(schema.matchEvents)
-      .where(eq(schema.matchEvents.userId, userId)),
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.userId, userId)),
   ]);
 
   const activeGameIds = new Set(activeRows.map((row) => row.gameId));
@@ -95,16 +93,6 @@ export async function listPastGames(): Promise<PastGameSummary[]> {
     number,
     { opponentScore: number; score: number; eventCount: number }
   >();
-  for (const row of scoreRows) {
-    const stats = statsByGameId.get(row.gameId) ?? {
-      score: 0,
-      opponentScore: 0,
-      eventCount: 0,
-    };
-    stats.eventCount++;
-    stats[row.team === "us" ? "score" : "opponentScore"] += row.scoreDelta;
-    statsByGameId.set(row.gameId, stats);
-  }
   for (const row of eventRows) {
     const stats = statsByGameId.get(row.gameId) ?? {
       score: 0,
@@ -112,7 +100,15 @@ export async function listPastGames(): Promise<PastGameSummary[]> {
       eventCount: 0,
     };
     stats.eventCount += 1;
-    if (row.eventType === "shot" && row.shotGoal) stats.score += 1;
+    if (row.eventType === "shot" && row.shotOutcome === "goal") {
+      stats.score += 1;
+    } else if (
+      (row.eventType === "opponentGoal" ||
+        row.eventType === "scoreAdjustment") &&
+      row.scoreDelta !== null
+    ) {
+      stats[row.team === "us" ? "score" : "opponentScore"] += row.scoreDelta;
+    }
     statsByGameId.set(row.gameId, stats);
   }
 
@@ -131,7 +127,7 @@ export async function listPastGames(): Promise<PastGameSummary[]> {
         isHome: game.isHome,
         opponentName: game.opponentName,
         score: Math.max(0, stats.score),
-        opponentScore: stats.opponentScore,
+        opponentScore: Math.max(0, stats.opponentScore),
         eventCount: stats.eventCount,
       };
     });
@@ -166,6 +162,7 @@ async function loadGameRoster(
       clientId: schema.teamPlayers.clientId,
       name: schema.gamePlayers.name,
       number: schema.gamePlayers.number,
+      isGoalkeeper: schema.gamePlayers.isGoalkeeper,
     })
     .from(schema.gamePlayers)
     .innerJoin(
@@ -188,6 +185,7 @@ async function loadGameRoster(
     id: parseClientId(row.clientId),
     name: row.name,
     number: row.number,
+    isGoalkeeper: row.isGoalkeeper,
   }));
 }
 
@@ -201,28 +199,28 @@ export async function getPastGameLog(
   if (!loaded) return null;
   const { game, homeTeamName } = loaded;
   const db = await getDb();
-  const [roster, eventRows, scoreRows] = await Promise.all([
+  const [roster, eventRows, lineupRows] = await Promise.all([
     loadGameRoster(db, userId, game.id),
     db
       .select()
-      .from(schema.playerEvents)
+      .from(schema.gameEvents)
       .where(
         and(
-          eq(schema.playerEvents.userId, userId),
-          eq(schema.playerEvents.gameId, game.id),
+          eq(schema.gameEvents.userId, userId),
+          eq(schema.gameEvents.gameId, game.id),
         ),
       )
-      .orderBy(asc(schema.playerEvents.id)),
+      .orderBy(asc(schema.gameEvents.id)),
     db
       .select()
-      .from(schema.matchEvents)
+      .from(schema.gameLineups)
       .where(
         and(
-          eq(schema.matchEvents.userId, userId),
-          eq(schema.matchEvents.gameId, game.id),
+          eq(schema.gameLineups.userId, userId),
+          eq(schema.gameLineups.gameId, game.id),
         ),
       )
-      .orderBy(schema.matchEvents.id),
+      .orderBy(asc(schema.gameLineups.id)),
   ]);
 
   const byInternalId = new Map(
@@ -230,13 +228,20 @@ export async function getPastGameLog(
   );
 
   const events = eventRows.map((row) => {
-    const actor = byInternalId.get(row.playerId);
+    if (
+      row.eventType === "opponentGoal" ||
+      row.eventType === "scoreAdjustment"
+    ) {
+      return dbRowToGameEvent(row, game.clientId);
+    }
+    const actor =
+      row.playerId === null ? undefined : byInternalId.get(row.playerId);
     if (!actor) {
       throw new Error(
-        "Player event references a player missing from game roster",
+        "Game event references a player missing from game roster",
       );
     }
-    return dbRowToPlayerEvent(row, game.clientId, {
+    return dbRowToGameEvent(row, game.clientId, {
       playerId: actor.id,
       playerInId:
         row.substitutionPlayerInId === null
@@ -249,23 +254,45 @@ export async function getPastGameLog(
     });
   });
 
+  const lineupsByHalf = new Map<MatchHalf, ClientId[]>();
+  for (const row of lineupRows) {
+    const player = byInternalId.get(row.playerId);
+    if (!player) continue;
+    const list = lineupsByHalf.get(row.half) ?? [];
+    list.push(player.id);
+    lineupsByHalf.set(row.half, list);
+  }
+  const gameClientId = parseClientId(game.clientId);
+  const lineups: GameLineup[] = [];
+  for (const half of ["firstHalf", "secondHalf"] as const) {
+    const playerIds = lineupsByHalf.get(half);
+    if (playerIds && playerIds.length > 0) {
+      lineups.push({ gameId: gameClientId, half, playerIds });
+    }
+  }
+
   return {
     game: {
-      id: parseClientId(game.clientId),
+      id: gameClientId,
       createdAt: game.createdAt,
       homeTeamName,
       isHome: game.isHome,
       opponentName: game.opponentName,
     },
-    matchEvents: scoreRows.map(dbRowToMatchEvent),
-    players: roster.map(({ id, name, number }) => ({ id, name, number })),
+    players: roster.map(({ id, name, number, isGoalkeeper }) => ({
+      id,
+      name,
+      number,
+      isGoalkeeper,
+    })),
+    lineups,
     events,
   };
 }
 
 export async function getPastGamePlayerEventsTableRows(
   gameId: ClientId,
-): Promise<(typeof schema.playerEvents.$inferSelect)[] | null> {
+): Promise<(typeof schema.gameEvents.$inferSelect)[] | null> {
   const { userId } = await auth();
   if (!userId) return null;
   const loaded = await loadGame(userId, gameId);
@@ -273,14 +300,14 @@ export async function getPastGamePlayerEventsTableRows(
   const db = await getDb();
   return db
     .select()
-    .from(schema.playerEvents)
+    .from(schema.gameEvents)
     .where(
       and(
-        eq(schema.playerEvents.userId, userId),
-        eq(schema.playerEvents.gameId, loaded.game.id),
+        eq(schema.gameEvents.userId, userId),
+        eq(schema.gameEvents.gameId, loaded.game.id),
       ),
     )
-    .orderBy(asc(schema.playerEvents.id));
+    .orderBy(asc(schema.gameEvents.id));
 }
 
 export async function getPastGamePlayerEventsCsv(
@@ -295,22 +322,23 @@ export async function getPastGamePlayerEventsCsv(
     loadGameRoster(db, userId, loaded.game.id),
     db
       .select()
-      .from(schema.playerEvents)
+      .from(schema.gameEvents)
       .where(
         and(
-          eq(schema.playerEvents.userId, userId),
-          eq(schema.playerEvents.gameId, loaded.game.id),
+          eq(schema.gameEvents.userId, userId),
+          eq(schema.gameEvents.gameId, loaded.game.id),
         ),
       )
-      .orderBy(asc(schema.playerEvents.id)),
+      .orderBy(asc(schema.gameEvents.id)),
   ]);
   const byInternalId = new Map(
     roster.map((entry) => [entry.internalId, entry]),
   );
 
-  const csvRows = [PLAYER_EVENTS_CSV_COLUMN_KEYS.join(",")];
+  const csvRows = [GAME_EVENTS_CSV_COLUMN_KEYS.join(",")];
   for (const row of rows) {
-    const actor = byInternalId.get(row.playerId);
+    const actor =
+      row.playerId === null ? undefined : byInternalId.get(row.playerId);
     const subIn =
       row.substitutionPlayerInId === null
         ? undefined
@@ -321,20 +349,20 @@ export async function getPastGamePlayerEventsCsv(
         : byInternalId.get(row.suspensionServedById);
 
     const record: Record<
-      (typeof PLAYER_EVENTS_CSV_COLUMN_KEYS)[number],
+      (typeof GAME_EVENTS_CSV_COLUMN_KEYS)[number],
       unknown
     > = {
+      team: row.team,
       playerId: actor?.id ?? null,
       playerNumber: actor?.number ?? null,
       playerName: actor?.name ?? null,
-      ellapsedSeconds: row.ellapsedSeconds,
+      elapsedSeconds: row.elapsedSeconds,
       eventType: row.eventType,
-      eventGroup: row.eventGroup,
       half: row.half,
-      shotGoal: row.shotGoal,
-      shotDirection: row.shotDirection,
+      shotOutcome: row.shotOutcome,
+      shotSituation: row.shotSituation,
+      shotZone: row.shotZone,
       shotAim: row.shotAim,
-      shotPosition: row.shotPosition,
       substitutionPlayerInId: subIn?.id ?? null,
       substitutionPlayerInNumber: subIn?.number ?? null,
       substitutionPlayerInName: subIn?.name ?? null,
@@ -342,16 +370,18 @@ export async function getPastGamePlayerEventsCsv(
       suspensionServedByNumber: servedBy?.number ?? null,
       suspensionServedByName: servedBy?.name ?? null,
       suspensionEndedSuspensionId: row.suspensionEndedSuspensionId,
+      scoreDelta: row.scoreDelta,
+      note: row.note,
     };
 
     csvRows.push(
-      PLAYER_EVENTS_CSV_COLUMN_KEYS.map((key) => toCsvCell(record[key])).join(
+      GAME_EVENTS_CSV_COLUMN_KEYS.map((key) => toCsvCell(record[key])).join(
         ",",
       ),
     );
   }
   return {
-    fileName: `game-${gameId}-player-events.csv`,
+    fileName: `game-${gameId}-events.csv`,
     csv: `${csvRows.join("\n")}\n`,
   };
 }

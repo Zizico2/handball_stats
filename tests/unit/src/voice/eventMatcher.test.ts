@@ -20,7 +20,12 @@ test("Rules interprets a goal without a network request", async () => {
     draft: {
       eventType: "shot",
       player: 7,
-      event: { goal: true, position: "leftWing", aim: "TopLeft" },
+      event: {
+        outcome: "goal",
+        situation: "openPlay",
+        zone: "leftWing",
+        aim: "TopLeft",
+      },
     },
   });
 });

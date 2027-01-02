@@ -60,7 +60,6 @@ test("wrong participants fail exact matching even with the right event type", ()
   const wrong: Observation = {
     ...hit,
     draft: {
-      eventGroup: "substitution",
       eventType: "substitution",
       player: 9,
       event: { playerIn: 15 },

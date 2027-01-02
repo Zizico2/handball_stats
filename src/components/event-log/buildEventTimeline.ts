@@ -1,79 +1,49 @@
 import { comparePlayerEventOrder } from "@/components/active-game/utils/playerEventOrder";
-import type { MatchEvent, MatchHalf, PlayerEvent } from "@/datamodel";
+import type { ClientId, GameEvent, GameLineup, MatchHalf } from "@/datamodel";
 
 export interface TimelineItem {
-  matchEvent?: MatchEvent;
-  type: "matchEvent" | "event" | "startingLineup";
-  id: string | number;
+  type: "event" | "startingLineup";
+  id: string;
   half: MatchHalf;
-  ellapsed_seconds: number;
-  event?: PlayerEvent;
-  startingPlayers?: PlayerEvent[];
+  elapsedSeconds: number;
+  event?: GameEvent;
+  startingPlayerIds?: ClientId[];
 }
 
 export function buildEventTimeline(
-  events: PlayerEvent[],
-  matchEvents: MatchEvent[] = [],
+  events: readonly GameEvent[],
+  lineups: readonly GameLineup[] = [],
 ): TimelineItem[] {
-  const firstHalfStarting = events.filter(
-    (event) =>
-      event.eventType === "startingPlayer" && event.half === "firstHalf",
-  );
-  const secondHalfStarting = events.filter(
-    (event) =>
-      event.eventType === "startingPlayer" && event.half === "secondHalf",
-  );
-  const gameplayEvents = events.filter(
-    (event) => event.eventType !== "startingPlayer",
-  );
-
   const items: TimelineItem[] = [];
 
-  for (const matchEvent of matchEvents.slice().reverse()) {
-    items.push({
-      type: "matchEvent",
-      matchEvent,
-      id: `score-${matchEvent.id}`,
-      half: matchEvent.half,
-      ellapsed_seconds: matchEvent.ellapsed_seconds,
-    });
-  }
-  for (const event of gameplayEvents) {
+  for (const event of events) {
     items.push({
       type: "event",
       id: `event-${event.id}`,
       half: event.half,
-      ellapsed_seconds: event.ellapsed_seconds,
+      elapsedSeconds: event.elapsedSeconds,
       event,
     });
   }
 
-  if (firstHalfStarting.length > 0) {
-    items.push({
-      type: "startingLineup",
-      id: "starting-firstHalf",
-      half: "firstHalf",
-      ellapsed_seconds: 0,
-      startingPlayers: firstHalfStarting,
-    });
-  }
-
-  if (secondHalfStarting.length > 0) {
-    items.push({
-      type: "startingLineup",
-      id: "starting-secondHalf",
-      half: "secondHalf",
-      ellapsed_seconds: 0,
-      startingPlayers: secondHalfStarting,
-    });
+  for (const lineup of lineups) {
+    if (lineup.playerIds.length > 0) {
+      items.push({
+        type: "startingLineup",
+        id: `starting-${lineup.half}`,
+        half: lineup.half,
+        elapsedSeconds: 0,
+        startingPlayerIds: lineup.playerIds,
+      });
+    }
   }
 
   return [...items].sort((a, b) => {
     if (a.half === "secondHalf" && b.half === "firstHalf") return -1;
     if (a.half === "firstHalf" && b.half === "secondHalf") return 1;
 
-    if (b.ellapsed_seconds !== a.ellapsed_seconds) {
-      return b.ellapsed_seconds - a.ellapsed_seconds;
+    if (b.elapsedSeconds !== a.elapsedSeconds) {
+      return b.elapsedSeconds - a.elapsedSeconds;
     }
 
     if (a.type === "startingLineup" && b.type !== "startingLineup") return 1;

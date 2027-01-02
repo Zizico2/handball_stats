@@ -1,14 +1,14 @@
 import { DbClient } from "@tanstack/db";
 import { QueryClient } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
-import { gamesCollection, playerEventsCollection } from "@/collections";
+import { gameEventsCollection, gamesCollection } from "@/collections";
 import type { PlayerEvent } from "@/datamodel";
 import * as api from "@/sdk/client";
 import { testClientId } from "@/testing/clientId";
 
 vi.mock("@/sdk/client", () => ({
-  createPlayerEventsMutation: vi.fn(),
-  deletePlayerEventsMutation: vi.fn(),
+  createGameEventsMutation: vi.fn(),
+  deleteGameEventsMutation: vi.fn(),
   upsertGamesMutation: vi.fn(),
 }));
 test("optimistic event insertion adopts server values and failed deletes and updates roll back", async () => {
@@ -20,38 +20,36 @@ test("optimistic event insertion adopts server values and failed deletes and upd
   const draft: PlayerEvent = {
     sequence: null,
     id: testClientId(3),
-    game_id: game.id,
+    team: "us",
+    gameId: game.id,
     playerId: testClientId(7),
     half: "firstHalf",
-    ellapsed_seconds: 17,
-    eventType: "startingPlayer",
-    eventGroup: "substitution",
+    elapsedSeconds: 17,
+    eventType: "lostBall",
   };
-  const saved = { ...draft, sequence: 91, ellapsed_seconds: 15 };
+  const saved = { ...draft, sequence: 91, elapsedSeconds: 15 };
   const rows: PlayerEvent[] = [];
   const queryClient = new QueryClient();
   const db = new DbClient({
     queryClient,
     collectionQueries: {
       listGamesQuery: async () => [game],
-      listPlayerEventsQuery: async () => [...rows],
+      listGameEventsQuery: async () => [...rows],
     },
   });
   try {
-    const events = db.collection(playerEventsCollection),
+    const events = db.collection(gameEventsCollection),
       games = db.collection(gamesCollection);
     await Promise.all([events.preload(), games.preload()]);
-    vi.mocked(api.createPlayerEventsMutation).mockImplementationOnce(
-      async () => {
-        rows.push(saved);
-        return [saved];
-      },
-    );
+    vi.mocked(api.createGameEventsMutation).mockImplementationOnce(async () => {
+      rows.push(saved);
+      return [saved];
+    });
     const inserting = events.insert(draft);
-    expect(events.get(draft.id)?.ellapsed_seconds).toBe(17);
+    expect(events.get(draft.id)?.elapsedSeconds).toBe(17);
     await inserting.when("settled");
-    expect(events.get(draft.id)?.ellapsed_seconds).toBe(15);
-    vi.mocked(api.deletePlayerEventsMutation).mockRejectedValueOnce(
+    expect(events.get(draft.id)?.elapsedSeconds).toBe(15);
+    vi.mocked(api.deleteGameEventsMutation).mockRejectedValueOnce(
       Error("offline"),
     );
     const deleting = events.delete(draft.id);

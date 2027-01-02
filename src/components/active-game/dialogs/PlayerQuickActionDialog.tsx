@@ -52,7 +52,7 @@ export function PlayerQuickActionDialog({
       title={`#${player.number} ${player.name}`}
     >
       <Text type="supporting">
-        Timestamp captured at {formatMatchTime(stamp.ellapsed_seconds)}
+        Timestamp captured at {formatMatchTime(stamp.elapsedSeconds)}
       </Text>
       <Stack gap={2}>
         <Button

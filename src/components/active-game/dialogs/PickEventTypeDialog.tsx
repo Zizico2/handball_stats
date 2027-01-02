@@ -1,6 +1,6 @@
 import { ListSelectionModal } from "@/components/ui/ListSelectionModal";
 import type { EventGroup, EventType } from "@/datamodel";
-import { playerEventDraftSchema } from "@/datamodel";
+import { eventGroupFor, playerEventDraftSchema } from "@/datamodel";
 import { eventLabels } from "@/lib/display/eventLabels";
 
 const EVENT_GROUP_TITLES: Record<EventGroup, string> = {
@@ -27,10 +27,10 @@ export function PickEventTypeDialog({
     <ListSelectionModal
       isOpen={open}
       options={playerEventDraftSchema.options
-        .filter(
-          (option) =>
-            option.shape.eventGroup.value === group && group !== "substitution",
-        )
+        .filter((option) => {
+          const value = option.shape.eventType.value;
+          return eventGroupFor(value) === group && group !== "substitution";
+        })
         .map((option) => {
           const value = option.shape.eventType.value;
           return {

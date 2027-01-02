@@ -1,6 +1,10 @@
 import { newPlayerNumberSchema } from "@/datamodel";
 
-export type RosterEntry = { name: string; number: number };
+export type RosterEntry = {
+  name: string;
+  number: number;
+  isGoalkeeper?: boolean;
+};
 export function parseRosterText(text: string, existing: ReadonlySet<number>) {
   const seen = new Set(existing);
   return text.split(/\r?\n/).flatMap<{

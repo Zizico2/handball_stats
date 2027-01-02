@@ -15,16 +15,14 @@ import z from "zod";
 import {
   type ClientId,
   clientIdSchema,
-  type MatchClock,
-  type MatchHalf,
   patchPlayerEventBodySchema,
 } from "@/datamodel";
 import {
   type AppDb,
-  type DbPlayerEvent,
+  type DbGameEvent,
+  dbRowToGameEvent,
   dbRowToMatchClock,
-  dbRowToPlayerEvent,
-  type PlayerEventResolvedIds,
+  type GameEventResolvedIds,
   playerEventToDbRow,
 } from "@/db";
 import * as schema from "@/db/schema";
@@ -52,14 +50,6 @@ function isEndedSuspensionUniqueViolation(error: unknown): boolean {
 
 /** Largest device clock lead that is corrected instead of rejected. */
 const MAX_CLOCK_LEAD_SECONDS = 30;
-
-function resolveStartingPlayerHalf(clock: MatchClock): MatchHalf {
-  if (clock.phase === "notStarted") return "firstHalf";
-  if (clock.phase === "halftime") return "secondHalf";
-  throw new HTTPException(409, {
-    message: "The starting lineup can only be set before a half starts",
-  });
-}
 
 async function loadTeamPlayerClientIds(
   db: AppDb,
@@ -150,28 +140,28 @@ function requireGamePlayerEntry(
 
 const eventParam = zValidator("param", z.object({ id: clientIdSchema }));
 
-export const playerEventsRoutes = new Hono<ApiEnv>()
+export const gameEventsRoutes = new Hono<ApiEnv>()
   .get("/", async (c) => {
     const { userId } = c.env;
     const db = await getDb();
     const rows = await db
       .select({
-        event: schema.playerEvents,
+        event: schema.gameEvents,
         gameClientId: schema.games.clientId,
       })
-      .from(schema.playerEvents)
+      .from(schema.gameEvents)
       .innerJoin(
         schema.games,
         and(
-          eq(schema.games.userId, schema.playerEvents.userId),
-          eq(schema.games.id, schema.playerEvents.gameId),
+          eq(schema.games.userId, schema.gameEvents.userId),
+          eq(schema.games.id, schema.gameEvents.gameId),
         ),
       )
-      .where(eq(schema.playerEvents.userId, userId))
-      .orderBy(asc(schema.playerEvents.id));
+      .where(eq(schema.gameEvents.userId, userId))
+      .orderBy(asc(schema.gameEvents.id));
 
     const referencedInternalIds = rows.flatMap(({ event }) => [
-      event.playerId,
+      ...(event.playerId === null ? [] : [event.playerId]),
       ...(event.substitutionPlayerInId === null
         ? []
         : [event.substitutionPlayerInId]),
@@ -187,11 +177,20 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
 
     return c.json(
       rows.map(({ event, gameClientId }) => {
-        const playerId = clientIdsByInternalId.get(event.playerId);
-        if (!playerId) {
-          throw new Error("Player event references a missing team player");
+        if (
+          event.eventType === "opponentGoal" ||
+          event.eventType === "scoreAdjustment"
+        ) {
+          return dbRowToGameEvent(event, gameClientId);
         }
-        return dbRowToPlayerEvent(event, gameClientId, {
+        const playerId =
+          event.playerId === null
+            ? undefined
+            : clientIdsByInternalId.get(event.playerId);
+        if (!playerId) {
+          throw new Error("Game event references a missing team player");
+        }
+        return dbRowToGameEvent(event, gameClientId, {
           playerId,
           playerInId:
             event.substitutionPlayerInId === null
@@ -210,7 +209,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     const items = c.req.valid("json");
     const { userId } = c.env;
     const db = await getDb();
-    const gameClientIds = [...new Set(items.map((item) => item.game_id))];
+    const gameClientIds = [...new Set(items.map((item) => item.gameId))];
     const gamesByClientId = await getGamesByClientId(db, userId, gameClientIds);
     if (gameClientIds.some((id) => !gamesByClientId.has(id))) {
       throw new HTTPException(400, {
@@ -228,23 +227,23 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     if (gameIds.length > 0) {
       const existingSanctions = await db
         .select({
-          gameId: schema.playerEvents.gameId,
-          eventType: schema.playerEvents.eventType,
+          gameId: schema.gameEvents.gameId,
+          eventType: schema.gameEvents.eventType,
           playerClientId: schema.teamPlayers.clientId,
         })
-        .from(schema.playerEvents)
+        .from(schema.gameEvents)
         .innerJoin(
           schema.teamPlayers,
           and(
-            eq(schema.teamPlayers.userId, schema.playerEvents.userId),
-            eq(schema.teamPlayers.id, schema.playerEvents.playerId),
+            eq(schema.teamPlayers.userId, schema.gameEvents.userId),
+            eq(schema.teamPlayers.id, schema.gameEvents.playerId),
           ),
         )
         .where(
           and(
-            eq(schema.playerEvents.userId, userId),
-            inArray(schema.playerEvents.gameId, gameIds),
-            inArray(schema.playerEvents.eventType, [
+            eq(schema.gameEvents.userId, userId),
+            inArray(schema.gameEvents.gameId, gameIds),
+            inArray(schema.gameEvents.eventType, [
               "redCard",
               "twoMinuteSuspension",
             ]),
@@ -274,7 +273,6 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       }
     }
 
-    // Resolve and validate all player IDs and disqualification state upfront.
     const resolvedPlayerIdsByEvent = new Map<
       ClientId,
       {
@@ -283,12 +281,12 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           substitutionPlayerInId: number | null;
           suspensionServedById: number | null;
         };
-        external: PlayerEventResolvedIds;
+        external: GameEventResolvedIds;
       }
     >();
 
     for (const item of items) {
-      const game = gamesByClientId.get(item.game_id);
+      const game = gamesByClientId.get(item.gameId);
       if (!game) {
         throw new HTTPException(400, {
           message: "Player events must reference an existing game",
@@ -365,16 +363,16 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     if (suspensionIds.length > 0) {
       const referencedRows = await db
         .select({
-          clientId: schema.playerEvents.clientId,
-          playerId: schema.playerEvents.playerId,
-          gameId: schema.playerEvents.gameId,
-          eventType: schema.playerEvents.eventType,
+          clientId: schema.gameEvents.clientId,
+          playerId: schema.gameEvents.playerId,
+          gameId: schema.gameEvents.gameId,
+          eventType: schema.gameEvents.eventType,
         })
-        .from(schema.playerEvents)
+        .from(schema.gameEvents)
         .where(
           and(
-            eq(schema.playerEvents.userId, userId),
-            inArray(schema.playerEvents.clientId, suspensionIds),
+            eq(schema.gameEvents.userId, userId),
+            inArray(schema.gameEvents.clientId, suspensionIds),
           ),
         );
       const referencedById = new Map(
@@ -387,7 +385,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
         ) {
           continue;
         }
-        const game = gamesByClientId.get(item.game_id);
+        const game = gamesByClientId.get(item.gameId);
         const resolved = resolvedPlayerIdsByEvent.get(item.id);
         if (!game || !resolved) continue;
         referencedById.set(item.id, {
@@ -400,7 +398,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
 
       for (const item of endItems) {
         const referenced = referencedById.get(item.event.suspensionId);
-        const game = gamesByClientId.get(item.game_id);
+        const game = gamesByClientId.get(item.gameId);
         const resolved = resolvedPlayerIdsByEvent.get(item.id);
         if (
           !referenced ||
@@ -419,14 +417,14 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
 
       const alreadyEndedRows = await db
         .select({
-          suspensionId: schema.playerEvents.suspensionEndedSuspensionId,
+          suspensionId: schema.gameEvents.suspensionEndedSuspensionId,
         })
-        .from(schema.playerEvents)
+        .from(schema.gameEvents)
         .where(
           and(
-            eq(schema.playerEvents.userId, userId),
+            eq(schema.gameEvents.userId, userId),
             inArray(
-              schema.playerEvents.suspensionEndedSuspensionId,
+              schema.gameEvents.suspensionEndedSuspensionId,
               suspensionIds,
             ),
           ),
@@ -449,7 +447,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
 
     const nowMs = Date.now();
     const rows = items.map((item) => {
-      const game = gamesByClientId.get(item.game_id);
+      const game = gamesByClientId.get(item.gameId);
       const resolved = resolvedPlayerIdsByEvent.get(item.id);
       if (!game || !resolved) {
         throw new HTTPException(400, {
@@ -457,19 +455,6 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
         });
       }
       const clock = dbRowToMatchClock(game);
-      if (item.eventType === "startingPlayer") {
-        return playerEventToDbRow(
-          {
-            ...item,
-            ellapsed_seconds: 0,
-            half: resolveStartingPlayerHalf(clock),
-          },
-          userId,
-          game.id,
-          resolved.internal,
-        );
-      }
-
       const elapsed = elapsedSeconds(clock, nowMs);
       const half = activeHalf(clock);
       if (!half) {
@@ -481,7 +466,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
         throw new HTTPException(409, {
           message: "The recorded half is no longer active",
         });
-      const seconds = item.ellapsed_seconds;
+      const seconds = item.elapsedSeconds;
       if (
         !Number.isSafeInteger(seconds) ||
         seconds < 0 ||
@@ -491,28 +476,28 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
           message: "Invalid event occurrence time",
         });
       return playerEventToDbRow(
-        { ...item, ellapsed_seconds: Math.min(seconds, elapsed) },
+        { ...item, elapsedSeconds: Math.min(seconds, elapsed) },
         userId,
         game.id,
         resolved.internal,
       );
     });
 
-    let inserted: DbPlayerEvent[];
+    let inserted: DbGameEvent[];
     try {
-      inserted = await db.insert(schema.playerEvents).values(rows).returning();
+      inserted = await db.insert(schema.gameEvents).values(rows).returning();
     } catch (error) {
       if (endItems.length > 0 && isUniqueConstraintError(error)) {
         const racedEndRows = await db
           .select({
-            suspensionId: schema.playerEvents.suspensionEndedSuspensionId,
+            suspensionId: schema.gameEvents.suspensionEndedSuspensionId,
           })
-          .from(schema.playerEvents)
+          .from(schema.gameEvents)
           .where(
             and(
-              eq(schema.playerEvents.userId, userId),
+              eq(schema.gameEvents.userId, userId),
               inArray(
-                schema.playerEvents.suspensionEndedSuspensionId,
+                schema.gameEvents.suspensionEndedSuspensionId,
                 suspensionIds,
               ),
             ),
@@ -543,7 +528,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
         if (!item || !resolved) {
           throw new Error("Inserted event was not in the request");
         }
-        return dbRowToPlayerEvent(row, item.game_id, resolved.external);
+        return dbRowToGameEvent(row, item.gameId, resolved.external);
       }),
     );
   })
@@ -559,21 +544,21 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
 
       const existing = await db
         .select({
-          event: schema.playerEvents,
+          event: schema.gameEvents,
           gameClientId: schema.games.clientId,
         })
-        .from(schema.playerEvents)
+        .from(schema.gameEvents)
         .innerJoin(
           schema.games,
           and(
-            eq(schema.games.userId, schema.playerEvents.userId),
-            eq(schema.games.id, schema.playerEvents.gameId),
+            eq(schema.games.userId, schema.gameEvents.userId),
+            eq(schema.games.id, schema.gameEvents.gameId),
           ),
         )
         .where(
           and(
-            eq(schema.playerEvents.userId, userId),
-            eq(schema.playerEvents.clientId, eventClientId),
+            eq(schema.gameEvents.userId, userId),
+            eq(schema.gameEvents.clientId, eventClientId),
           ),
         )
         .get();
@@ -610,15 +595,12 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
         actor.internalId !== existing.event.playerId
       ) {
         const endedRef = await db
-          .select({ id: schema.playerEvents.id })
-          .from(schema.playerEvents)
+          .select({ id: schema.gameEvents.id })
+          .from(schema.gameEvents)
           .where(
             and(
-              eq(schema.playerEvents.userId, userId),
-              eq(
-                schema.playerEvents.suspensionEndedSuspensionId,
-                eventClientId,
-              ),
+              eq(schema.gameEvents.userId, userId),
+              eq(schema.gameEvents.suspensionEndedSuspensionId, eventClientId),
             ),
           )
           .get();
@@ -631,23 +613,23 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
 
       const otherSanctions = await db
         .select({
-          eventType: schema.playerEvents.eventType,
+          eventType: schema.gameEvents.eventType,
           playerClientId: schema.teamPlayers.clientId,
         })
-        .from(schema.playerEvents)
+        .from(schema.gameEvents)
         .innerJoin(
           schema.teamPlayers,
           and(
-            eq(schema.teamPlayers.userId, schema.playerEvents.userId),
-            eq(schema.teamPlayers.id, schema.playerEvents.playerId),
+            eq(schema.teamPlayers.userId, schema.gameEvents.userId),
+            eq(schema.teamPlayers.id, schema.gameEvents.playerId),
           ),
         )
         .where(
           and(
-            eq(schema.playerEvents.userId, userId),
-            eq(schema.playerEvents.gameId, gameId),
-            ne(schema.playerEvents.id, existing.event.id),
-            inArray(schema.playerEvents.eventType, [
+            eq(schema.gameEvents.userId, userId),
+            eq(schema.gameEvents.gameId, gameId),
+            ne(schema.gameEvents.id, existing.event.id),
+            inArray(schema.gameEvents.eventType, [
               "redCard",
               "twoMinuteSuspension",
             ]),
@@ -685,50 +667,51 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
 
       const removingGoal =
         existing.event.eventType === "shot" &&
-        Boolean(existing.event.shotGoal) &&
+        existing.event.shotOutcome === "goal" &&
         body.eventType === "shot" &&
-        !body.event.goal;
+        body.event.outcome !== "goal";
 
-      const { playerEvents, matchEvents } = schema;
+      const { gameEvents } = schema;
       const remainingGoals = db
         .select({ count: sql<number>`count(*)` })
-        .from(playerEvents)
+        .from(gameEvents)
         .where(
           and(
-            eq(playerEvents.userId, userId),
-            eq(playerEvents.gameId, matchEvents.gameId),
-            eq(playerEvents.eventType, "shot"),
-            eq(playerEvents.shotGoal, true),
-            ne(playerEvents.clientId, eventClientId),
+            eq(gameEvents.userId, userId),
+            eq(gameEvents.gameId, gameId),
+            eq(gameEvents.eventType, "shot"),
+            eq(gameEvents.shotOutcome, "goal"),
+            ne(gameEvents.clientId, eventClientId),
           ),
         );
       const scoreSafe = removingGoal
         ? notExists(
             db
-              .select({ gameId: matchEvents.gameId })
-              .from(matchEvents)
+              .select({ gameId: gameEvents.gameId })
+              .from(gameEvents)
               .where(
                 and(
-                  eq(matchEvents.userId, userId),
-                  eq(matchEvents.team, "us"),
-                  eq(matchEvents.gameId, gameId),
+                  eq(gameEvents.userId, userId),
+                  eq(gameEvents.team, "us"),
+                  eq(gameEvents.gameId, gameId),
+                  eq(gameEvents.eventType, "scoreAdjustment"),
                 ),
               )
-              .groupBy(matchEvents.gameId)
+              .groupBy(gameEvents.gameId)
               .having(
-                sql`sum(${matchEvents.scoreDelta}) + (${remainingGoals}) < 0`,
+                sql`sum(${gameEvents.scoreDelta}) + (${remainingGoals}) < 0`,
               ),
           )
         : undefined;
 
-      const updateValues: Partial<typeof schema.playerEvents.$inferInsert> = {
+      const updateValues: Partial<typeof schema.gameEvents.$inferInsert> = {
         playerId: actor.internalId,
       };
       if (body.eventType === "shot") {
-        updateValues.shotGoal = body.event.goal;
-        updateValues.shotDirection = body.event.direction;
-        updateValues.shotPosition = body.event.position;
-        updateValues.shotAim = body.event.aim ?? null;
+        updateValues.shotOutcome = body.event.outcome;
+        updateValues.shotSituation = body.event.situation;
+        updateValues.shotZone = body.event.zone;
+        updateValues.shotAim = body.event.aim;
       } else if (body.eventType === "substitution" && subIn) {
         updateValues.substitutionPlayerInId = subIn.internalId;
       } else if (body.eventType === "twoMinuteSuspension" && servedBy) {
@@ -736,12 +719,12 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       }
 
       const [updated] = await db
-        .update(schema.playerEvents)
+        .update(schema.gameEvents)
         .set(updateValues)
         .where(
           and(
-            eq(schema.playerEvents.userId, userId),
-            eq(schema.playerEvents.clientId, eventClientId),
+            eq(schema.gameEvents.userId, userId),
+            eq(schema.gameEvents.clientId, eventClientId),
             scoreSafe,
           ),
         )
@@ -756,7 +739,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
       }
 
       return c.json(
-        dbRowToPlayerEvent(updated, existing.gameClientId, {
+        dbRowToGameEvent(updated, existing.gameClientId, {
           playerId: body.playerId,
           playerInId:
             body.eventType === "substitution" ? body.event.playerInId : null,
@@ -777,16 +760,16 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     const uniqueIds = [...new Set(ids)];
     const existingRows = await db
       .select({
-        clientId: schema.playerEvents.clientId,
-        gameId: schema.playerEvents.gameId,
-        shotGoal: schema.playerEvents.shotGoal,
-        eventType: schema.playerEvents.eventType,
+        clientId: schema.gameEvents.clientId,
+        gameId: schema.gameEvents.gameId,
+        shotOutcome: schema.gameEvents.shotOutcome,
+        eventType: schema.gameEvents.eventType,
       })
-      .from(schema.playerEvents)
+      .from(schema.gameEvents)
       .where(
         and(
-          eq(schema.playerEvents.userId, userId),
-          inArray(schema.playerEvents.clientId, uniqueIds),
+          eq(schema.gameEvents.userId, userId),
+          inArray(schema.gameEvents.clientId, uniqueIds),
         ),
       );
     if (existingRows.length < uniqueIds.length) {
@@ -798,64 +781,62 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     const suspensionIds = existingRows
       .filter((row) => row.eventType === "twoMinuteSuspension")
       .map((row) => row.clientId);
-    // A second recorder may have reconciled away the goal since Undo opened.
-    // Check the remaining score in the delete statement so both writes serialize.
+
     const affectedGames = existingRows
-      .filter((row) => row.shotGoal)
+      .filter((row) => row.shotOutcome === "goal")
       .map((row) => row.gameId);
-    const { playerEvents, matchEvents } = schema;
+
+    const { gameEvents } = schema;
     const remainingGoals = db
       .select({ count: sql<number>`count(*)` })
-      .from(playerEvents)
+      .from(gameEvents)
       .where(
         and(
-          eq(playerEvents.userId, userId),
-          eq(playerEvents.gameId, matchEvents.gameId),
-          eq(playerEvents.eventType, "shot"),
-          eq(playerEvents.shotGoal, true),
-          notInArray(playerEvents.clientId, uniqueIds),
+          eq(gameEvents.userId, userId),
+          eq(gameEvents.gameId, sql.raw("`score_adj`.`game_id`")),
+          eq(gameEvents.eventType, "shot"),
+          eq(gameEvents.shotOutcome, "goal"),
+          notInArray(gameEvents.clientId, uniqueIds),
         ),
       );
     const scoreSafe = affectedGames.length
       ? notExists(
-          db
-            .select({ gameId: matchEvents.gameId })
-            .from(matchEvents)
-            .where(
-              and(
-                eq(matchEvents.userId, userId),
-                eq(matchEvents.team, "us"),
-                inArray(matchEvents.gameId, affectedGames),
-              ),
-            )
-            .groupBy(matchEvents.gameId)
-            .having(
-              sql`sum(${matchEvents.scoreDelta}) + (${remainingGoals}) < 0`,
-            ),
+          sql`(
+            SELECT score_adj.game_id
+            FROM game_events AS score_adj
+            WHERE score_adj.user_id = ${userId}
+              AND score_adj.team = 'us'
+              AND score_adj.event_type = 'scoreAdjustment'
+              AND score_adj.game_id IN (${sql.join(affectedGames, sql`, `)})
+            GROUP BY score_adj.game_id
+            HAVING sum(score_adj.score_delta) + (${remainingGoals}) < 0
+          )`,
         )
       : undefined;
+
     const deleteRequestedEvents = db
-      .delete(schema.playerEvents)
+      .delete(schema.gameEvents)
       .where(
         and(
-          eq(schema.playerEvents.userId, userId),
+          eq(schema.gameEvents.userId, userId),
           scoreSafe,
-          inArray(schema.playerEvents.clientId, uniqueIds),
+          inArray(schema.gameEvents.clientId, uniqueIds),
         ),
       )
-      .returning({ clientId: schema.playerEvents.clientId });
+      .returning({ clientId: schema.gameEvents.clientId });
+
     const deletedRows =
       suspensionIds.length > 0
         ? (
             await db.batch([
               db
-                .delete(schema.playerEvents)
+                .delete(schema.gameEvents)
                 .where(
                   and(
-                    eq(schema.playerEvents.userId, userId),
+                    eq(schema.gameEvents.userId, userId),
                     scoreSafe,
                     inArray(
-                      schema.playerEvents.suspensionEndedSuspensionId,
+                      schema.gameEvents.suspensionEndedSuspensionId,
                       suspensionIds,
                     ),
                   ),
@@ -864,6 +845,7 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
             ])
           )[1]
         : await deleteRequestedEvents;
+
     if (deletedRows.length < uniqueIds.length) {
       throw new HTTPException(409, {
         message: affectedGames.length
@@ -873,3 +855,5 @@ export const playerEventsRoutes = new Hono<ApiEnv>()
     }
     return c.body(null, 204);
   });
+
+export const playerEventsRoutes = gameEventsRoutes;

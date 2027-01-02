@@ -3,19 +3,20 @@ import type { AppCollections } from "@/collections";
 
 export type MatchSyncCollections = Pick<
   AppCollections,
-  "activeGameCollection" | "playerEventsCollection"
+  "activeGameCollection" | "gameEventsCollection" | "gameLineupsCollection"
 >;
 
 export const STALE_EVENT_REMOVED_MESSAGE =
   "That event was already removed in another tab. Match state has been refreshed.";
 
-/** Refetches both active match state and player events together. */
+/** Refetches active match state, events, and starting lineups together. */
 export async function refreshActiveMatchCollections(
   collections: MatchSyncCollections,
 ): Promise<void> {
   await Promise.all([
     collections.activeGameCollection.utils.refetch(),
-    collections.playerEventsCollection.utils.refetch(),
+    collections.gameEventsCollection.utils.refetch(),
+    collections.gameLineupsCollection.utils.refetch(),
   ]);
 }
 
@@ -33,7 +34,7 @@ interface VisibilitySyncOptions {
 }
 
 /**
- * Refreshes active game state and player events whenever the page becomes
+ * Refreshes active game state, events, and lineups whenever the page becomes
  * visible or regains focus, coalescing overlapping refresh triggers.
  */
 export function subscribeActiveMatchVisibilityRefresh(
@@ -67,8 +68,11 @@ export function subscribeActiveMatchVisibilityRefresh(
     if (!collections.activeGameCollection.utils.isFetching) {
       pendingRefetches.push(collections.activeGameCollection.utils.refetch());
     }
-    if (!collections.playerEventsCollection.utils.isFetching) {
-      pendingRefetches.push(collections.playerEventsCollection.utils.refetch());
+    if (!collections.gameEventsCollection.utils.isFetching) {
+      pendingRefetches.push(collections.gameEventsCollection.utils.refetch());
+    }
+    if (!collections.gameLineupsCollection.utils.isFetching) {
+      pendingRefetches.push(collections.gameLineupsCollection.utils.refetch());
     }
     if (pendingRefetches.length === 0) {
       return;

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { getActivePlayers } from "@/components/active-game/utils/activePlayers";
-import type { ClientId, PlayerEvent } from "@/datamodel";
+import type { ClientId, GameLineup, PlayerEvent } from "@/datamodel";
 import { testClientId } from "@/testing/clientId";
 
+const GAME_ID = testClientId(100);
 const P1 = testClientId(1);
 const P2 = testClientId(2);
 const P3 = testClientId(3);
@@ -13,21 +14,11 @@ const P7 = testClientId(7);
 const P9 = testClientId(9);
 const P12 = testClientId(12);
 
-function starter(
-  id: number,
-  playerId: ClientId,
+function lineup(
+  playerIds: ClientId[],
   half: "firstHalf" | "secondHalf" = "firstHalf",
-): PlayerEvent {
-  return {
-    id: testClientId(id),
-    sequence: id,
-    playerId,
-    game_id: testClientId(100),
-    ellapsed_seconds: 0,
-    half,
-    eventType: "startingPlayer",
-    eventGroup: "substitution",
-  };
+): GameLineup {
+  return { gameId: GAME_ID, half, playerIds };
 }
 
 function substitution(
@@ -39,12 +30,12 @@ function substitution(
   return {
     id: testClientId(id),
     sequence: id,
+    team: "us",
     playerId,
-    game_id: testClientId(100),
-    ellapsed_seconds: 30,
+    gameId: GAME_ID,
+    elapsedSeconds: 30,
     half,
     eventType: "substitution",
-    eventGroup: "substitution",
     event: { playerInId },
   };
 }
@@ -58,12 +49,12 @@ function suspension(
   return {
     id: testClientId(id),
     sequence: id,
+    team: "us",
     playerId: offenderId,
-    game_id: testClientId(100),
-    ellapsed_seconds: id * 10,
+    gameId: GAME_ID,
+    elapsedSeconds: id * 10,
     half,
     eventType: "twoMinuteSuspension",
-    eventGroup: "sanction",
     event: { servedById },
   };
 }
@@ -77,12 +68,12 @@ function suspensionEnded(
   return {
     id: testClientId(id),
     sequence: id,
+    team: "us",
     playerId,
-    game_id: testClientId(100),
-    ellapsed_seconds: id * 10,
+    gameId: GAME_ID,
+    elapsedSeconds: id * 10,
     half,
     eventType: "twoMinuteSuspensionEnded",
-    eventGroup: "sanction",
     event: { suspensionId: testClientId(suspensionId) },
   };
 }
@@ -91,16 +82,17 @@ function shot(id: number, playerId: ClientId): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
+    team: "us",
     playerId,
-    game_id: testClientId(100),
-    ellapsed_seconds: 15,
+    gameId: GAME_ID,
+    elapsedSeconds: 15,
     half: "firstHalf",
     eventType: "shot",
-    eventGroup: "attack",
     event: {
-      goal: false,
-      position: "9m+",
-      direction: "OffTarget",
+      outcome: "missed",
+      situation: "openPlay",
+      zone: "9m",
+      aim: null,
     },
   };
 }
@@ -113,119 +105,104 @@ function redCard(
   return {
     id: testClientId(id),
     sequence: id,
+    team: "us",
     playerId,
-    game_id: testClientId(100),
-    ellapsed_seconds: 45,
+    gameId: GAME_ID,
+    elapsedSeconds: 45,
     half,
     eventType: "redCard",
-    eventGroup: "sanction",
   };
 }
 
-function sortedPlayers(events: PlayerEvent[]) {
-  return [...getActivePlayers(events)].sort();
+function sortedPlayers(events: PlayerEvent[], lineups: GameLineup[] = []) {
+  return [...getActivePlayers(events, lineups)].sort();
 }
 
 describe("getActivePlayers", () => {
-  test("returns empty for no events or unrelated gameplay events", () => {
+  test("returns empty for no lineups or unrelated gameplay events", () => {
     expect(sortedPlayers([])).toEqual([]);
     expect(sortedPlayers([shot(1, P7), shot(2, P12)])).toEqual([]);
   });
 
-  test("derives first-half starters in event-id order from unordered input", () => {
-    expect(
-      sortedPlayers([starter(30, P12), starter(10, P7), starter(20, P9)]),
-    ).toEqual([P7, P9, P12].sort());
+  test("derives first-half starters from game lineups", () => {
+    expect(sortedPlayers([], [lineup([P12, P7, P9])])).toEqual(
+      [P7, P9, P12].sort(),
+    );
   });
 
   test("applies substitutions and player re-entry", () => {
     expect(
-      sortedPlayers([
-        substitution(4, P9, P7),
-        starter(2, P12),
-        substitution(3, P7, P9),
-        starter(1, P7),
-      ]),
+      sortedPlayers(
+        [substitution(4, P9, P7), substitution(3, P7, P9)],
+        [lineup([P7, P12])],
+      ),
     ).toEqual([P7, P12].sort());
   });
 
   test("clears first-half players once, keeps all second-half starters, and applies later substitutions", () => {
     expect(
-      sortedPlayers([
-        substitution(50, P9, P7, "secondHalf"),
-        starter(40, P12, "secondHalf"),
-        starter(10, P7),
-        starter(30, P9, "secondHalf"),
-        starter(20, P12),
-      ]),
+      sortedPlayers(
+        [substitution(50, P9, P7, "secondHalf")],
+        [lineup([P7, P12], "firstHalf"), lineup([P9, P12], "secondHalf")],
+      ),
     ).toEqual([P7, P12].sort());
   });
 
   test("removes a red-carded player immediately and prevents re-entry", () => {
-    const events = [
-      starter(1, P4),
-      starter(2, P7),
-      redCard(3, P4),
-      substitution(4, P7, P4),
-      starter(5, P4, "secondHalf"),
-      starter(6, P7, "secondHalf"),
-    ];
-    expect(sortedPlayers(events.slice(0, 3))).toEqual([P7]);
-    expect(sortedPlayers(events.slice(0, 4))).toEqual([]);
-    expect(sortedPlayers(events)).toEqual([P7]);
+    const first = lineup([P4, P7], "firstHalf");
+    const second = lineup([P4, P7], "secondHalf");
+    expect(sortedPlayers([redCard(3, P4)], [first])).toEqual([P7]);
+    expect(
+      sortedPlayers([redCard(3, P4), substitution(4, P7, P4)], [first]),
+    ).toEqual([]);
+    expect(
+      sortedPlayers([redCard(3, P4), substitution(4, P7, P4)], [first, second]),
+    ).toEqual([P7]);
   });
 
   test("restores a player to court when their red card is undone", () => {
-    const events = [starter(1, P4), starter(2, P7), redCard(3, P4)];
-    expect(sortedPlayers(events)).toEqual([P7]);
+    const lineups = [lineup([P4, P7])];
+    const events = [redCard(3, P4)];
+    expect(sortedPlayers(events, lineups)).toEqual([P7]);
 
     const afterUndo = events.filter((event) => event.id !== testClientId(3));
-    expect(sortedPlayers(afterUndo)).toEqual([P4, P7].sort());
+    expect(sortedPlayers(afterUndo, lineups)).toEqual([P4, P7].sort());
   });
 
   test("reduces on-court count on suspension, supports overlapping reductions, and restores on end", () => {
     const sevenIds = [P1, P2, P3, P4, P5, P6, P7];
-    const sevenStarters = sevenIds.map((playerId, idx) =>
-      starter(idx + 1, playerId),
-    );
+    const lineups = [lineup(sevenIds)];
     const s5 = suspension(10, P5, P5);
     const s7 = suspension(11, P7, P7);
 
     // 7 -> 6 on first suspension
-    expect(sortedPlayers([...sevenStarters, s5])).toEqual(
+    expect(sortedPlayers([s5], lineups)).toEqual(
       [P1, P2, P3, P4, P6, P7].sort(),
     );
     // 6 -> 5 on overlapping suspension
-    expect(sortedPlayers([...sevenStarters, s5, s7])).toEqual(
+    expect(sortedPlayers([s5, s7], lineups)).toEqual(
       [P1, P2, P3, P4, P6].sort(),
     );
     // Ending #5 restores #5 (5 -> 6)
     expect(
-      sortedPlayers([...sevenStarters, s5, s7, suspensionEnded(12, 10, P5)]),
+      sortedPlayers([s5, s7, suspensionEnded(12, 10, P5)], lineups),
     ).toEqual([P1, P2, P3, P4, P5, P6].sort());
     // Ending #7 restores #7 (6 -> 7)
     expect(
-      sortedPlayers([
-        ...sevenStarters,
-        s5,
-        s7,
-        suspensionEnded(12, 10, P5),
-        suspensionEnded(13, 11, P7),
-      ]),
+      sortedPlayers(
+        [s5, s7, suspensionEnded(12, 10, P5), suspensionEnded(13, 11, P7)],
+        lineups,
+      ),
     ).toEqual([...sevenIds].sort());
     // Undoing #5's suspension immediately restores #5
-    expect(sortedPlayers(sevenStarters)).toEqual([...sevenIds].sort());
+    expect(sortedPlayers([], lineups)).toEqual([...sevenIds].sort());
   });
 
   test("does not restore a player disqualified by a 3rd suspension, but restores a non-disqualified server", () => {
     const sevenIds = [P1, P2, P3, P4, P5, P6, P7];
-    const sevenStarters = sevenIds.map((playerId, idx) =>
-      starter(idx + 1, playerId),
-    );
+    const lineups = [lineup(sevenIds)];
 
-    // Player #5 receives 3 suspensions and serves all 3
     const thirdBySelf = [
-      ...sevenStarters,
       suspension(10, P5, P5),
       suspensionEnded(11, 10, P5),
       suspension(12, P5, P5),
@@ -233,11 +210,11 @@ describe("getActivePlayers", () => {
       suspension(14, P5, P5),
       suspensionEnded(15, 14, P5),
     ];
-    expect(sortedPlayers(thirdBySelf)).toEqual([P1, P2, P3, P4, P6, P7].sort());
+    expect(sortedPlayers(thirdBySelf, lineups)).toEqual(
+      [P1, P2, P3, P4, P6, P7].sort(),
+    );
 
-    // Bench player #9 receives 3rd suspension, on-court player #6 serves it -> #6 CAN return
     const thirdByBench = [
-      ...sevenStarters,
       suspension(10, P9, P6),
       suspensionEnded(11, 10, P9),
       suspension(12, P9, P6),
@@ -245,49 +222,54 @@ describe("getActivePlayers", () => {
       suspension(14, P9, P6),
       suspensionEnded(15, 14, P9),
     ];
-    expect(sortedPlayers(thirdByBench)).toEqual([...sevenIds].sort());
+    expect(sortedPlayers(thirdByBench, lineups)).toEqual([...sevenIds].sort());
   });
 
   test("keeps a player off court until all overlapping suspensions they serve have ended", () => {
-    const starters = [starter(1, P5), starter(2, P7)];
+    const lineups = [lineup([P5, P7])];
     const first = suspension(10, P5, P5);
     const second = suspension(11, P5, P5);
 
     expect(
-      sortedPlayers([...starters, first, second, suspensionEnded(12, 10, P5)]),
+      sortedPlayers([first, second, suspensionEnded(12, 10, P5)], lineups),
     ).toEqual([P7]);
     expect(
-      sortedPlayers([
-        ...starters,
-        first,
-        second,
-        suspensionEnded(12, 10, P5),
-        suspensionEnded(13, 11, P5),
-      ]),
+      sortedPlayers(
+        [
+          first,
+          second,
+          suspensionEnded(12, 10, P5),
+          suspensionEnded(13, 11, P5),
+        ],
+        lineups,
+      ),
     ).toEqual([P5, P7].sort());
   });
 
   test("does not restore a player who was subbed out, and restores carried-over suspension in second half", () => {
-    // Subbed out after re-entering in 2nd half -> ending suspension does not resurrect them
-    const subbedOut = [
-      starter(1, P5),
-      starter(2, P7),
+    const subbedOutLineups = [
+      lineup([P5, P7], "firstHalf"),
+      lineup([P5, P7], "secondHalf"),
+    ];
+    const subbedOutEvents = [
       suspension(10, P5, P5, "firstHalf"),
-      starter(20, P5, "secondHalf"),
-      starter(21, P7, "secondHalf"),
       substitution(22, P5, P9, "secondHalf"),
       suspensionEnded(23, 10, P5, "secondHalf"),
     ];
-    expect(sortedPlayers(subbedOut)).toEqual([P7, P9].sort());
+    expect(sortedPlayers(subbedOutEvents, subbedOutLineups)).toEqual(
+      [P7, P9].sort(),
+    );
 
-    // Carried-over suspension from first half with reduced second-half lineup -> restores on end
-    const carriedOver = [
-      starter(1, P5, "firstHalf"),
-      starter(2, P7, "firstHalf"),
+    const carriedOverLineups = [
+      lineup([P5, P7], "firstHalf"),
+      lineup([P7], "secondHalf"),
+    ];
+    const carriedOverEvents = [
       suspension(10, P5, P5, "firstHalf"),
-      starter(20, P7, "secondHalf"),
       suspensionEnded(21, 10, P5, "secondHalf"),
     ];
-    expect(sortedPlayers(carriedOver)).toEqual([P5, P7].sort());
+    expect(sortedPlayers(carriedOverEvents, carriedOverLineups)).toEqual(
+      [P5, P7].sort(),
+    );
   });
 });

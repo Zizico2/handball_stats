@@ -1,4 +1,10 @@
-import type { PlayerEventDraft, ShotAim, ShotPosition } from "@/datamodel";
+import type {
+  PlayerEventDraft,
+  ShotAim,
+  ShotOutcome,
+  ShotSituation,
+  ShotZone,
+} from "@/datamodel";
 
 // Match the longest phrase at each offset. Retain every distinct meaning
 // so a second, incompatible phrase cannot silently override the first.
@@ -64,11 +70,11 @@ export const events = phrases({
   redCard: ["red card", "cartao vermelho"],
   dribbleFault: ["dribble fault", "double dribble", "drible duplo"],
   lostBall: ["lost ball", "turnover", "perda de bola"],
-  offensiveFoul: ["offensive foul", "falta ofensiva"],
+  offensiveFoul: ["forcing", "offensive foul", "falta ofensiva"],
+  offensiveFoulDrawn: ["offensive foul drawn", "falta ofensiva sofrida"],
   oneOnOneLost: ["1 on 1 lost", "lost 1 on 1", "1 contra 1 perdido"],
   interception: ["interception", "steal", "intercecao", "intercepcao"],
   travelling: ["travelling", "traveling", "steps", "passos"],
-  forcing: ["forcing"],
   blockedShot: [
     "blocked shot",
     "blocked the shot",
@@ -106,15 +112,25 @@ export const outcomes = phrases({
   ],
   post: ["post", "woodwork", "crossbar", "poste", "barra"],
   blocked: ["block", "blocked", "bloqueado"],
-});
-export const positions = phrases({
-  "9m+": ["9m", "long range"],
-  "6m+": ["6m"],
+} satisfies Record<ShotOutcome, string[]>);
+
+export const situations = phrases({
+  fastBreak: ["fast break", "counter attack", "contra ataque"],
+  sevenMeter: ["7m throw", "seven meter throw", "penalty throw", "livre de 7m"],
+  freeThrow: ["free throw", "livre direto", "golpe franco"],
+  throwIn: ["throw in", "sideline throw", "reposicao lateral"],
+  emptyNet: ["empty net", "baliza vazia"],
+} satisfies Record<Exclude<ShotSituation, "openPlay">, string[]>);
+
+export const zones = phrases({
+  "9m": ["9m", "long range"],
+  "6m": ["6m"],
   penetration: ["break through", "breakthrough", "penetration", "penetracao"],
   rightWing: ["right wing", "ponta direita", "ala direita", "asa direita"],
   leftWing: ["left wing", "ponta esquerda", "ala esquerda", "asa esquerda"],
   pivot: ["line player", "pivot", "pivo"],
-} satisfies Record<Exclude<ShotPosition, "other">, string[]>);
+} satisfies Record<Exclude<ShotZone, "unknown">, string[]>);
+
 export const aims = phrases({
   TopLeft: [
     "top left",

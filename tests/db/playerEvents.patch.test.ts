@@ -10,7 +10,7 @@ vi.mock("@/server/db", () => ({
   getDb: async () => getTestDb(),
 }));
 
-const { playerEventsRoutes } = await import(
+const { gameEventsRoutes } = await import(
   "@/server/api/routes/collections/playerEvents"
 );
 
@@ -82,25 +82,24 @@ async function seedMatch() {
       number: 12,
     },
   ]);
-  await db.insert(schema.playerEvents).values({
+  await db.insert(schema.gameEvents).values({
     userId: USER_ID,
     clientId: SHOT_ID,
     playerId: p7.id,
     gameId: game.id,
-    ellapsedSeconds: 42,
+    elapsedSeconds: 42,
     eventType: "shot",
-    eventGroup: "attack",
     half: "firstHalf",
-    shotGoal: true,
-    shotDirection: "OnTarget",
-    shotPosition: null,
+    shotOutcome: "goal",
+    shotSituation: null,
+    shotZone: null,
     shotAim: null,
   });
   return { game, p7, p12, p9 };
 }
 
 function patchEvent(id: string, body: unknown, userId = USER_ID) {
-  return playerEventsRoutes.request(
+  return gameEventsRoutes.request(
     `/${id}`,
     {
       method: "PATCH",
@@ -111,7 +110,7 @@ function patchEvent(id: string, body: unknown, userId = USER_ID) {
   );
 }
 
-describe("player-events PATCH API & shot CHECK constraints (libSQL)", () => {
+describe("game-events PATCH API & shot CHECK constraints (libSQL)", () => {
   let seeded: Awaited<ReturnType<typeof seedMatch>>;
 
   beforeEach(async () => {
@@ -119,14 +118,14 @@ describe("player-events PATCH API & shot CHECK constraints (libSQL)", () => {
     seeded = await seedMatch();
   });
 
-  test("enriches a quick goal (null position) with position, aim, and shooter", async () => {
+  test("enriches a quick goal (null origin) with situation, zone, aim, and shooter", async () => {
     const res = await patchEvent(SHOT_ID, {
       eventType: "shot",
       playerId: PLAYER_12_ID,
       event: {
-        goal: true,
-        direction: "OnTarget",
-        position: "leftWing",
+        outcome: "goal",
+        situation: "openPlay",
+        zone: "leftWing",
         aim: "TopLeft",
       },
     });
@@ -134,58 +133,85 @@ describe("player-events PATCH API & shot CHECK constraints (libSQL)", () => {
     expect(await res.json()).toMatchObject({
       id: SHOT_ID,
       playerId: PLAYER_12_ID,
-      ellapsed_seconds: 42,
+      elapsedSeconds: 42,
       eventType: "shot",
       event: {
-        goal: true,
-        direction: "OnTarget",
-        position: "leftWing",
+        outcome: "goal",
+        situation: "openPlay",
+        zone: "leftWing",
         aim: "TopLeft",
       },
     });
   });
 
-  test("can clear shot position back to null and toggle goal to saved/miss", async () => {
-    const res = await patchEvent(SHOT_ID, {
+  test("supports set-piece shots with null zone and unknown open-play zone", async () => {
+    const sevenMeter = await patchEvent(SHOT_ID, {
       eventType: "shot",
       playerId: PLAYER_7_ID,
       event: {
-        goal: false,
-        direction: "Post",
-        position: null,
+        outcome: "post",
+        situation: "sevenMeter",
+        zone: null,
+        aim: null,
       },
     });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({
-      event: { goal: false, direction: "Post", position: null },
+    expect(sevenMeter.status).toBe(200);
+    expect(await sevenMeter.json()).toMatchObject({
+      event: {
+        outcome: "post",
+        situation: "sevenMeter",
+        zone: null,
+        aim: null,
+      },
+    });
+
+    const unknownZone = await patchEvent(SHOT_ID, {
+      eventType: "shot",
+      playerId: PLAYER_7_ID,
+      event: {
+        outcome: "saved",
+        situation: "openPlay",
+        zone: "unknown",
+        aim: "BottomRight",
+      },
+    });
+    expect(unknownZone.status).toBe(200);
+    expect(await unknownZone.json()).toMatchObject({
+      event: {
+        outcome: "saved",
+        situation: "openPlay",
+        zone: "unknown",
+        aim: "BottomRight",
+      },
     });
   });
 
   test("rejects toggling goal off when reconciled score would become negative", async () => {
     const db = getTestDb();
-    await db.insert(schema.matchEvents).values({
+    await db.insert(schema.gameEvents).values({
       userId: USER_ID,
       clientId: testClientId(99),
       gameId: seeded.game.id,
       half: "firstHalf",
-      ellapsedSeconds: 50,
+      elapsedSeconds: 50,
       eventType: "scoreAdjustment",
       team: "us",
+      playerId: null,
       scoreDelta: -1,
     });
 
     const blocked = await patchEvent(SHOT_ID, {
       eventType: "shot",
       playerId: PLAYER_7_ID,
-      event: { goal: false, direction: "OnTarget", position: null },
+      event: { outcome: "saved", situation: null, zone: null, aim: null },
     });
     expect(blocked.status).toBe(409);
 
     const [row] = await db
       .select()
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.clientId, SHOT_ID));
-    expect(row.shotGoal).toBe(true);
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.clientId, SHOT_ID));
+    expect(row.shotOutcome).toBe("goal");
   });
 
   test("rejects non-roster player, disqualified player, wrong eventType, and cross-user access", async () => {
@@ -193,24 +219,23 @@ describe("player-events PATCH API & shot CHECK constraints (libSQL)", () => {
     const nonRoster = await patchEvent(SHOT_ID, {
       eventType: "shot",
       playerId: PLAYER_9_ID,
-      event: { goal: true, direction: "OnTarget", position: null },
+      event: { outcome: "goal", situation: null, zone: null, aim: null },
     });
     expect(nonRoster.status).toBe(400);
 
-    await db.insert(schema.playerEvents).values({
+    await db.insert(schema.gameEvents).values({
       userId: USER_ID,
       clientId: testClientId(51),
       playerId: seeded.p12.id,
       gameId: seeded.game.id,
-      ellapsedSeconds: 45,
+      elapsedSeconds: 45,
       eventType: "redCard",
-      eventGroup: "sanction",
       half: "firstHalf",
     });
     const disqualified = await patchEvent(SHOT_ID, {
       eventType: "shot",
       playerId: PLAYER_12_ID,
-      event: { goal: true, direction: "OnTarget", position: null },
+      event: { outcome: "goal", situation: null, zone: null, aim: null },
     });
     expect(disqualified.status).toBe(409);
 
@@ -225,81 +250,90 @@ describe("player-events PATCH API & shot CHECK constraints (libSQL)", () => {
       {
         eventType: "shot",
         playerId: PLAYER_7_ID,
-        event: { goal: true, direction: "OnTarget", position: "pivot" },
+        event: {
+          outcome: "goal",
+          situation: "openPlay",
+          zone: "pivot",
+          aim: null,
+        },
       },
       OTHER_USER,
     );
     expect(otherUser.status).toBe(409);
   });
 
-  test("SQLite CHECK constraints enforce strict shot invariants", async () => {
+  test("SQLite CHECK constraints enforce strict shot and unified event invariants", async () => {
     const db = getTestDb();
     const base = {
       userId: USER_ID,
       playerId: seeded.p7.id,
       gameId: seeded.game.id,
-      ellapsedSeconds: 55,
-      half: "firstHalf",
+      elapsedSeconds: 55,
+      half: "firstHalf" as const,
     };
 
-    // Shot without shot_goal fails
+    // Shot without shot_outcome fails
     await expect(
-      db.insert(schema.playerEvents).values({
+      db.insert(schema.gameEvents).values({
         ...base,
         clientId: testClientId(60),
         eventType: "shot",
-        eventGroup: "attack",
-        shotGoal: null,
-        shotDirection: "OnTarget",
+        shotOutcome: null,
       }),
     ).rejects.toThrow();
 
-    // Shot with goal=true and direction!='OnTarget' fails
+    // Shot with aim and non-on-target outcome fails
     await expect(
-      db.insert(schema.playerEvents).values({
-        ...base,
-        clientId: testClientId(61),
-        eventType: "shot",
-        eventGroup: "attack",
-        shotGoal: true,
-        shotDirection: "Post",
-      }),
-    ).rejects.toThrow();
-
-    // Shot with aim and direction!='OnTarget' fails
-    await expect(
-      db.insert(schema.playerEvents).values({
+      db.insert(schema.gameEvents).values({
         ...base,
         clientId: testClientId(62),
         eventType: "shot",
-        eventGroup: "attack",
-        shotGoal: false,
-        shotDirection: "OffTarget",
+        shotOutcome: "missed",
         shotAim: "TopLeft",
       }),
     ).rejects.toThrow();
 
-    // Shot with invalid position enum fails
+    // Shot with zone on sevenMeter (zone-less situation) fails
     await expect(
-      db.insert(schema.playerEvents).values({
+      db.insert(schema.gameEvents).values({
         ...base,
         clientId: testClientId(63),
         eventType: "shot",
-        eventGroup: "attack",
-        shotGoal: true,
-        shotDirection: "OnTarget",
-        shotPosition: "midfield",
+        shotOutcome: "goal",
+        shotSituation: "sevenMeter",
+        shotZone: "9m",
+      }),
+    ).rejects.toThrow();
+
+    // Shot with invalid zone enum fails
+    await expect(
+      db.insert(schema.gameEvents).values({
+        ...base,
+        clientId: testClientId(64),
+        eventType: "shot",
+        shotOutcome: "goal",
+        shotZone: "midfield",
       }),
     ).rejects.toThrow();
 
     // Non-shot with shot columns populated fails
     await expect(
-      db.insert(schema.playerEvents).values({
+      db.insert(schema.gameEvents).values({
         ...base,
-        clientId: testClientId(64),
+        clientId: testClientId(65),
         eventType: "lostBall",
-        eventGroup: "attack",
-        shotGoal: true,
+        shotOutcome: "goal",
+      }),
+    ).rejects.toThrow();
+
+    // Score event with playerId populated fails
+    await expect(
+      db.insert(schema.gameEvents).values({
+        ...base,
+        clientId: testClientId(66),
+        eventType: "opponentGoal",
+        team: "opponent",
+        scoreDelta: 1,
       }),
     ).rejects.toThrow();
   });

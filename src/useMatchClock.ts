@@ -66,7 +66,8 @@ const FAILURE_MESSAGES: Record<MatchClockCommand["type"], string> = {
 export function useMatchClockCommands(gameId: ClientId | null) {
   const { beginMatchSaving, markMatchSaved, markMatchFailed } =
     useMatch().actions;
-  const { activeGameCollection, playerEventsCollection } = useAppCollections();
+  const { activeGameCollection, gameEventsCollection, gameLineupsCollection } =
+    useAppCollections();
   const [isClockMutationPending, setIsClockMutationPending] = useState(false);
   const pendingRef = useRef(false);
 
@@ -83,14 +84,15 @@ export function useMatchClockCommands(gameId: ClientId | null) {
           command,
         );
         if (command.type === "returnToFirstHalf" && applied) {
-          await playerEventsCollection.utils
-            .refetch()
-            .catch((error: unknown) => {
-              console.error(
-                "Failed to refresh events after returning to first half",
-                error,
-              );
-            });
+          await Promise.all([
+            gameEventsCollection.utils.refetch(),
+            gameLineupsCollection.utils.refetch(),
+          ]).catch((error: unknown) => {
+            console.error(
+              "Failed to refresh events after returning to first half",
+              error,
+            );
+          });
         }
         if (activeGame) {
           await activeGameCollection.utils.writeUpsert(
@@ -100,7 +102,10 @@ export function useMatchClockCommands(gameId: ClientId | null) {
           await activeGameCollection.utils.refetch();
         }
         if (!applied) {
-          await playerEventsCollection.utils.refetch();
+          await Promise.all([
+            gameEventsCollection.utils.refetch(),
+            gameLineupsCollection.utils.refetch(),
+          ]);
         }
         markMatchSaved();
         return command.type !== "adjust" || applied;
@@ -109,7 +114,8 @@ export function useMatchClockCommands(gameId: ClientId | null) {
         if (conflictMessage) {
           await refreshActiveMatchCollections({
             activeGameCollection,
-            playerEventsCollection,
+            gameEventsCollection,
+            gameLineupsCollection,
           }).catch((reconcileError: unknown) => {
             console.error(
               "Failed to refresh match state after clock conflict",
@@ -132,10 +138,11 @@ export function useMatchClockCommands(gameId: ClientId | null) {
     [
       activeGameCollection,
       beginMatchSaving,
+      gameEventsCollection,
       gameId,
+      gameLineupsCollection,
       markMatchFailed,
       markMatchSaved,
-      playerEventsCollection,
     ],
   );
 

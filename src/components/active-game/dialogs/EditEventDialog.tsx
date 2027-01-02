@@ -10,59 +10,31 @@ import { Action as Button, Picker } from "@/components/ui/Court";
 import { PlayerSelect } from "@/components/ui/PlayerSelect";
 import {
   type ClientId,
+  isShotOnTarget,
   type PatchPlayerEventBody,
   type PlayerEvent,
   type ShotAim,
-  type ShotDirection,
-  type ShotPosition,
+  type ShotOutcome,
+  type ShotSituation,
+  type ShotZone,
   shotAimSchema,
-  shotPosition,
+  shotOutcomeSchema,
+  shotSituationHasZone,
+  shotSituationSchema,
+  shotZoneSchema,
   type TeamPlayer,
 } from "@/datamodel";
-import { eventLabels } from "@/lib/display/eventLabels";
+import {
+  eventLabels,
+  SHOT_AIM_LABELS,
+  SHOT_OUTCOME_LABELS,
+  SHOT_SITUATION_LABELS,
+  SHOT_ZONE_LABELS,
+} from "@/lib/display/eventLabels";
 import { formatMatchTime } from "@/lib/display/formatMatchTime";
 
-const SHOT_AIM_LABELS: Record<ShotAim, string> = {
-  TopLeft: "Top left",
-  TopCenter: "Top center",
-  TopRight: "Top right",
-  MiddleLeft: "Middle left",
-  MiddleCenter: "Middle center",
-  MiddleRight: "Middle right",
-  BottomLeft: "Bottom left",
-  BottomCenter: "Bottom center",
-  BottomRight: "Bottom right",
-};
-
-const SHOT_OUTCOMES: {
-  key: string;
-  label: string;
-  goal: boolean;
-  direction: ShotDirection;
-}[] = [
-  { key: "goal", label: "Goal", goal: true, direction: "OnTarget" },
-  { key: "saved", label: "Saved", goal: false, direction: "OnTarget" },
-  {
-    key: "offTarget",
-    label: "Off target",
-    goal: false,
-    direction: "OffTarget",
-  },
-  { key: "blocked", label: "Blocked", goal: false, direction: "Blocked" },
-  { key: "post", label: "Post", goal: false, direction: "Post" },
-];
-
-function formatPositionLabel(pos: ShotPosition): string {
-  return pos
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/^[a-z]/, (letter) => letter.toUpperCase());
-}
-
 export function isEditablePlayerEvent(event: PlayerEvent): boolean {
-  return (
-    event.eventType !== "startingPlayer" &&
-    event.eventType !== "twoMinuteSuspensionEnded"
-  );
+  return event.eventType !== "twoMinuteSuspensionEnded";
 }
 
 interface EditEventDialogProps {
@@ -124,17 +96,17 @@ function EditEventDialogContent({
   const [servedById, setServedById] = useState<ClientId | null>(
     event.eventType === "twoMinuteSuspension" ? event.event.servedById : null,
   );
-  const [goal, setGoal] = useState<boolean>(
-    event.eventType === "shot" ? event.event.goal : false,
+  const [outcome, setOutcome] = useState<ShotOutcome>(
+    event.eventType === "shot" ? event.event.outcome : "goal",
   );
-  const [direction, setDirection] = useState<ShotDirection>(
-    event.eventType === "shot" ? event.event.direction : "OnTarget",
+  const [situation, setSituation] = useState<ShotSituation | null>(
+    event.eventType === "shot" ? event.event.situation : null,
   );
-  const [position, setPosition] = useState<ShotPosition | null>(
-    event.eventType === "shot" ? event.event.position : null,
+  const [zone, setZone] = useState<ShotZone | null>(
+    event.eventType === "shot" ? event.event.zone : null,
   );
-  const [aim, setAim] = useState<ShotAim | undefined>(
-    event.eventType === "shot" ? event.event.aim : undefined,
+  const [aim, setAim] = useState<ShotAim | null>(
+    event.eventType === "shot" ? event.event.aim : null,
   );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
@@ -149,16 +121,18 @@ function EditEventDialogContent({
     );
 
   const goalRemovalBlocked =
-    event.eventType === "shot" && event.event.goal && !canRemoveGoal;
-  const changingGoalOffBlocked = goalRemovalBlocked && !goal;
+    event.eventType === "shot" &&
+    event.event.outcome === "goal" &&
+    !canRemoveGoal;
+  const changingGoalOffBlocked = goalRemovalBlocked && outcome !== "goal";
 
   const isDirty = (() => {
     if (playerId !== event.playerId) return true;
     if (event.eventType === "shot") {
       return (
-        goal !== event.event.goal ||
-        direction !== event.event.direction ||
-        position !== event.event.position ||
+        outcome !== event.event.outcome ||
+        situation !== event.event.situation ||
+        zone !== event.event.zone ||
         aim !== event.event.aim
       );
     }
@@ -187,23 +161,26 @@ function EditEventDialogContent({
 
   const title =
     event.eventType === "shot" &&
-    event.event.position === null &&
-    event.event.aim === undefined
+    event.event.situation === null &&
+    event.event.zone === null &&
+    event.event.aim === null
       ? "Add shot details"
-      : `Edit ${eventLabels[event.eventType as keyof typeof eventLabels] ?? event.eventType}`;
+      : `Edit ${eventLabels[event.eventType]}`;
 
   const handleSave = async () => {
     if (!isValid || !isDirty || isSaving) return;
     let body: PatchPlayerEventBody;
     if (event.eventType === "shot") {
+      const normalizedZone = shotSituationHasZone(situation) ? zone : null;
+      const normalizedAim = isShotOnTarget(outcome) ? aim : null;
       body = {
         eventType: "shot",
         playerId,
         event: {
-          goal,
-          direction,
-          position,
-          ...(direction === "OnTarget" && aim ? { aim } : {}),
+          outcome,
+          situation,
+          zone: normalizedZone,
+          aim: normalizedAim,
         },
       };
     } else if (event.eventType === "substitution" && playerInId) {
@@ -219,7 +196,6 @@ function EditEventDialogContent({
         event: { servedById },
       };
     } else if (
-      event.eventType !== "startingPlayer" &&
       event.eventType !== "twoMinuteSuspensionEnded" &&
       event.eventType !== "substitution" &&
       event.eventType !== "twoMinuteSuspension"
@@ -268,7 +244,7 @@ function EditEventDialogContent({
         }
       >
         <Text type="supporting">
-          {formatMatchTime(event.ellapsed_seconds)} ·{" "}
+          {formatMatchTime(event.elapsedSeconds)} ·{" "}
           {formatHalfLabel(event.half)}
         </Text>
 
@@ -332,53 +308,78 @@ function EditEventDialogContent({
                 Outcome
               </Text>
               <Grid columns={3} gap={1.5}>
-                {SHOT_OUTCOMES.map((outcome) => {
-                  const selected =
-                    goal === outcome.goal && direction === outcome.direction;
-                  return (
-                    <Button
-                      key={outcome.key}
-                      variant={selected ? "primary" : "secondary"}
-                      isDisabled={goalRemovalBlocked && !outcome.goal}
-                      onClick={() => {
-                        setGoal(outcome.goal);
-                        setDirection(outcome.direction);
-                        if (outcome.direction !== "OnTarget") {
-                          setAim(undefined);
-                        }
-                      }}
-                    >
-                      {outcome.label}
-                    </Button>
-                  );
-                })}
-              </Grid>
-            </Stack>
-
-            <Stack gap={1}>
-              <Text type="label" weight="semibold">
-                Shot position
-              </Text>
-              <Grid columns={2} gap={1.5}>
-                <Button
-                  variant={position === null ? "primary" : "secondary"}
-                  onClick={() => setPosition(null)}
-                >
-                  Unknown
-                </Button>
-                {shotPosition.options.map((option) => (
+                {shotOutcomeSchema.options.map((option) => (
                   <Button
                     key={option}
-                    variant={position === option ? "primary" : "secondary"}
-                    onClick={() => setPosition(option)}
+                    variant={outcome === option ? "primary" : "secondary"}
+                    isDisabled={goalRemovalBlocked && option !== "goal"}
+                    onClick={() => {
+                      setOutcome(option);
+                      if (!isShotOnTarget(option)) {
+                        setAim(null);
+                      }
+                    }}
                   >
-                    {formatPositionLabel(option)}
+                    {SHOT_OUTCOME_LABELS[option]}
                   </Button>
                 ))}
               </Grid>
             </Stack>
 
-            {direction === "OnTarget" && (
+            <Stack gap={1}>
+              <Text type="label" weight="semibold">
+                Situation
+              </Text>
+              <Grid columns={2} gap={1.5}>
+                <Button
+                  variant={situation === null ? "primary" : "secondary"}
+                  onClick={() => setSituation(null)}
+                >
+                  Not set
+                </Button>
+                {shotSituationSchema.options.map((option) => (
+                  <Button
+                    key={option}
+                    variant={situation === option ? "primary" : "secondary"}
+                    onClick={() => {
+                      setSituation(option);
+                      if (!shotSituationHasZone(option)) {
+                        setZone(null);
+                      }
+                    }}
+                  >
+                    {SHOT_SITUATION_LABELS[option]}
+                  </Button>
+                ))}
+              </Grid>
+            </Stack>
+
+            {shotSituationHasZone(situation) && (
+              <Stack gap={1}>
+                <Text type="label" weight="semibold">
+                  Court zone
+                </Text>
+                <Grid columns={2} gap={1.5}>
+                  <Button
+                    variant={zone === null ? "primary" : "secondary"}
+                    onClick={() => setZone(null)}
+                  >
+                    Not set
+                  </Button>
+                  {shotZoneSchema.options.map((option) => (
+                    <Button
+                      key={option}
+                      variant={zone === option ? "primary" : "secondary"}
+                      onClick={() => setZone(option)}
+                    >
+                      {SHOT_ZONE_LABELS[option]}
+                    </Button>
+                  ))}
+                </Grid>
+              </Stack>
+            )}
+
+            {isShotOnTarget(outcome) && (
               <Stack gap={1}>
                 <Text type="label" weight="semibold">
                   Goal target (optional)
@@ -392,7 +393,7 @@ function EditEventDialogContent({
                       aria-pressed={aim === sector}
                       onClick={() =>
                         setAim((current) =>
-                          current === sector ? undefined : sector,
+                          current === sector ? null : sector,
                         )
                       }
                     >

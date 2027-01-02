@@ -71,14 +71,19 @@ async function seedUser(userId: string, offset: number) {
     name: `${userId} player`,
     number: 7,
   });
-  await db.insert(schema.playerEvents).values({
+  await db.insert(schema.gameLineups).values({
+    userId,
+    gameId: game.id,
+    half: "firstHalf",
+    playerId: playerA.id,
+  });
+  await db.insert(schema.gameEvents).values({
     userId,
     clientId: testClientId(offset + 5),
     playerId: playerA.id,
     gameId: game.id,
-    ellapsedSeconds: 0,
-    eventType: "startingPlayer",
-    eventGroup: "substitution",
+    elapsedSeconds: 5,
+    eventType: "lostBall",
     half: "firstHalf",
   });
   await db.insert(schema.activeGame).values({
@@ -106,8 +111,12 @@ async function userRowCounts(userId: string) {
       .where(eq(schema.activeGame.userId, userId)),
     db
       .select()
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.userId, userId)),
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.userId, userId)),
+    db
+      .select()
+      .from(schema.gameLineups)
+      .where(eq(schema.gameLineups.userId, userId)),
     db
       .select()
       .from(schema.gamePlayers)
@@ -140,15 +149,19 @@ describe("E2E reset API (libSQL)", () => {
     const response = await resetRequest(token, authorization);
 
     expect(response.status).toBe(404);
-    expect(await userRowCounts(USER_ID)).toEqual([1, 1, 1, 1, 1, 2, 1]);
-    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 2, 1]);
+    expect(await userRowCounts(USER_ID)).toEqual([1, 1, 1, 1, 1, 1, 2, 1]);
+    expect(await userRowCounts(OTHER_USER_ID)).toEqual([
+      1, 1, 1, 1, 1, 1, 2, 1,
+    ]);
   });
 
   test("removes every row for the authenticated user only", async () => {
     const response = await resetRequest(RESET_TOKEN, `Bearer ${RESET_TOKEN}`);
 
     expect(response.status).toBe(204);
-    expect(await userRowCounts(USER_ID)).toEqual([0, 0, 0, 0, 0, 0, 0]);
-    expect(await userRowCounts(OTHER_USER_ID)).toEqual([1, 1, 1, 1, 1, 2, 1]);
+    expect(await userRowCounts(USER_ID)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(await userRowCounts(OTHER_USER_ID)).toEqual([
+      1, 1, 1, 1, 1, 1, 2, 1,
+    ]);
   });
 });

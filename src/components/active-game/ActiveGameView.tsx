@@ -43,11 +43,12 @@ import type {
   ClientId,
   EventGroup,
   EventStamp,
+  GameEvent,
+  GameLineup,
   PlayerEvent,
   PlayerEventDraft,
   TeamPlayer,
 } from "@/datamodel";
-import { countGoals } from "@/lib/display/countGoals";
 import type {
   ActiveGameControlsState,
   PrimaryClockAction,
@@ -100,7 +101,8 @@ const styles = stylex.create({
 });
 
 interface ActiveGameViewProps {
-  activeGameEvents: PlayerEvent[];
+  activeGameEvents: GameEvent[];
+  activeGameLineups: GameLineup[];
   activePlayerIds: Set<ClientId>;
   activeSuspensions: ActiveSuspension[];
   benchAttributionPrompt: {
@@ -163,6 +165,7 @@ function runPrimaryClockAction(
 
 export function ActiveGameView({
   activeGameEvents,
+  activeGameLineups,
   activePlayerIds,
   activeSuspensions,
   benchAttributionPrompt,
@@ -237,7 +240,7 @@ export function ActiveGameView({
       <Scoreboard
         game={game}
         name={inGameControls.teamName ?? "Us"}
-        goals={countGoals(activeGameEvents)}
+        events={activeGameEvents}
         disabled={endSuspensionDisabled || voice.busy}
         reductions={timedActiveSuspensions.length}
         renderClock={(opponentGoal) => (
@@ -381,8 +384,8 @@ export function ActiveGameView({
     <Stack padding={4}>
       <EventLog
         hideHeader={desktop}
-        matchEvents={game.matchEvents}
         events={activeGameEvents}
+        lineups={activeGameLineups}
         getPlayerLabel={getPlayerLabel}
         undoDisabled={undoDisabled || voice.busy}
         undoEventLabel={undoEventLabel}

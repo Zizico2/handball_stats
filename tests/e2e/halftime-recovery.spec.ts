@@ -92,9 +92,11 @@ test.describe("halftime confirmation and recovery", () => {
     await attack.click();
     await page.getByRole("button", { name: "Shot" }).click();
     await page.getByRole("button", { name: /#7/ }).click();
-    await page.getByRole("button", { name: "9m+" }).click();
+    await page.getByRole("button", { name: "9m", exact: true }).click();
     await page.getByRole("button", { name: "Top left" }).click();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
-    await expect(page.getByText(/on target/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Goal · 9m · Top left/)).toBeVisible({
+      timeout: 15_000,
+    });
   });
 });

@@ -17,7 +17,12 @@ export function useRoster(teamId: ClientId) {
     try {
       await players
         .insert(
-          entries.map((entry) => ({ ...entry, teamId, id: createClientId() })),
+          entries.map((entry) => ({
+            ...entry,
+            isGoalkeeper: entry.isGoalkeeper ?? false,
+            teamId,
+            id: createClientId(),
+          })),
         )
         .when("settled");
     } catch (error) {
@@ -27,7 +32,11 @@ export function useRoster(teamId: ClientId) {
   }
   async function edit(player: TeamPlayer, entry: RosterEntry) {
     try {
-      await updatePlayer(player.id, entry);
+      await updatePlayer(player.id, {
+        name: entry.name,
+        number: entry.number,
+        isGoalkeeper: entry.isGoalkeeper ?? false,
+      });
     } finally {
       await players.utils.refetch();
     }

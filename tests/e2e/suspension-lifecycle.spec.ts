@@ -76,10 +76,10 @@ test.describe("two-minute suspension lifecycle", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Continue anyway" }).click();
 
-    await page.getByRole("button", { name: "9m+" }).click();
+    await page.getByRole("button", { name: "9m", exact: true }).click();
     await page.getByRole("button", { name: "Top left" }).click();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
-    await expect(page.getByText(/9m\+/)).toBeVisible({
+    await expect(page.getByText(/Goal · 9m · Top left/)).toBeVisible({
       timeout: 15_000,
     });
 
@@ -92,7 +92,9 @@ test.describe("two-minute suspension lifecycle", () => {
       .getByRole("button", { name: /#7 Alex.*served by #7 Alex/ })
       .click();
 
-    await expect(page.getByText(/End 2 Minute Suspension/)).toBeVisible({
+    await expect(
+      page.getByText("#7 Alex · End 2 Minute Suspension"),
+    ).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByText("On Court (2)")).toBeVisible({
@@ -109,7 +111,7 @@ test.describe("two-minute suspension lifecycle", () => {
     await expect(playerButton).toBeVisible();
     await playerButton.click();
     await expect(
-      page.getByRole("heading", { name: "Pick Shot Position" }),
+      page.getByRole("heading", { name: "Pick Shot Origin" }),
     ).toBeVisible();
   });
 

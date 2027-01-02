@@ -5,11 +5,11 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { useMemo } from "react";
 import { EventLogTimeline } from "@/components/event-log/EventLogTimeline";
 import { UndoLastEventControl } from "@/components/event-log/UndoLastEventControl";
-import type { ClientId, MatchEvent, PlayerEvent } from "@/datamodel";
+import type { ClientId, GameEvent, GameLineup, PlayerEvent } from "@/datamodel";
 
 interface EventLogProps {
-  matchEvents?: MatchEvent[];
-  events: PlayerEvent[];
+  events: readonly GameEvent[];
+  lineups?: readonly GameLineup[];
   getPlayerLabel?: (playerId: ClientId) => string;
   playerLabels?: Record<ClientId, string>;
   hideHeader?: boolean;
@@ -21,8 +21,8 @@ interface EventLogProps {
 }
 
 export function EventLog({
-  matchEvents,
   events,
+  lineups,
   getPlayerLabel,
   playerLabels,
   hideHeader = false,
@@ -54,8 +54,8 @@ export function EventLog({
       )}
       <List>
         <EventLogTimeline
-          matchEvents={matchEvents}
           events={events}
+          lineups={lineups}
           getPlayerLabel={resolvePlayerLabel}
           editDisabled={editDisabled}
           onEditEvent={onEditEvent}

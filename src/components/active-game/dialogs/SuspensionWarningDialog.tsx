@@ -50,7 +50,7 @@ export function SuspensionWarningDialog({
             <Text type="supporting" display="block">
               Served by {getPlayerLabel(suspension.servedById)} ·{" "}
               {suspension.half === "firstHalf" ? "1st Half" : "2nd Half"}{" "}
-              {formatTime(suspension.ellapsedSeconds)}
+              {formatTime(suspension.elapsedSeconds)}
             </Text>
             {onEndAndContinue ? (
               <Button

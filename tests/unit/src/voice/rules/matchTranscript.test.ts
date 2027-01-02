@@ -27,7 +27,8 @@ describe("event vocabulary", () => {
   const phrases = {
     interception: ["interception", "steal", "interceção", "intercepção"],
     travelling: ["travelling", "traveling", "steps", "passos"],
-    offensiveFoul: ["offensive foul", "falta ofensiva"],
+    offensiveFoul: ["forcing", "offensive foul", "falta ofensiva"],
+    offensiveFoulDrawn: ["offensive foul drawn", "falta ofensiva sofrida"],
     blockedShot: [
       "blocked shot",
       "blocked the shot",
@@ -64,7 +65,6 @@ describe("event vocabulary", () => {
     ],
     dribbleFault: ["dribble fault", "double dribble", "drible duplo"],
     lostBall: ["lost ball", "turnover", "perda de bola"],
-    forcing: ["forcing"],
     yellowCard: ["yellow card", "cartão amarelo"],
     redCard: ["red card", "cartão vermelho"],
     twoMinuteSuspension: [
@@ -140,11 +140,11 @@ describe("event vocabulary", () => {
 });
 
 describe("shots", () => {
-  for (const [phrase, position] of [
-    ["9 metres", "9m+"],
-    ["long range", "9m+"],
-    ["six meters", "6m+"],
-    ["seis metros", "6m+"],
+  for (const [phrase, zone] of [
+    ["9 metres", "9m"],
+    ["long range", "9m"],
+    ["six meters", "6m"],
+    ["seis metros", "6m"],
     ["break through", "penetration"],
     ["breakthrough", "penetration"],
     ["penetração", "penetration"],
@@ -160,7 +160,7 @@ describe("shots", () => {
     test(phrase, () =>
       expect(match(`7 goal from ${phrase}`)).toMatchObject({
         ok: true,
-        draft: { event: { position } },
+        draft: { event: { situation: "openPlay", zone } },
       }),
     );
   }
@@ -199,50 +199,58 @@ describe("shots", () => {
         }),
       );
   }
-  for (const [phrase, direction] of [
-    ["remate defendido", "OnTarget"],
-    ["remate ao lado", "OffTarget"],
-    ["remate ao poste", "Post"],
-    ["remate bloqueado", "Blocked"],
-    ["shot saved no goal", "OnTarget"],
-    ["missed a goal", "OffTarget"],
-    ["shot hit crossbar", "Post"],
-    ["shot went wide", "OffTarget"],
+  for (const [phrase, outcome] of [
+    ["remate defendido", "saved"],
+    ["remate ao lado", "missed"],
+    ["remate ao poste", "post"],
+    ["remate bloqueado", "blocked"],
+    ["shot saved no goal", "saved"],
+    ["missed a goal", "missed"],
+    ["shot hit crossbar", "post"],
+    ["shot went wide", "missed"],
   ] as const)
     test(phrase, () =>
       expect(match(`7 ${phrase}`)).toMatchObject({
         ok: true,
-        draft: { event: { goal: false, direction } },
+        draft: { event: { outcome } },
       }),
     );
   test("on target is consistent with a goal", () =>
     expect(match("7 goal on target")).toMatchObject({
       ok: true,
-      draft: { event: { goal: true, direction: "OnTarget" } },
+      draft: { event: { outcome: "goal" } },
     }));
-  test("unsupported distances do not identify players or silently assume positions", () => {
-    for (const distance of [
-      "7m",
-      "seven meters",
-      "sete metros",
-      "7 metres",
-      "12 meters",
-    ]) {
+  test("7m distance maps to sevenMeter with null zone, and other unsupported distances do not identify players", () => {
+    for (const distance of ["7m", "seven meters", "sete metros", "7 metres"]) {
       expect(match(`goal from ${distance}`)).toEqual({
         ok: false,
         reason: "Identify one player for this event",
       });
       expect(match(`goal by 9 from ${distance}`)).toMatchObject({
         ok: true,
-        draft: { player: 9, event: { position: "other" } },
-        notes: [expect.stringContaining("as other")],
+        draft: {
+          player: 9,
+          event: { outcome: "goal", situation: "sevenMeter", zone: null },
+        },
       });
     }
+    expect(match("goal from 12 meters")).toEqual({
+      ok: false,
+      reason: "Identify one player for this event",
+    });
+    expect(match("goal by 9 from 12 meters")).toMatchObject({
+      ok: true,
+      draft: {
+        player: 9,
+        event: { outcome: "goal", situation: null, zone: null },
+      },
+      notes: expect.arrayContaining([expect.stringContaining("12m")]),
+    });
   });
-  test("keeps the builder's missing position warning", () =>
+  test("keeps the builder's missing origin warning", () =>
     expect(match("number seven goal")).toMatchObject({
       ok: true,
-      notes: ["Position was not said"],
+      notes: ["Shot origin was not said"],
     }));
 });
 
@@ -324,7 +332,12 @@ test("retains particles inside full names and Portuguese goal locations", () => 
     ok: true,
     draft: {
       player: 7,
-      event: { position: "leftWing", goal: true, aim: "TopLeft" },
+      event: {
+        outcome: "goal",
+        situation: "openPlay",
+        zone: "leftWing",
+        aim: "TopLeft",
+      },
     },
   });
 });

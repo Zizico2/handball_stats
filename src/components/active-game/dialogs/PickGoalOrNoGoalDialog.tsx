@@ -14,7 +14,7 @@ export function PickGoalOrNoGoalDialog({
       isOpen={open}
       options={[
         { text: "Goal", key: "goal", value: true },
-        { text: "No Goal", key: "no_goal", value: false },
+        { text: "Saved", key: "saved", value: false },
       ]}
       title="Was it a Goal?"
       onPickOption={onPickGoalOrNoGoal}

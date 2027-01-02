@@ -1,7 +1,7 @@
-import type { PlayerEvent } from "@/datamodel";
+import type { GameEvent } from "@/datamodel";
 
-export function countGoals(events: PlayerEvent[]): number {
+export function countGoals(events: readonly GameEvent[]): number {
   return events.filter(
-    (event) => event.eventType === "shot" && event.event.goal,
+    (event) => event.eventType === "shot" && event.event.outcome === "goal",
   ).length;
 }

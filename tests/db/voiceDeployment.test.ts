@@ -32,9 +32,9 @@ test("the configured server gates catalog and paid calls together", async () => 
                   understood: true,
                   eventType: "shot",
                   player: 7,
-                  goal: true,
-                  direction: "OnTarget",
-                  position: "pivot",
+                  outcome: "goal",
+                  situation: "openPlay",
+                  zone: "pivot",
                   aim: null,
                   servedBy: null,
                   playerIn: null,
@@ -85,7 +85,7 @@ test("the configured server gates catalog and paid calls together", async () => 
     if (enabled)
       expect(await match.json()).toMatchObject({
         ok: true,
-        draft: { eventType: "shot", player: 7, event: { goal: true } },
+        draft: { eventType: "shot", player: 7, event: { outcome: "goal" } },
       });
     expect(provider).toHaveBeenCalledTimes(enabled ? 2 : 0);
     const limited = await app.request(

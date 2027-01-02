@@ -6,7 +6,7 @@ import type {
   MatchClockCommandResult,
 } from "@/datamodel";
 import * as schema from "@/db/schema";
-import { applyMatchClockCommand, loadActiveGame } from "@/server/matchClock";
+import { applyMatchClockCommand } from "@/server/matchClock";
 import { recordScore } from "@/server/score";
 import { testClientId } from "@/testing/clientId";
 import { getTestDb, resetAppTables } from "./db";
@@ -153,13 +153,33 @@ describe("match clock commands (libSQL)", () => {
         id: testClientId(203),
       }),
     ).toBe(false);
-    expect((await loadActiveGame(db, USER_ID))?.matchEvents).toEqual([
-      { ...goal, ellapsed_seconds: 10 },
-      { ...remove, ellapsed_seconds: 10 },
+    const userScoreEvents = await db
+      .select()
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.userId, USER_ID));
+    expect(userScoreEvents).toMatchObject([
+      {
+        clientId: goal.id,
+        team: "opponent",
+        scoreDelta: 1,
+        eventType: "opponentGoal",
+        half: "firstHalf",
+        elapsedSeconds: 10,
+      },
+      {
+        clientId: remove.id,
+        team: "opponent",
+        scoreDelta: -1,
+        eventType: "scoreAdjustment",
+        half: "firstHalf",
+        elapsedSeconds: 10,
+      },
     ]);
-    expect(
-      (await loadActiveGame(db, OTHER_USER_ID))?.matchEvents,
-    ).toBeUndefined();
+    const otherScoreEvents = await db
+      .select()
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.userId, OTHER_USER_ID));
+    expect(otherScoreEvents).toHaveLength(0);
     await send({ type: "startSecondHalf" }, 12);
     expect(
       await recordScore(db, USER_ID, GAME_ID, {
@@ -301,51 +321,36 @@ describe("match clock commands (libSQL)", () => {
     )
       throw new Error("Expected seeded games and players");
 
-    await db.insert(schema.playerEvents).values([
-      {
-        userId: USER_ID,
-        clientId: testClientId(101),
-        playerId: userPlayer7,
-        gameId: userGame.id,
-        ellapsedSeconds: 0,
-        eventType: "startingPlayer",
-        eventGroup: "substitution",
-        half: "firstHalf",
-      },
-      {
-        userId: USER_ID,
-        clientId: testClientId(102),
-        playerId: userPlayer7,
-        gameId: userGame.id,
-        ellapsedSeconds: 15,
-        eventType: "interception",
-        eventGroup: "defense",
-        half: "firstHalf",
-      },
-    ]);
+    await db.insert(schema.gameLineups).values({
+      userId: USER_ID,
+      gameId: userGame.id,
+      half: "firstHalf",
+      playerId: userPlayer7,
+    });
+    await db.insert(schema.gameEvents).values({
+      userId: USER_ID,
+      clientId: testClientId(102),
+      playerId: userPlayer7,
+      gameId: userGame.id,
+      elapsedSeconds: 15,
+      eventType: "interception",
+      half: "firstHalf",
+    });
 
     await send({ type: "startHalftime" }, 30);
 
-    await db.insert(schema.playerEvents).values([
+    await db.insert(schema.gameLineups).values([
       {
         userId: USER_ID,
-        clientId: testClientId(103),
-        playerId: userPlayer9,
         gameId: userGame.id,
-        ellapsedSeconds: 0,
-        eventType: "startingPlayer",
-        eventGroup: "substitution",
         half: "secondHalf",
+        playerId: userPlayer9,
       },
       {
         userId: OTHER_USER_ID,
-        clientId: testClientId(104),
-        playerId: otherPlayer12,
         gameId: otherGame.id,
-        ellapsedSeconds: 0,
-        eventType: "startingPlayer",
-        eventGroup: "substitution",
         half: "secondHalf",
+        playerId: otherPlayer12,
       },
     ]);
 
@@ -357,21 +362,26 @@ describe("match clock commands (libSQL)", () => {
       runningSinceMs: null,
     });
 
+    const remainingUserLineups = await db
+      .select()
+      .from(schema.gameLineups)
+      .where(eq(schema.gameLineups.userId, USER_ID));
+    expect(remainingUserLineups.map((row) => row.half)).toEqual(["firstHalf"]);
+
     const remainingUserEvents = await db
       .select()
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.userId, USER_ID));
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.userId, USER_ID));
     expect(remainingUserEvents.map((row) => row.clientId)).toEqual([
-      testClientId(101),
       testClientId(102),
     ]);
 
-    const remainingOtherEvents = await db
+    const remainingOtherLineups = await db
       .select()
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.userId, OTHER_USER_ID));
-    expect(remainingOtherEvents.map((row) => row.clientId)).toEqual([
-      testClientId(104),
+      .from(schema.gameLineups)
+      .where(eq(schema.gameLineups.userId, OTHER_USER_ID));
+    expect(remainingOtherLineups.map((row) => row.half)).toEqual([
+      "secondHalf",
     ]);
   });
 
@@ -403,15 +413,11 @@ describe("match clock commands (libSQL)", () => {
     if (!userGame || !userPlayer7)
       throw new Error("Expected seeded game and player");
 
-    await db.insert(schema.playerEvents).values({
+    await db.insert(schema.gameLineups).values({
       userId: USER_ID,
-      clientId: testClientId(201),
-      playerId: userPlayer7.id,
       gameId: userGame.id,
-      ellapsedSeconds: 0,
-      eventType: "startingPlayer",
-      eventGroup: "substitution",
       half: "secondHalf",
+      playerId: userPlayer7.id,
     });
 
     await send({ type: "startSecondHalf" }, 60);
@@ -424,9 +430,10 @@ describe("match clock commands (libSQL)", () => {
 
     const remaining = await db
       .select()
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.userId, USER_ID));
-    expect(remaining.map((row) => row.clientId)).toEqual([testClientId(201)]);
+      .from(schema.gameLineups)
+      .where(eq(schema.gameLineups.userId, USER_ID));
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]?.half).toBe("secondHalf");
   });
 
   test("never subtracts time when servers disagree on the clock", async () => {

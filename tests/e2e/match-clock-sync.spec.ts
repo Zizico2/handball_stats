@@ -146,9 +146,9 @@ test.describe("match clock on two devices", () => {
       await page.getByRole("button", { name: "Shot" }).click();
       await page.getByRole("button", { name: /#7/ }).click();
       await expect(
-        page.getByRole("heading", { name: "Pick Shot Position" }),
+        page.getByRole("heading", { name: "Pick Shot Origin" }),
       ).toBeVisible();
-      await page.getByRole("button", { name: "9m+" }).click();
+      await page.getByRole("button", { name: "9m", exact: true }).click();
       await expect(
         page.getByRole("heading", { name: "Shot target" }),
       ).toBeVisible();
@@ -166,8 +166,7 @@ test.describe("match clock on two devices", () => {
 
       await expect(control(other, "Resume")).toBeVisible(SYNC);
       await expect(other.getByText("1 – 0", { exact: true })).toBeVisible(SYNC);
-      await expect(other.getByText(/9m\+/)).toBeVisible(SYNC);
-      await expect(other.getByText(/top left/)).toBeVisible(SYNC);
+      await expect(other.getByText(/Goal · 9m · Top left/)).toBeVisible(SYNC);
 
       // Context 1 makes a substitution -> Context 2 updates On Court players.
       await page.getByRole("button", { name: "Substitution" }).click();

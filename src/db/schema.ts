@@ -1,6 +1,3 @@
-// TODO: this should have more CHECK constraints, insuring invariants that the zod datamodel models.
-// TODO: or split playerEvents into multiple tables for different event types, so that shot-specific fields are only present for shot events and the DB schema itself enforces this invariant, instead of relying on the application code to do so.
-
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -35,6 +32,9 @@ export const teamPlayers = sqliteTable(
     teamId: integer("team_id").notNull(),
     name: text().notNull(),
     number: integer().notNull(),
+    isGoalkeeper: integer("is_goalkeeper", { mode: "boolean" })
+      .notNull()
+      .default(false),
     archivedAt: text("archived_at"),
   },
   (table) => [
@@ -110,32 +110,6 @@ export const games = sqliteTable(
   ],
 );
 
-export const matchEvents = sqliteTable(
-  "match_events",
-  {
-    id: integer().primaryKey({ autoIncrement: true }),
-    userId: text("user_id").notNull(),
-    clientId: text("client_id").notNull(),
-    gameId: integer("game_id").notNull(),
-    half: text({ enum: ["firstHalf", "secondHalf"] }).notNull(),
-    ellapsedSeconds: integer("ellapsed_seconds").notNull(),
-    eventType: text("event_type", {
-      enum: ["opponentGoal", "scoreAdjustment"],
-    }).notNull(),
-    team: text({ enum: ["us", "opponent"] }).notNull(),
-    scoreDelta: integer("score_delta").$type<1 | -1>().notNull(),
-    note: text(),
-  },
-  (t) => [
-    uniqueIndex("match_events_user_client").on(t.userId, t.clientId),
-    index("match_events_user_game").on(t.userId, t.gameId),
-    foreignKey({
-      columns: [t.userId, t.gameId],
-      foreignColumns: [games.userId, games.id],
-    }).onDelete("cascade"),
-  ],
-);
-
 export const gamePlayers = sqliteTable(
   "game_players",
   {
@@ -145,6 +119,9 @@ export const gamePlayers = sqliteTable(
     teamPlayerId: integer("team_player_id").notNull(),
     name: text().notNull(),
     number: integer().notNull(),
+    isGoalkeeper: integer("is_goalkeeper", { mode: "boolean" })
+      .notNull()
+      .default(false),
   },
   (table) => [
     index("game_players_user_id_game_id_idx").on(table.userId, table.gameId),
@@ -161,6 +138,38 @@ export const gamePlayers = sqliteTable(
       columns: [table.userId, table.teamPlayerId],
       foreignColumns: [teamPlayers.userId, teamPlayers.id],
     }),
+  ],
+);
+
+export const gameLineups = sqliteTable(
+  "game_lineups",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    gameId: integer("game_id").notNull(),
+    half: text("half", { enum: ["firstHalf", "secondHalf"] }).notNull(),
+    playerId: integer("player_id").notNull(),
+  },
+  (table) => [
+    uniqueIndex("game_lineups_user_game_half_player_uq").on(
+      table.userId,
+      table.gameId,
+      table.half,
+      table.playerId,
+    ),
+    index("game_lineups_user_game_idx").on(table.userId, table.gameId),
+    foreignKey({
+      columns: [table.userId, table.gameId],
+      foreignColumns: [games.userId, games.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.userId, table.playerId],
+      foreignColumns: [teamPlayers.userId, teamPlayers.id],
+    }),
+    check(
+      "game_lineups_half_check",
+      sql.raw(`\`${table.half.name}\` IN ('firstHalf', 'secondHalf')`),
+    ),
   ],
 );
 
@@ -197,43 +206,45 @@ export const voiceUsage = sqliteTable(
   (table) => [uniqueIndex("voice_usage_user_id_uq").on(table.userId)],
 );
 
-export const playerEvents = sqliteTable(
-  "player_events",
+export const gameEvents = sqliteTable(
+  "game_events",
   {
     id: integer().primaryKey({ autoIncrement: true }),
     userId: text("user_id").notNull(),
     clientId: text("client_id").notNull(),
-    playerId: integer("player_id").notNull(),
     gameId: integer("game_id").notNull(),
-    ellapsedSeconds: integer("ellapsed_seconds").notNull(),
+    half: text("half", { enum: ["firstHalf", "secondHalf"] }).notNull(),
+    elapsedSeconds: integer("elapsed_seconds").notNull(),
     eventType: text("event_type").notNull(),
-    eventGroup: text("event_group").notNull(),
-    half: text("half").notNull(),
-    shotGoal: integer("shot_goal", { mode: "boolean" }),
-    shotDirection: text("shot_direction"),
+    team: text("team", { enum: ["us", "opponent"] })
+      .notNull()
+      .default("us"),
+    playerId: integer("player_id"),
+    shotOutcome: text("shot_outcome"),
+    shotSituation: text("shot_situation"),
+    shotZone: text("shot_zone"),
     shotAim: text("shot_aim"),
-    shotPosition: text("shot_position"),
     substitutionPlayerInId: integer("substitution_player_in_id"),
     suspensionServedById: integer("suspension_served_by_id"),
     suspensionEndedSuspensionId: text("suspension_ended_suspension_id"),
+    scoreDelta: integer("score_delta").$type<1 | -1>(),
+    note: text("note"),
   },
   (table) => [
-    uniqueIndex("player_events_user_id_client_id_uq").on(
+    uniqueIndex("game_events_user_id_client_id_uq").on(
       table.userId,
       table.clientId,
     ),
-    uniqueIndex("player_events_user_id_ended_suspension_uq").on(
+    uniqueIndex("game_events_user_id_ended_suspension_uq").on(
       table.userId,
       table.suspensionEndedSuspensionId,
     ),
-    index("player_events_user_id_player_id_idx").on(
-      table.userId,
-      table.playerId,
-    ),
+    index("game_events_user_id_game_id_idx").on(table.userId, table.gameId),
+    index("game_events_user_id_player_id_idx").on(table.userId, table.playerId),
     foreignKey({
       columns: [table.userId, table.gameId],
       foreignColumns: [games.userId, games.id],
-    }),
+    }).onDelete("cascade"),
     foreignKey({
       columns: [table.userId, table.playerId],
       foreignColumns: [teamPlayers.userId, teamPlayers.id],
@@ -247,37 +258,69 @@ export const playerEvents = sqliteTable(
       foreignColumns: [teamPlayers.userId, teamPlayers.id],
     }),
     check(
-      "player_events_half_check",
+      "game_events_half_check",
       sql.raw(`\`${table.half.name}\` IN ('firstHalf', 'secondHalf')`),
     ),
     check(
-      "shot_goal_required_for_shot",
+      "game_events_team_check",
+      sql.raw(`\`${table.team.name}\` IN ('us', 'opponent')`),
+    ),
+    check(
+      "game_events_elapsed_nonnegative",
+      sql.raw(`\`${table.elapsedSeconds.name}\` >= 0`),
+    ),
+    check(
+      "game_events_type_valid",
       sql.raw(
-        `\`${table.eventType.name}\` != 'shot' OR \`${table.shotGoal.name}\` IS NOT NULL`,
+        `\`${table.eventType.name}\` IN ('shot', 'provoked7meter', 'provoked2min', 'travelling', 'dribbleFault', 'offensiveFoul', 'lostBall', 'interception', 'sevenMeterConceded', 'oneOnOneLost', 'blockedShot', 'offensiveFoulDrawn', 'redCard', 'yellowCard', 'twoMinuteSuspension', 'twoMinuteSuspensionEnded', 'substitution', 'opponentGoal', 'scoreAdjustment')`,
       ),
     ),
     check(
-      "shot_direction_required_for_shot",
+      "game_events_player_required_for_player_events",
       sql.raw(
-        `\`${table.eventType.name}\` != 'shot' OR \`${table.shotDirection.name}\` IS NOT NULL`,
+        `\`${table.eventType.name}\` IN ('opponentGoal', 'scoreAdjustment') OR \`${table.playerId.name}\` IS NOT NULL`,
+      ),
+    ),
+    check(
+      "game_events_player_null_for_score_events",
+      sql.raw(
+        `\`${table.eventType.name}\` NOT IN ('opponentGoal', 'scoreAdjustment') OR \`${table.playerId.name}\` IS NULL`,
+      ),
+    ),
+    check(
+      "game_events_team_us_for_player_events",
+      sql.raw(
+        `\`${table.eventType.name}\` IN ('opponentGoal', 'scoreAdjustment') OR \`${table.team.name}\` = 'us'`,
+      ),
+    ),
+    check(
+      "shot_outcome_required_for_shot",
+      sql.raw(
+        `\`${table.eventType.name}\` != 'shot' OR \`${table.shotOutcome.name}\` IS NOT NULL`,
       ),
     ),
     check(
       "shot_fields_null_for_non_shot",
       sql.raw(
-        `\`${table.eventType.name}\` = 'shot' OR (\`${table.shotGoal.name}\` IS NULL AND \`${table.shotDirection.name}\` IS NULL AND \`${table.shotAim.name}\` IS NULL AND \`${table.shotPosition.name}\` IS NULL)`,
+        `\`${table.eventType.name}\` = 'shot' OR (\`${table.shotOutcome.name}\` IS NULL AND \`${table.shotSituation.name}\` IS NULL AND \`${table.shotZone.name}\` IS NULL AND \`${table.shotAim.name}\` IS NULL)`,
       ),
     ),
     check(
-      "shot_direction_valid",
+      "shot_outcome_valid",
       sql.raw(
-        `\`${table.shotDirection.name}\` IS NULL OR \`${table.shotDirection.name}\` IN ('OnTarget', 'OffTarget', 'Blocked', 'Post')`,
+        `\`${table.shotOutcome.name}\` IS NULL OR \`${table.shotOutcome.name}\` IN ('goal', 'saved', 'missed', 'blocked', 'post')`,
       ),
     ),
     check(
-      "shot_position_valid",
+      "shot_situation_valid",
       sql.raw(
-        `\`${table.shotPosition.name}\` IS NULL OR \`${table.shotPosition.name}\` IN ('9m+', '6m+', 'penetration', 'rightWing', 'leftWing', 'pivot', 'other')`,
+        `\`${table.shotSituation.name}\` IS NULL OR \`${table.shotSituation.name}\` IN ('openPlay', 'fastBreak', 'sevenMeter', 'freeThrow', 'throwIn', 'emptyNet')`,
+      ),
+    ),
+    check(
+      "shot_zone_valid",
+      sql.raw(
+        `\`${table.shotZone.name}\` IS NULL OR \`${table.shotZone.name}\` IN ('9m', '6m', 'penetration', 'leftWing', 'rightWing', 'pivot', 'unknown')`,
       ),
     ),
     check(
@@ -287,15 +330,15 @@ export const playerEvents = sqliteTable(
       ),
     ),
     check(
-      "shot_goal_must_be_on_target",
+      "shot_aim_requires_on_target",
       sql.raw(
-        `\`${table.shotGoal.name}\` != 1 OR \`${table.shotDirection.name}\` = 'OnTarget'`,
+        `\`${table.shotAim.name}\` IS NULL OR \`${table.shotOutcome.name}\` IN ('goal', 'saved')`,
       ),
     ),
     check(
-      "shot_aim_requires_on_target",
+      "shot_zone_null_for_zoneless_situation",
       sql.raw(
-        `\`${table.shotAim.name}\` IS NULL OR \`${table.shotDirection.name}\` = 'OnTarget'`,
+        `\`${table.shotSituation.name}\` IS NULL OR \`${table.shotSituation.name}\` NOT IN ('sevenMeter', 'freeThrow', 'throwIn', 'emptyNet') OR \`${table.shotZone.name}\` IS NULL`,
       ),
     ),
     check(
@@ -305,9 +348,21 @@ export const playerEvents = sqliteTable(
       ),
     ),
     check(
+      "substitution_player_in_id_null_for_other",
+      sql.raw(
+        `\`${table.eventType.name}\` = 'substitution' OR \`${table.substitutionPlayerInId.name}\` IS NULL`,
+      ),
+    ),
+    check(
       "suspension_served_by_id_required",
       sql.raw(
         `\`${table.eventType.name}\` != 'twoMinuteSuspension' OR \`${table.suspensionServedById.name}\` IS NOT NULL`,
+      ),
+    ),
+    check(
+      "suspension_served_by_id_null_for_other",
+      sql.raw(
+        `\`${table.eventType.name}\` = 'twoMinuteSuspension' OR \`${table.suspensionServedById.name}\` IS NULL`,
       ),
     ),
     check(
@@ -316,8 +371,33 @@ export const playerEvents = sqliteTable(
         `\`${table.eventType.name}\` != 'twoMinuteSuspensionEnded' OR \`${table.suspensionEndedSuspensionId.name}\` IS NOT NULL`,
       ),
     ),
+    check(
+      "suspension_end_reference_null_for_other",
+      sql.raw(
+        `\`${table.eventType.name}\` = 'twoMinuteSuspensionEnded' OR \`${table.suspensionEndedSuspensionId.name}\` IS NULL`,
+      ),
+    ),
+    check(
+      "score_delta_required_for_score_events",
+      sql.raw(
+        `\`${table.eventType.name}\` NOT IN ('opponentGoal', 'scoreAdjustment') OR \`${table.scoreDelta.name}\` IN (1, -1)`,
+      ),
+    ),
+    check(
+      "score_fields_null_for_non_score_events",
+      sql.raw(
+        `\`${table.eventType.name}\` IN ('opponentGoal', 'scoreAdjustment') OR (\`${table.scoreDelta.name}\` IS NULL AND \`${table.note.name}\` IS NULL)`,
+      ),
+    ),
+    check(
+      "opponent_goal_invariants",
+      sql.raw(
+        `\`${table.eventType.name}\` != 'opponentGoal' OR (\`${table.team.name}\` = 'opponent' AND \`${table.scoreDelta.name}\` = 1)`,
+      ),
+    ),
   ],
 );
+
 export const voiceMinutes = sqliteTable(
   "voice_minutes",
   {

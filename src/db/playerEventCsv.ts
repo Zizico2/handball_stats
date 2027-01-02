@@ -1,15 +1,15 @@
-export const PLAYER_EVENTS_CSV_COLUMN_KEYS = [
+export const GAME_EVENTS_CSV_COLUMN_KEYS = [
+  "team",
   "playerId",
   "playerNumber",
   "playerName",
-  "ellapsedSeconds",
+  "elapsedSeconds",
   "eventType",
-  "eventGroup",
   "half",
-  "shotGoal",
-  "shotDirection",
+  "shotOutcome",
+  "shotSituation",
+  "shotZone",
   "shotAim",
-  "shotPosition",
   "substitutionPlayerInId",
   "substitutionPlayerInNumber",
   "substitutionPlayerInName",
@@ -17,4 +17,8 @@ export const PLAYER_EVENTS_CSV_COLUMN_KEYS = [
   "suspensionServedByNumber",
   "suspensionServedByName",
   "suspensionEndedSuspensionId",
+  "scoreDelta",
+  "note",
 ] as const;
+
+export const PLAYER_EVENTS_CSV_COLUMN_KEYS = GAME_EVENTS_CSV_COLUMN_KEYS;

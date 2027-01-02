@@ -1,3 +1,4 @@
+import { isShotOnTarget, shotSituationHasZone } from "@/datamodel";
 import type {
   TranscriptMatch,
   VoiceExtraction,
@@ -5,7 +6,7 @@ import type {
 } from "../buildVoiceDraft";
 import { voiceDraftFromExtraction } from "../buildVoiceDraft";
 import { normalize } from "./normalize";
-import { aims, events, outcomes, positions } from "./vocabulary";
+import { aims, events, outcomes, situations, zones } from "./vocabulary";
 
 type Command = Partial<VoiceExtraction> & {
   player: number;
@@ -67,13 +68,6 @@ const filler = new Set(
   "from the into corner hit was by for da do de na ao por pelo".split(" "),
 );
 
-const directions = {
-  goal: "OnTarget",
-  saved: "OnTarget",
-  missed: "OffTarget",
-  blocked: "Blocked",
-  post: "Post",
-} as const;
 function parseCommand(
   text: string,
   context: VoiceMatchContext,
@@ -106,7 +100,7 @@ function parseCommand(
   if (
     event.conflict ||
     outcome.conflict ||
-    (onTarget && result && directions[result] !== "OnTarget") ||
+    (onTarget && result && !isShotOnTarget(result)) ||
     (text !== withoutGoal && outcome.value === "goal")
   )
     return reject("Say one event and one outcome");
@@ -136,17 +130,22 @@ function parseCommand(
       remaining = offender;
     }
   }
-  const position = positions(remaining);
-  const aim = aims(position.rest);
-  const distances = aim.rest.match(/\b\d+m\b/g) ?? [];
+  const situation = situations(remaining);
+  const zone = zones(situation.rest);
+  const aim = aims(zone.rest);
+  const distances: string[] = aim.rest.match(/\b\d+m\b/g) ?? [];
   if (
-    position.conflict ||
+    situation.conflict ||
+    zone.conflict ||
     aim.conflict ||
     distances.length > 1 ||
-    (distances.length && position.value)
+    (distances.length && (zone.value || situation.value))
   )
     return reject("Say one shot position and one aim");
-  if (eventType !== "shot" && (position.value || aim.value || distances.length))
+  if (
+    eventType !== "shot" &&
+    (situation.value || zone.value || aim.value || distances.length)
+  )
     return reject("Only shots have a position or aim");
 
   // Unsupported distances still have units. Never consider them for the jersey.
@@ -159,14 +158,24 @@ function parseCommand(
   const player = playerNumber(words.join(" "), context);
   if (player === null) return reject("Identify one player for this event");
   if (eventType !== "shot") return { eventType, player, servedBy };
+
+  const inferredSituation =
+    situation.value ?? (distances.includes("7m") ? "sevenMeter" : null);
+  const resolvedZone = shotSituationHasZone(inferredSituation)
+    ? (zone.value ?? null)
+    : null;
+
   return {
     eventType,
     player,
-    position: position.value ?? (distances.length ? "other" : null),
-    notes: distances.length ? [`Recorded ${distances[0]} as other`] : [],
+    outcome: result ?? null,
+    situation: inferredSituation ?? (resolvedZone !== null ? "openPlay" : null),
+    zone: resolvedZone,
+    notes:
+      distances.length && !distances.includes("7m")
+        ? [`Ignored unsupported distance ${distances[0]}`]
+        : [],
     aim: aim.value ?? null,
-    goal: outcome.value === "goal",
-    direction: result ? directions[result] : null,
   };
 }
 
@@ -183,9 +192,9 @@ export function matchTranscript(
     reason: "",
     playerIn: null,
     servedBy: null,
-    goal: null,
-    position: null,
-    direction: null,
+    outcome: null,
+    situation: null,
+    zone: null,
     aim: null,
     notes: [],
     ...command,

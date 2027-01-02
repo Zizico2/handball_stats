@@ -4,8 +4,9 @@ import { useLiveSuspenseQuery } from "@tanstack/react-db";
 import { useMemo } from "react";
 import {
   activeGameLiveQuery,
+  gameEventsLiveQuery,
+  gameLineupsLiveQuery,
   gamePlayersLiveQuery,
-  playerEventsLiveQuery,
   quickSubPairsLiveQuery,
   teamPlayersLiveQuery,
   teamsLiveQuery,
@@ -18,7 +19,9 @@ import { matchStatusFromClock } from "@/lib/matchControls";
 import { filterQuickSubPairsForRoster } from "@/lib/quickSubPairs";
 
 export function useActiveGameData() {
-  const playerEvents = useLiveSuspenseQuery(playerEventsLiveQuery);
+  const gameEvents = useLiveSuspenseQuery(gameEventsLiveQuery);
+
+  const gameLineups = useLiveSuspenseQuery(gameLineupsLiveQuery);
 
   const activeGame = useLiveSuspenseQuery(activeGameLiveQuery);
 
@@ -45,6 +48,7 @@ export function useActiveGameData() {
         teamId: activeGameData.homeTeamId,
         name: player.name,
         number: player.number,
+        isGoalkeeper: player.isGoalkeeper,
       }))
       .sort((left, right) => left.number - right.number);
 
@@ -60,58 +64,50 @@ export function useActiveGameData() {
   const activeGameEvents = useMemo(
     () =>
       activeGameData
-        ? playerEvents.data.filter(
-            (event) => event.game_id === activeGameData.gameId,
+        ? gameEvents.data.filter(
+            (event) => event.gameId === activeGameData.gameId,
           )
         : [],
-    [activeGameData, playerEvents.data],
+    [activeGameData, gameEvents.data],
   );
 
-  const currentHalfForStarting =
+  const activeGameLineups = useMemo(
+    () =>
+      activeGameData
+        ? gameLineups.data.filter(
+            (lineup) => lineup.gameId === activeGameData.gameId,
+          )
+        : [],
+    [activeGameData, gameLineups.data],
+  );
+
+  const currentHalfForStarting: "firstHalf" | "secondHalf" =
     matchStatus === "secondHalf" || matchStatus === "halftime"
       ? "secondHalf"
       : "firstHalf";
 
-  const startingEvents = useMemo(
-    () =>
-      activeGameEvents.filter(
-        (event) =>
-          event.eventType === "startingPlayer" &&
-          event.half === currentHalfForStarting,
-      ),
-    [activeGameEvents, currentHalfForStarting],
-  );
-
-  const startingPlayerIds = useMemo(
-    () => startingEvents.map((event) => event.playerId),
-    [startingEvents],
-  );
-
   const firstHalfStartingPlayerIds = useMemo(
     () =>
-      activeGameEvents
-        .filter(
-          (event) =>
-            event.eventType === "startingPlayer" && event.half === "firstHalf",
-        )
-        .map((event) => event.playerId),
-    [activeGameEvents],
+      activeGameLineups.find((lineup) => lineup.half === "firstHalf")
+        ?.playerIds ?? [],
+    [activeGameLineups],
   );
 
   const secondHalfStartingPlayerIds = useMemo(
     () =>
-      activeGameEvents
-        .filter(
-          (event) =>
-            event.eventType === "startingPlayer" && event.half === "secondHalf",
-        )
-        .map((event) => event.playerId),
-    [activeGameEvents],
+      activeGameLineups.find((lineup) => lineup.half === "secondHalf")
+        ?.playerIds ?? [],
+    [activeGameLineups],
   );
 
+  const startingPlayerIds =
+    currentHalfForStarting === "secondHalf"
+      ? secondHalfStartingPlayerIds
+      : firstHalfStartingPlayerIds;
+
   const activePlayerIds = useMemo(
-    () => getActivePlayers(activeGameEvents),
-    [activeGameEvents],
+    () => getActivePlayers(activeGameEvents, activeGameLineups),
+    [activeGameEvents, activeGameLineups],
   );
 
   const activeSuspensions = useMemo(
@@ -148,6 +144,7 @@ export function useActiveGameData() {
     activeGame,
     activeGameData,
     activeGameEvents,
+    activeGameLineups,
     activePlayerIds,
     activeSuspensions,
     currentHalfForStarting,

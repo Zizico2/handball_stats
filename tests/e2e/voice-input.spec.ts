@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { playerEventSchema } from "@/datamodel";
+import { gameEventSchema } from "@/datamodel";
 import {
   confirmStartHalftime,
   ensureBenchPlayer,
@@ -18,9 +18,9 @@ import {
 } from "./helpers/voice";
 
 async function persistedEvents(page: Page) {
-  const response = await page.request.get("/api/collections/player-events");
+  const response = await page.request.get("/api/collections/game-events");
   expect(response.status()).toBe(200);
-  return playerEventSchema.array().parse(await response.json());
+  return gameEventSchema.array().parse(await response.json());
 }
 async function expectParsedGoalReview(page: Page) {
   const review = page.getByRole("dialog", { name: "Voice event" });
@@ -37,7 +37,7 @@ async function expectParsedGoalReview(page: Page) {
   await expect(review.getByText(/Heard/)).toHaveCount(0);
   await expect(review.getByText(phrase)).toHaveCount(0);
 }
-const playerEvents = "**/api/collections/player-events";
+const playerEvents = "**/api/collections/game-events";
 
 test.describe("voice event input", () => {
   test.skip(!process.env.CLERK_SECRET_KEY, "Requires Clerk testing helpers");
@@ -171,7 +171,7 @@ test.describe("voice event input", () => {
     await expect(page.getByTestId("match-sync-failure")).toHaveCount(0);
     expect(writes).toBe(1);
     await page.reload();
-    await expect(page.getByText(/top left/)).toHaveCount(1);
+    await expect(page.getByText(/top left/i)).toHaveCount(1);
   });
 
   test("uses Luna by default and discards a reviewed event without a write", async ({
@@ -191,12 +191,11 @@ test.describe("voice event input", () => {
           notes: [],
           draft: {
             eventType: "shot",
-            eventGroup: "attack",
             player: 7,
             event: {
-              goal: true,
-              position: "leftWing",
-              direction: "OnTarget",
+              outcome: "goal",
+              situation: "openPlay",
+              zone: "leftWing",
               aim: "TopLeft",
             },
           },
@@ -240,7 +239,7 @@ test.describe("voice event input", () => {
     const times: number[] = [];
     await page.route(playerEvents, async (route) => {
       if (route.request().method() === "POST") {
-        times.push(route.request().postDataJSON()[0].ellapsed_seconds);
+        times.push(route.request().postDataJSON()[0].elapsedSeconds);
         ids.push(route.request().postDataJSON()[0].id);
         if (ids.length === 1)
           return route.fulfill({ status: 500, json: { error: "offline" } });
@@ -273,10 +272,10 @@ test.describe("voice event input", () => {
     expect(times).toEqual([times[0], times[0]]);
     expect(
       (await persistedEvents(page)).find((e) => e.id === ids[0]),
-    ).toMatchObject({ ellapsed_seconds: times[0], half: "firstHalf" });
-    await expect(page.getByText(/left wing/)).toHaveCount(1);
-    await expect(page.getByText(/top left/)).toBeVisible();
-    await expect(page.getByText(/Goal · left wing/)).toContainText("Goal");
+    ).toMatchObject({ elapsedSeconds: times[0], half: "firstHalf" });
+    await expect(page.getByText(/left wing/i)).toHaveCount(1);
+    await expect(page.getByText(/top left/i)).toBeVisible();
+    await expect(page.getByText(/Goal · Left wing/)).toContainText("Goal");
     await page.getByRole("button", { name: "Voice settings" }).click();
     await expect(
       page.getByRole("button", { name: "Browser speech" }),
@@ -459,7 +458,7 @@ test.describe("voice event input", () => {
     await startGameWithLineupAndFirstHalf(page);
     await selectVoiceOptions(page, "Browser speech", "Rules");
 
-    const writes: { eventType: string; ellapsed_seconds: number }[] = [];
+    const writes: { eventType: string; elapsedSeconds: number }[] = [];
     await page.route(playerEvents, (route) => {
       if (route.request().method() === "POST")
         writes.push(route.request().postDataJSON()[0]);
@@ -493,8 +492,8 @@ test.describe("voice event input", () => {
     await save(page).click();
     await page.getByRole("button", { name: "Continue anyway" }).click();
     await expect(voice(page)).toBeEnabled();
-    expect(writes[1].ellapsed_seconds).toBeGreaterThanOrEqual(start);
-    expect(writes[1].ellapsed_seconds).toBeLessThanOrEqual(start + 1);
+    expect(writes[1].elapsedSeconds).toBeGreaterThanOrEqual(start);
+    expect(writes[1].elapsedSeconds).toBeLessThanOrEqual(start + 1);
     await speak(page, phrase);
     await save(page).click();
     await page
@@ -508,13 +507,11 @@ test.describe("voice event input", () => {
       "shot",
     ]);
     await page.reload();
-    const persisted = (await persistedEvents(page)).filter(
-      (e) => e.eventType !== "startingPlayer",
+    const persisted = await persistedEvents(page);
+    expect(persisted.map((e) => [e.eventType, e.elapsedSeconds])).toEqual(
+      writes.map((e) => [e.eventType, e.elapsedSeconds]),
     );
-    expect(persisted.map((e) => [e.eventType, e.ellapsed_seconds])).toEqual(
-      writes.map((e) => [e.eventType, e.ellapsed_seconds]),
-    );
-    expect(persisted[2].ellapsed_seconds).toBe(persisted[3].ellapsed_seconds);
+    expect(persisted[2].elapsedSeconds).toBe(persisted[3].elapsedSeconds);
     expect(persisted[2].sequence).toBeLessThan(persisted[3].sequence ?? 0);
   });
 
@@ -526,7 +523,7 @@ test.describe("voice event input", () => {
     const times: number[] = [];
     await page.route(playerEvents, (route) => {
       if (route.request().method() === "POST")
-        times.push(route.request().postDataJSON()[0].ellapsed_seconds);
+        times.push(route.request().postDataJSON()[0].elapsedSeconds);
       return route.continue();
     });
     const clock = page.getByRole("timer", {
@@ -571,7 +568,7 @@ test.describe("voice event input", () => {
     await speak(page, phrase);
     await save(page).click();
     await expect(voice(page)).toBeEnabled();
-    await expect(page.getByText(/top left/)).toHaveCount(1);
+    await expect(page.getByText(/top left/i)).toHaveCount(1);
   });
 
   test("a failed suspension end preserves the review and retries the original ID", async ({
@@ -608,7 +605,7 @@ test.describe("voice event input", () => {
     await expect(voice(page)).toBeEnabled();
     expect(ids).toHaveLength(2);
     expect(ids[1]).toBe(ids[0]);
-    await expect(page.getByText(/top left/)).toHaveCount(1);
+    await expect(page.getByText(/top left/i)).toHaveCount(1);
   });
 
   test("a voice substitution updates the lineup and bench players cannot serve", async ({
@@ -708,9 +705,7 @@ test.describe("voice event input", () => {
       .getByRole("button", { name: "End suspension & continue" })
       .click();
     const events = async () =>
-      (await persistedEvents(page))
-        .filter((e) => e.eventType !== "startingPlayer")
-        .map((e) => e.eventType);
+      (await persistedEvents(page)).map((e) => e.eventType);
     const retry = page
       .getByTestId("match-sync-failure")
       .getByRole("button", { name: "Retry" });
@@ -748,9 +743,7 @@ test.describe("voice event input", () => {
     await expect(end).toHaveCount(1);
     await end.click();
     await expect(voice(page)).toBeEnabled();
-    const rows = (await persistedEvents(page)).filter(
-      (e) => e.eventType !== "startingPlayer",
-    );
+    const rows = await persistedEvents(page);
     expect(rows.map((e) => e.eventType)).toEqual([
       "twoMinuteSuspension",
       "twoMinuteSuspension",
@@ -773,7 +766,6 @@ test.describe("voice event input", () => {
           notes: [],
           draft: {
             eventType: "substitution",
-            eventGroup: "substitution",
             player: 7,
             event: { playerIn: 12 },
           },
@@ -818,9 +810,7 @@ test.describe("voice event input", () => {
         name: "voice-review-saved",
         command: "7 shot saved bottom right",
         assert: async (card: Locator, review: Locator) => {
-          await expect(
-            card.getByText("No goal", { exact: true }),
-          ).toBeVisible();
+          await expect(card.getByText("Saved", { exact: true })).toBeVisible();
           await expect(
             card.getByText("Bottom right", { exact: true }),
           ).toBeVisible();
@@ -828,7 +818,9 @@ test.describe("voice event input", () => {
             "data-aim",
             "BottomRight",
           );
-          await expect(review.getByText("Position was not said")).toBeVisible();
+          await expect(
+            review.getByText("Shot origin was not said"),
+          ).toBeVisible();
         },
       },
       {

@@ -212,6 +212,7 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
       teamId: TEAM_ID,
       name: "Madalena",
       number: 9,
+      isGoalkeeper: false,
     });
   });
 
@@ -336,11 +337,10 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
             id: testClientId(30),
             sequence: null,
             playerId: testClientId(99),
-            game_id: GAME_ID,
-            ellapsed_seconds: 30,
+            gameId: GAME_ID,
+            elapsedSeconds: 30,
             half: "firstHalf",
             eventType: "lostBall",
-            eventGroup: "attack",
           },
         ]),
       },
@@ -358,27 +358,25 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
             id: testClientId(31),
             sequence: null,
             playerId: MADALENA_ID,
-            game_id: GAME_ID,
-            ellapsed_seconds: 45,
+            gameId: GAME_ID,
+            elapsedSeconds: 45,
             half: "firstHalf",
             eventType: "shot",
-            eventGroup: "attack",
             event: {
-              goal: true,
-              direction: "OnTarget",
+              outcome: "goal",
+              situation: "openPlay",
               aim: "TopLeft",
-              position: "9m+",
+              zone: "9m",
             },
           },
           {
             id: testClientId(32),
             sequence: null,
             playerId: INES_ID,
-            game_id: GAME_ID,
-            ellapsed_seconds: 120,
+            gameId: GAME_ID,
+            elapsedSeconds: 120,
             half: "firstHalf",
             eventType: "substitution",
-            eventGroup: "substitution",
             event: {
               playerInId: MADALENA_ID,
             },
@@ -397,11 +395,11 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     expect(created[1]?.playerId).toBe(INES_ID);
     expect(created[1]?.event?.playerInId).toBe(MADALENA_ID);
 
-    // Verify internal integer FKs were persisted on player_events.
+    // Verify internal integer FKs were persisted on game_events.
     const storedEvents = await db
       .select()
-      .from(schema.playerEvents)
-      .where(eq(schema.playerEvents.userId, USER_ID));
+      .from(schema.gameEvents)
+      .where(eq(schema.gameEvents.userId, USER_ID));
     expect(storedEvents.map((row) => row.playerId)).toEqual([
       insertedPlayers[0].id,
       insertedPlayers[1].id,
@@ -436,11 +434,23 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     );
     expect(gamePlayersResponse.status).toBe(200);
     expect(await gamePlayersResponse.json()).toEqual([
-      { id: MADALENA_ID, gameId: GAME_ID, name: "Madalena", number: 7 },
-      { id: INES_ID, gameId: GAME_ID, name: "Ines", number: 12 },
+      {
+        id: MADALENA_ID,
+        gameId: GAME_ID,
+        name: "Madalena",
+        number: 7,
+        isGoalkeeper: false,
+      },
+      {
+        id: INES_ID,
+        gameId: GAME_ID,
+        name: "Ines",
+        number: 12,
+        isGoalkeeper: false,
+      },
     ]);
 
-    // GET /player-events still resolves Madalena's stable UUID even after archival.
+    // GET /game-events still resolves Madalena's stable UUID even after archival.
     const getEventsResponse = await playerEventsRoutes.request(
       "/",
       { method: "GET" },
@@ -462,10 +472,13 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     const log = await getPastGameLog(GAME_ID);
     expect(log).not.toBeNull();
     expect(log?.players).toEqual([
-      { id: MADALENA_ID, name: "Madalena", number: 7 },
-      { id: INES_ID, name: "Ines", number: 12 },
+      { id: MADALENA_ID, name: "Madalena", number: 7, isGoalkeeper: false },
+      { id: INES_ID, name: "Ines", number: 12, isGoalkeeper: false },
     ]);
-    expect(log?.events[0]?.playerId).toBe(MADALENA_ID);
+    const firstEvent = log?.events[0];
+    expect(
+      firstEvent && "playerId" in firstEvent ? firstEvent.playerId : null,
+    ).toBe(MADALENA_ID);
 
     const csvPayload = await getPastGamePlayerEventsCsv(GAME_ID);
     expect(csvPayload).not.toBeNull();
@@ -526,9 +539,27 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
     );
     expect(gamePlayersResponse.status).toBe(200);
     expect(await gamePlayersResponse.json()).toEqual([
-      { id: MADALENA_ID, gameId: GAME_ID, name: "Madalena", number: 7 },
-      { id: CASEY_ID, gameId: GAME_ID, name: "Casey", number: 9 },
-      { id: INES_ID, gameId: GAME_ID, name: "Ines", number: 12 },
+      {
+        id: MADALENA_ID,
+        gameId: GAME_ID,
+        name: "Madalena",
+        number: 7,
+        isGoalkeeper: false,
+      },
+      {
+        id: CASEY_ID,
+        gameId: GAME_ID,
+        name: "Casey",
+        number: 9,
+        isGoalkeeper: false,
+      },
+      {
+        id: INES_ID,
+        gameId: GAME_ID,
+        name: "Ines",
+        number: 12,
+        isGoalkeeper: false,
+      },
     ]);
   });
 
@@ -598,7 +629,7 @@ describe("match-day roster snapshot & stable player IDs (libSQL)", () => {
 
     await expect(
       db.$client.execute({
-        sql: "INSERT INTO player_events (user_id, client_id, player_id, game_id, ellapsed_seconds, event_type, event_group, half) VALUES (?, ?, ?, ?, 10, 'lostBall', 'attack', 'firstHalf')",
+        sql: "INSERT INTO game_events (user_id, client_id, player_id, game_id, elapsed_seconds, event_type, half) VALUES (?, ?, ?, ?, 10, 'lostBall', 'firstHalf')",
         args: [USER_ID, testClientId(90), -999, game.id],
       }),
     ).rejects.toThrow(/foreign key/i);

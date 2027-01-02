@@ -1,4 +1,5 @@
 "use client";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { Action as Button } from "@/components/ui/Court";
@@ -21,6 +22,9 @@ export function AddPlayerDialog({
 }) {
   const [name, setName] = useState(player?.name ?? "");
   const [number, setNumber] = useState(player?.number.toString() ?? "");
+  const [isGoalkeeper, setIsGoalkeeper] = useState(
+    player?.isGoalkeeper ?? false,
+  );
   const [added, setAdded] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -38,13 +42,14 @@ export function AddPlayerDialog({
     setSaving(true);
     setFailed(false);
     try {
-      await onSave({ name: name.trim(), number: parsed });
+      await onSave({ name: name.trim(), number: parsed, isGoalkeeper });
       if (!again) {
         onCancel();
         return;
       }
       setNumber("");
       setName("");
+      setIsGoalkeeper(false);
       setAdded(`Added #${parsed} ${name.trim()}`);
     } catch {
       setFailed(true);
@@ -87,6 +92,14 @@ export function AddPlayerDialog({
         hasAutoFocus={restore}
         onEnter={() => void submit(!player)}
       />
+      {!restore && (
+        <CheckboxInput
+          label="Goalkeeper"
+          value={isGoalkeeper}
+          onChange={setIsGoalkeeper}
+          isReadOnly={saving}
+        />
+      )}
       {duplicate && (
         <p role="alert">That shirt number is taken. Choose another number.</p>
       )}

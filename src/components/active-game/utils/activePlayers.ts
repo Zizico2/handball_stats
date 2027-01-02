@@ -1,4 +1,4 @@
-import type { ClientId, PlayerEvent } from "@/datamodel";
+import type { ClientId, GameEvent, GameLineup } from "@/datamodel";
 import { DISQUALIFICATION_SUSPENSION_COUNT } from "@/lib/disqualifiedPlayers";
 import { comparePlayerEventOrder } from "./playerEventOrder";
 
@@ -10,26 +10,34 @@ interface TrackedSuspension {
   ended: boolean;
 }
 
-export function getActivePlayers(events: PlayerEvent[]): Set<ClientId> {
+export function getActivePlayers(
+  events: readonly GameEvent[],
+  lineups: readonly GameLineup[] = [],
+): Set<ClientId> {
   const active = new Set<ClientId>();
   const disqualified = new Set<ClientId>();
   const suspensionCounts = new Map<ClientId, number>();
   const suspensionsById = new Map<ClientId, TrackedSuspension>();
-  const sorted = [...events].sort(comparePlayerEventOrder);
-  let clearedForSecondHalf = false;
 
-  for (const event of sorted) {
+  const firstHalfLineup =
+    lineups.find((lineup) => lineup.half === "firstHalf")?.playerIds ?? [];
+  const secondHalfLineup =
+    lineups.find((lineup) => lineup.half === "secondHalf")?.playerIds ?? [];
+
+  for (const playerId of firstHalfLineup) {
+    active.add(playerId);
+  }
+
+  const sorted = [...events].sort(comparePlayerEventOrder);
+  const firstHalfEvents = sorted.filter((event) => event.half === "firstHalf");
+  const secondHalfEvents = sorted.filter(
+    (event) => event.half === "secondHalf",
+  );
+
+  const applyEvent = (event: GameEvent) => {
     if (event.eventType === "redCard") {
       disqualified.add(event.playerId);
       active.delete(event.playerId);
-    } else if (event.eventType === "startingPlayer") {
-      if (event.half === "secondHalf" && !clearedForSecondHalf) {
-        active.clear();
-        clearedForSecondHalf = true;
-      }
-      if (!disqualified.has(event.playerId)) {
-        active.add(event.playerId);
-      }
     } else if (event.eventType === "substitution") {
       active.delete(event.playerId);
       if (!disqualified.has(event.event.playerInId)) {
@@ -63,7 +71,8 @@ export function getActivePlayers(events: PlayerEvent[]): Set<ClientId> {
     } else if (event.eventType === "twoMinuteSuspensionEnded") {
       const suspension = suspensionsById.get(event.event.suspensionId);
       if (!suspension || suspension.ended) {
-        continue;
+        continueReturn();
+        return;
       }
       suspension.ended = true;
 
@@ -82,6 +91,25 @@ export function getActivePlayers(events: PlayerEvent[]): Set<ClientId> {
         active.add(suspension.servedById);
       }
     }
+  };
+
+  function continueReturn() {}
+
+  for (const event of firstHalfEvents) {
+    applyEvent(event);
+  }
+
+  if (secondHalfLineup.length > 0) {
+    active.clear();
+    for (const playerId of secondHalfLineup) {
+      if (!disqualified.has(playerId)) {
+        active.add(playerId);
+      }
+    }
+  }
+
+  for (const event of secondHalfEvents) {
+    applyEvent(event);
   }
 
   return active;

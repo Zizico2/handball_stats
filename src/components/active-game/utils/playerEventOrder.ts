@@ -1,9 +1,9 @@
-import type { PlayerEvent } from "@/datamodel";
+import type { GameEvent } from "@/datamodel";
 
 /** Ascending persisted order; optimistic events sort after persisted events. */
 export function comparePlayerEventOrder(
-  left: PlayerEvent,
-  right: PlayerEvent,
+  left: Pick<GameEvent, "id" | "sequence">,
+  right: Pick<GameEvent, "id" | "sequence">,
 ): number {
   if (left.sequence === null && right.sequence === null) {
     return left.id.localeCompare(right.id);

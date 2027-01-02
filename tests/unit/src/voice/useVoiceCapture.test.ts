@@ -26,9 +26,9 @@ function setup() {
     matcherId: "rules",
     context: { players: [{ name: "Alex", number: 7 }] },
     stamp: {
-      game_id: testClientId(1),
+      gameId: testClientId(1),
       half: "firstHalf" as const,
-      ellapsed_seconds: 41,
+      elapsedSeconds: 41,
     },
   };
   const states: VoiceState[] = [];
@@ -49,12 +49,12 @@ test("duplicate starts share one attempt and review retains the capture time", a
   expect(start).toHaveBeenCalledTimes(1);
   capture.finish();
   expect(session.finish).toHaveBeenCalledTimes(1);
-  options.stamp = { ...options.stamp, ellapsed_seconds: 53 };
+  options.stamp = { ...options.stamp, elapsedSeconds: 53 };
   result.resolve(" 7 goal ");
   await pending;
   expect(states.at(-1)).toMatchObject({
     phase: "review",
-    stamp: { ellapsed_seconds: 41 },
+    stamp: { elapsedSeconds: 41 },
     transcript: "7 goal",
     match: { ok: true },
   });
@@ -110,10 +110,10 @@ test("a failed remote match falls back to Rules with the original time", async (
       "7 goal",
       {
         ok: true,
-        draft: { player: 7, event: { goal: true } },
+        draft: { player: 7, event: { outcome: "goal" } },
         notes: [
           "Online matching failed. Matched with Rules.",
-          "Position was not said",
+          "Shot origin was not said",
         ],
       },
     ],
@@ -134,7 +134,7 @@ test("a failed remote match falls back to Rules with the original time", async (
     expect(states.at(-1)).toMatchObject({
       phase: "review",
       transcript,
-      stamp: { ellapsed_seconds: 41 },
+      stamp: { elapsedSeconds: 41 },
       match,
     });
   }

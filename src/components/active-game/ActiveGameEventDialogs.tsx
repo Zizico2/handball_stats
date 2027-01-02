@@ -29,7 +29,13 @@ import {
   type Event,
   type eventMachine,
 } from "@/event_form_fsm";
-import { eventLabels } from "@/lib/display/eventLabels";
+import {
+  eventLabels,
+  SHOT_AIM_LABELS,
+  SHOT_OUTCOME_LABELS,
+  SHOT_SITUATION_LABELS,
+  SHOT_ZONE_LABELS,
+} from "@/lib/display/eventLabels";
 
 type EventMachineSnapshot = SnapshotFrom<typeof eventMachine>;
 type EventMachineSend = ActorRefFrom<typeof eventMachine>["send"];
@@ -172,15 +178,17 @@ export function ActiveGameEventDialogs({
   const draft = state.context.playerEvent;
   const summaryDetails: string[] = [];
   if (draft.eventType === "shot" && draft.event) {
-    for (const value of Object.values(draft.event)) {
-      if (value === undefined || value === null) continue;
-      summaryDetails.push(
-        typeof value === "boolean"
-          ? value
-            ? "Goal"
-            : "No goal"
-          : String(value).replace(/([a-z])([A-Z])/g, "$1 $2"),
-      );
+    if (draft.event.outcome) {
+      summaryDetails.push(SHOT_OUTCOME_LABELS[draft.event.outcome]);
+    }
+    if (draft.event.situation && draft.event.situation !== "openPlay") {
+      summaryDetails.push(SHOT_SITUATION_LABELS[draft.event.situation]);
+    }
+    if (draft.event.zone) {
+      summaryDetails.push(SHOT_ZONE_LABELS[draft.event.zone]);
+    }
+    if (draft.event.aim) {
+      summaryDetails.push(SHOT_AIM_LABELS[draft.event.aim]);
     }
   } else if (draft.eventType === "substitution" && draft.event?.playerInId) {
     summaryDetails.push(getPlayerLabel(draft.event.playerInId));
@@ -195,10 +203,8 @@ export function ActiveGameEventDialogs({
     state.context.quickGoal
       ? "Goal"
       : draft.eventType
-        ? draft.eventType === "startingPlayer"
-          ? "Starting lineup"
-          : eventLabels[draft.eventType]
-        : draft.eventGroup,
+        ? eventLabels[draft.eventType]
+        : state.context.eventGroup,
     draft.playerId != null ? getPlayerLabel(draft.playerId) : null,
     ...summaryDetails,
   ]
@@ -319,13 +325,13 @@ export function ActiveGameEventDialogs({
             }}
           />
           <PickShotDirectionDialog
-            open={state.matches("pickingShotDirection")}
+            open={state.matches("pickingShotTarget")}
             onPick={(pick) => {
               if (dialogsLocked) {
                 return;
               }
               if (pick) {
-                send({ type: "PICK_SHOT_DIRECTION", pick });
+                send({ type: "PICK_SHOT_TARGET", pick });
               } else {
                 cancel();
               }
@@ -345,20 +351,10 @@ export function ActiveGameEventDialogs({
             }}
           />
           <PickShotPositionDialog
-            open={state.matches("pickingShotPosition")}
-            onPickShotPosition={(position) => {
-              if (dialogsLocked) {
-                return;
-              }
-              if (position) {
-                send({ type: "PICK_SHOT_POSITION", position });
-              } else {
-                cancel();
-              }
-            }}
-            onSkip={() => {
+            open={state.matches("pickingShotOrigin")}
+            onPickOrigin={(origin) => {
               if (!dialogsLocked) {
-                send({ type: "PICK_SHOT_POSITION", position: null });
+                send({ type: "PICK_SHOT_ORIGIN", origin });
               }
             }}
           />

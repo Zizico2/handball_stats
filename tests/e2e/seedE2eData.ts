@@ -17,27 +17,6 @@ const GAME = {
   createdAt: "2026-01-15T10:00:00.000Z",
 } as const;
 
-const STARTING_EVENTS = [
-  {
-    id: testClientId(21),
-    playerId: PLAYERS[0].id,
-    game_id: E2E_GAME_ID,
-    ellapsed_seconds: 0,
-    half: "firstHalf" as const,
-    eventType: "startingPlayer" as const,
-    eventGroup: "substitution" as const,
-  },
-  {
-    id: testClientId(22),
-    playerId: PLAYERS[1].id,
-    game_id: E2E_GAME_ID,
-    ellapsed_seconds: 0,
-    half: "firstHalf" as const,
-    eventType: "startingPlayer" as const,
-    eventGroup: "substitution" as const,
-  },
-];
-
 async function expectOk(
   response: Awaited<ReturnType<APIRequestContext["post"]>>,
 ) {
@@ -79,8 +58,8 @@ export async function seedE2eData(request: APIRequestContext): Promise<void> {
   );
   await expectOk(await request.put(`${collections}/games`, { data: [GAME] }));
   await expectOk(
-    await request.post(`${collections}/player-events`, {
-      data: STARTING_EVENTS,
+    await request.put(`${collections}/game-lineups/${E2E_GAME_ID}/firstHalf`, {
+      data: { playerIds: PLAYERS.map((player) => player.id) },
     }),
   );
 }

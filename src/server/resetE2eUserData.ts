@@ -5,9 +5,8 @@ import * as schema from "@/db/schema";
 export async function resetE2eUserData(db: AppDb, userId: string) {
   await db.batch([
     db.delete(schema.activeGame).where(eq(schema.activeGame.userId, userId)),
-    db
-      .delete(schema.playerEvents)
-      .where(eq(schema.playerEvents.userId, userId)),
+    db.delete(schema.gameEvents).where(eq(schema.gameEvents.userId, userId)),
+    db.delete(schema.gameLineups).where(eq(schema.gameLineups.userId, userId)),
     db.delete(schema.gamePlayers).where(eq(schema.gamePlayers.userId, userId)),
     db.delete(schema.games).where(eq(schema.games.userId, userId)),
     db

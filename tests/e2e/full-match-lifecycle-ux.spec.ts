@@ -98,10 +98,10 @@ test.describe("full match lifecycle", () => {
     await attack.click();
     await page.getByRole("button", { name: "Shot" }).click();
     await page.getByRole("button", { name: /#7/ }).click();
-    await page.getByRole("button", { name: "9m+" }).click();
+    await page.getByRole("button", { name: "9m", exact: true }).click();
     await page.getByRole("button", { name: "Top left" }).click();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
-    await expect(page.getByText(/on target/)).toBeVisible({
+    await expect(page.getByText(/Goal · 9m · Top left/)).toBeVisible({
       timeout: 15_000,
     });
 
@@ -144,7 +144,7 @@ test.describe("full match lifecycle", () => {
       timeout: 15_000,
     });
     await expect(page.getByText(/1 goals?/)).toBeVisible();
-    await expect(page.getByText(/5 logged events/)).toBeVisible();
+    await expect(page.getByText(/1 logged event\b/)).toBeVisible();
 
     await page.getByRole("link", { name: "Back to past games" }).click();
     await expect(
@@ -157,7 +157,7 @@ test.describe("full match lifecycle", () => {
         .filter({ has: pastGame })
         .getByText(/1 goals?/),
     ).toBeVisible();
-    await expect(pastGame.getByText(/5 events/)).toBeVisible();
+    await expect(pastGame.getByText(/1 events?/)).toBeVisible();
 
     await pastGame.click();
     await expect(page).toHaveURL(/\/past-games\/[0-9a-f-]{36}$/);
@@ -175,7 +175,6 @@ test.describe("full match lifecycle", () => {
       .split(/\r?\n/)
       .find((row) => row.split(",").includes("shot"));
     expect(shotRow).toBeDefined();
-    expect(shotRow).toContain("OnTarget");
-    expect(shotRow?.toLowerCase()).toContain("true");
+    expect(shotRow).toContain(",goal,openPlay,9m,TopLeft,");
   });
 });

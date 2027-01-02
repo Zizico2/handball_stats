@@ -8,30 +8,33 @@ import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type {
   ActiveGame,
   Game,
+  GameEvent,
+  GameLineup,
   GamePlayer,
-  PlayerEvent,
   QuickSubPair,
   Team,
   TeamPlayer,
 } from "@/datamodel";
 import {
   activeGameSchema,
+  gameEventSchema,
+  gameLineupSchema,
   gamePlayerSchema,
   gameSchema,
-  playerEventSchema,
+  isPlayerGameEvent,
   quickSubPairSchema,
   teamPlayerSchema,
   teamSchema,
 } from "@/datamodel";
 import {
   type CollectionQueryFns,
+  createGameEventsMutation,
   createGamesMutation,
-  createPlayerEventsMutation,
   createQuickSubPairsMutation,
   createTeamPlayersMutation,
   createTeamsMutation,
   deleteActiveGameMutation,
-  deletePlayerEventsMutation,
+  deleteGameEventsMutation,
   deleteQuickSubPairsMutation,
   deleteTeamPlayersMutation,
   deleteTeamsMutation,
@@ -44,7 +47,8 @@ function queryFnsFor(client: DbClient): CollectionQueryFns {
 }
 
 const ACTIVE_GAME_QUERY_KEY = ["active-game"] as const;
-const PLAYER_EVENTS_QUERY_KEY = ["player-events"] as const;
+const GAME_EVENTS_QUERY_KEY = ["game-events"] as const;
+const GAME_LINEUPS_QUERY_KEY = ["game-lineups"] as const;
 
 /** How soon other tabs and devices see a clock or event change. */
 export const ACTIVE_GAME_POLL_MS = 2000;
@@ -58,8 +62,8 @@ function hasActiveGameInCache(queryClient: QueryClient): boolean {
 const syncedQueryClients = new WeakSet<QueryClient>();
 
 /**
- * Coordinates player-event polling and refetches with active-game lifecycle
- * and clock/phase changes on the shared QueryClient.
+ * Coordinates game-event and lineup polling/refetches with active-game
+ * lifecycle and clock/phase changes on the shared QueryClient.
  */
 function ensureActiveGameEventSync(queryClient: QueryClient) {
   if (syncedQueryClients.has(queryClient)) {
@@ -104,18 +108,18 @@ function ensureActiveGameEventSync(queryClient: QueryClient) {
     }
 
     const eventsQuery = queryClient.getQueryCache().find({
-      queryKey: PLAYER_EVENTS_QUERY_KEY,
+      queryKey: GAME_EVENTS_QUERY_KEY,
       exact: true,
     });
-    if (!eventsQuery) {
-      return;
-    }
+    const lineupsQuery = queryClient.getQueryCache().find({
+      queryKey: GAME_LINEUPS_QUERY_KEY,
+      exact: true,
+    });
 
     if (!wasInitialized) {
-      // Re-evaluate player-events refetchInterval in case player-events loaded
-      // before active-game populated the cache.
       if (nextActiveGame !== null) {
-        eventsQuery.setState({});
+        eventsQuery?.setState({});
+        lineupsQuery?.setState({});
       }
       return;
     }
@@ -132,20 +136,24 @@ function ensureActiveGameEventSync(queryClient: QueryClient) {
       (prevActiveGame === null && nextActiveGame !== null)
     ) {
       void queryClient.refetchQueries({
-        queryKey: PLAYER_EVENTS_QUERY_KEY,
+        queryKey: GAME_EVENTS_QUERY_KEY,
+        type: "active",
+      });
+      void queryClient.refetchQueries({
+        queryKey: GAME_LINEUPS_QUERY_KEY,
         type: "active",
       });
       return;
     }
 
     if (prevActiveGame !== null && nextActiveGame === null) {
-      // Match ended: stop player-events polling immediately.
-      eventsQuery.setState({});
+      eventsQuery?.setState({});
+      lineupsQuery?.setState({});
     }
   });
 }
 
-export const playerEventsCollection = collectionOptions(
+export const gameEventsCollection = collectionOptions(
   "game-events",
   (client) => {
     const queryFns = queryFnsFor(client);
@@ -157,29 +165,34 @@ export const playerEventsCollection = collectionOptions(
 
     return queryCollectionOptions({
       id: "game-events",
-      queryKey: [...PLAYER_EVENTS_QUERY_KEY],
+      queryKey: [...GAME_EVENTS_QUERY_KEY],
       queryClient,
-      schema: playerEventSchema,
-      getKey: (item: PlayerEvent) => item.id,
+      schema: gameEventSchema,
+      getKey: (item: GameEvent) => item.id,
       queryFn: async () => {
         if (inFlightWrites > 0 && pendingMutationRefetches === 0) {
-          const cached = queryClient.getQueryData<PlayerEvent[]>(
-            PLAYER_EVENTS_QUERY_KEY,
+          const cached = queryClient.getQueryData<GameEvent[]>(
+            GAME_EVENTS_QUERY_KEY,
           );
           if (cached !== undefined) {
             return cached;
           }
         }
-        return queryFns.listPlayerEventsQuery();
+        return queryFns.listGameEventsQuery();
       },
       refetchInterval: () =>
         hasActiveGameInCache(queryClient) ? ACTIVE_GAME_POLL_MS : false,
       onInsert: async ({ transaction, collection }) => {
-        const newItems = transaction.mutations.map((m) => m.modified);
+        const newItems = transaction.mutations
+          .map((m) => m.modified)
+          .filter(isPlayerGameEvent);
+        if (newItems.length !== transaction.mutations.length) {
+          throw new Error("Score events must be recorded via recordScore");
+        }
         inFlightWrites++;
-        let persistedItems: PlayerEvent[];
+        let persistedItems: GameEvent[];
         try {
-          persistedItems = await createPlayerEventsMutation(newItems);
+          persistedItems = await createGameEventsMutation(newItems);
         } finally {
           inFlightWrites--;
         }
@@ -189,7 +202,7 @@ export const playerEventsCollection = collectionOptions(
         transaction.mutations.forEach((mutation) => {
           const persisted = persistedById.get(mutation.modified.id);
           if (!persisted) {
-            throw new Error("Server response omitted an inserted player event");
+            throw new Error("Server response omitted an inserted game event");
           }
           mutation.modified = persisted;
         });
@@ -204,7 +217,7 @@ export const playerEventsCollection = collectionOptions(
         const ids = transaction.mutations.map((m) => m.key);
         inFlightWrites++;
         try {
-          await deletePlayerEventsMutation(ids);
+          await deleteGameEventsMutation(ids);
         } finally {
           inFlightWrites--;
         }
@@ -215,6 +228,26 @@ export const playerEventsCollection = collectionOptions(
           pendingMutationRefetches--;
         }
       },
+    });
+  },
+);
+
+export const gameLineupsCollection = collectionOptions(
+  "game-lineups",
+  (client) => {
+    const queryFns = queryFnsFor(client);
+    const queryClient = client.requireDependency<QueryClient>("queryClient");
+    ensureActiveGameEventSync(queryClient);
+
+    return queryCollectionOptions({
+      id: "game-lineups",
+      queryKey: [...GAME_LINEUPS_QUERY_KEY],
+      queryClient,
+      schema: gameLineupSchema,
+      getKey: (item: GameLineup) => `${item.gameId}:${item.half}`,
+      queryFn: () => queryFns.listGameLineupsQuery(),
+      refetchInterval: () =>
+        hasActiveGameInCache(queryClient) ? ACTIVE_GAME_POLL_MS : false,
     });
   },
 );
@@ -255,10 +288,12 @@ export const archivedPlayersCollection = collectionOptions(
     });
   },
 );
+
 export const archivedPlayersLiveQuery = {
   query: (q: InitialQueryBuilder) =>
     q.from({ player: archivedPlayersCollection }),
 };
+
 export const teamPlayersCollection = collectionOptions(
   "team-players",
   (client) => {
@@ -356,15 +391,7 @@ export function keepNewestClock(
 ): ActiveGame[] {
   return incoming.map((next) => {
     if (!current || current.gameId !== next.gameId) return next;
-    // A response can contain a newer clock but an older append-only score log.
-    const latest = current.clock.version > next.clock.version ? current : next;
-    const events =
-      (current.matchEvents?.length ?? 0) > (next.matchEvents?.length ?? 0)
-        ? current.matchEvents
-        : next.matchEvents;
-    return latest.matchEvents === events
-      ? latest
-      : { ...latest, matchEvents: events };
+    return current.clock.version > next.clock.version ? current : next;
   });
 }
 
@@ -402,8 +429,12 @@ export const activeGameCollection = collectionOptions(
   },
 );
 
-export const playerEventsLiveQuery = {
-  query: (q: InitialQueryBuilder) => q.from({ event: playerEventsCollection }),
+export const gameEventsLiveQuery = {
+  query: (q: InitialQueryBuilder) => q.from({ event: gameEventsCollection }),
+};
+
+export const gameLineupsLiveQuery = {
+  query: (q: InitialQueryBuilder) => q.from({ lineup: gameLineupsCollection }),
 };
 
 export const teamsLiveQuery = {
@@ -434,9 +465,10 @@ export const activeGameLiveQuery = {
 export function materializeCollections(client: DbClient) {
   return {
     activeGameCollection: client.collection(activeGameCollection),
+    gameEventsCollection: client.collection(gameEventsCollection),
+    gameLineupsCollection: client.collection(gameLineupsCollection),
     gamePlayersCollection: client.collection(gamePlayersCollection),
     gamesCollection: client.collection(gamesCollection),
-    playerEventsCollection: client.collection(playerEventsCollection),
     quickSubPairsCollection: client.collection(quickSubPairsCollection),
     archivedPlayersCollection: client.collection(archivedPlayersCollection),
     teamPlayersCollection: client.collection(teamPlayersCollection),
