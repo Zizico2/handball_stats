@@ -4,8 +4,9 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Section } from "@astryxdesign/core/Section";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
+import { Token } from "@astryxdesign/core/Token";
 import { useEffect, useState } from "react";
 import { Action as Button } from "@/components/ui/Court";
 import type { QuickSubPair, Team, TeamPlayer } from "@/datamodel";
@@ -186,7 +187,18 @@ export function TeamCard({
             .map((p) => (
               <ListItem
                 key={p.id}
-                label={<Text>{p.name}</Text>}
+                label={
+                  <Stack direction="horizontal" align="center" gap={1.5}>
+                    <StackItem size="fill">
+                      <Text>{p.name}</Text>
+                    </StackItem>
+                    {p.isGoalkeeper && (
+                      <StackItem size="static">
+                        <Token size="sm" color="teal" label="GK" />
+                      </StackItem>
+                    )}
+                  </Stack>
+                }
                 startContent={<strong>#{p.number}</strong>}
                 endContent={
                   <Stack direction="horizontal" gap={1}>

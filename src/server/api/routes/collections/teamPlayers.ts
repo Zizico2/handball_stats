@@ -24,8 +24,16 @@ import { idsSchema, teamPlayersArraySchema } from "./shared";
 const playerParam = zValidator("param", z.object({ id: clientIdSchema }));
 const restoreFields = z.object({ number: newPlayerNumberSchema.optional() });
 const editFields = restoreFields
-  .extend({ name: z.string().trim().min(1).optional() })
-  .refine((fields) => fields.name !== undefined || fields.number !== undefined);
+  .extend({
+    name: z.string().trim().min(1).optional(),
+    isGoalkeeper: z.boolean().optional(),
+  })
+  .refine(
+    (fields) =>
+      fields.name !== undefined ||
+      fields.number !== undefined ||
+      fields.isGoalkeeper !== undefined,
+  );
 
 async function listPlayers(userId: string, archived: boolean) {
   const db = await getDb();
@@ -63,7 +71,7 @@ function numberConflict() {
 async function changePlayer(
   userId: string,
   id: string,
-  fields: { name?: string; number?: number },
+  fields: { name?: string; number?: number; isGoalkeeper?: boolean },
   restore: boolean,
 ) {
   const db = await getDb();
@@ -144,7 +152,7 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
       const key = `${team.id}/${item.number}`;
       if (seen.has(key)) throw numberConflict();
       seen.add(key);
-      return sql`(${item.id},${team.id},${item.name},${item.number})`;
+      return sql`(${item.id},${team.id},${item.name},${item.number},${item.isGoalkeeper ? 1 : 0})`;
     });
     // Guard the entire import in the write statement so a concurrent tab can't
     // claim a shirt between validation and insertion. Both writes share one batch.
@@ -152,10 +160,10 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
       db
         .insert(schema.teamPlayers)
         .select(sql`
-          WITH incoming(client_id, team_id, name, number) AS (
+          WITH incoming(client_id, team_id, name, number, is_goalkeeper) AS (
             VALUES ${sql.join(values, sql`, `)}
           )
-          SELECT NULL, ${userId}, client_id, team_id, name, number, NULL
+          SELECT NULL, ${userId}, client_id, team_id, name, number, is_goalkeeper, NULL
           FROM incoming
           WHERE NOT EXISTS (
             SELECT 1 FROM incoming i
@@ -166,7 +174,7 @@ export const teamPlayersRoutes = new Hono<ApiEnv>()
         .returning({ id: schema.teamPlayers.id }),
       // Only new arrivals with unused match-day numbers join the active snapshot.
       db.insert(schema.gamePlayers).select(sql`
-        SELECT NULL, p.user_id, a.game_id, p.id, p.name, p.number
+        SELECT NULL, p.user_id, a.game_id, p.id, p.name, p.number, p.is_goalkeeper
         FROM team_players p
         JOIN active_game a ON a.user_id = p.user_id AND a.home_team_id = p.team_id
         WHERE p.user_id = ${userId} AND changes() > 0

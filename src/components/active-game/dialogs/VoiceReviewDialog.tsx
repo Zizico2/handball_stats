@@ -32,6 +32,7 @@ import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import {
   type ClientId,
   type EventGroup,
+  eventGroupFor,
   type PlayerEventDraft,
   type Shot,
   type ShotAim,
@@ -43,8 +44,8 @@ import {
   formatShotOutcome,
   resolveVoicePlayer,
   SHOT_AIM_LABELS,
-  SHOT_DIRECTION_LABELS,
-  SHOT_POSITION_LABELS,
+  SHOT_SITUATION_LABELS,
+  SHOT_ZONE_LABELS,
 } from "@/voice/describeVoiceEvent";
 import type { VoiceReview } from "../hooks/useVoiceInput";
 import { SuspensionWarningDialog } from "./SuspensionWarningDialog";
@@ -236,7 +237,8 @@ function ParsedEventCard({
   draft: PlayerEventDraft;
   players: VoiceReview["players"];
 }) {
-  const { color, Icon } = GROUP_META[draft.eventGroup];
+  const eventGroup = eventGroupFor(draft.eventType);
+  const { color, Icon } = GROUP_META[eventGroup];
   const shotOutcome =
     draft.eventType === "shot" ? formatShotOutcome(draft.event) : null;
 
@@ -254,14 +256,14 @@ function ParsedEventCard({
             size="sm"
             color={color}
             icon={<Icon size={14} aria-hidden />}
-            label={EVENT_GROUP_LABELS[draft.eventGroup]}
+            label={EVENT_GROUP_LABELS[eventGroup]}
           />
           {shotOutcome && (
             <Token
               size="sm"
               color={shotOutcome.tone}
               icon={
-                draft.eventType === "shot" && draft.event.goal ? (
+                draft.eventType === "shot" && draft.event.outcome === "goal" ? (
                   <Check size={14} aria-hidden />
                 ) : undefined
               }
@@ -388,32 +390,30 @@ function SubstitutionBody({
 }
 
 function ShotDetails({ shot }: { shot: Shot }) {
-  const showDirection =
-    !shot.goal && shot.direction === "OnTarget" && !shot.aim;
+  const originLabel =
+    shot.situation && shot.situation !== "openPlay"
+      ? SHOT_SITUATION_LABELS[shot.situation]
+      : shot.zone
+        ? SHOT_ZONE_LABELS[shot.zone]
+        : "Not set";
   return (
     <>
       <Divider />
       <Stack direction="horizontal" justify="between" align="center" gap={3}>
         <StackItem size="fill">
           <Stack gap={2}>
-            <DetailField
-              label="Position"
-              value={
-                shot.position ? SHOT_POSITION_LABELS[shot.position] : "Unknown"
-              }
-            />
+            <DetailField label="Origin" value={originLabel} />
+            {shot.situation === "fastBreak" && shot.zone && (
+              <DetailField label="Zone" value={SHOT_ZONE_LABELS[shot.zone]} />
+            )}
             {shot.aim && (
               <DetailField label="Target" value={SHOT_AIM_LABELS[shot.aim]} />
             )}
-            {showDirection && (
-              <DetailField
-                label="Direction"
-                value={SHOT_DIRECTION_LABELS[shot.direction]}
-              />
-            )}
           </Stack>
         </StackItem>
-        {shot.aim && <GoalAimPreview aim={shot.aim} goal={shot.goal} />}
+        {shot.aim && (
+          <GoalAimPreview aim={shot.aim} goal={shot.outcome === "goal"} />
+        )}
       </Stack>
     </>
   );

@@ -17,12 +17,12 @@ function redCard(id: number, playerId: ClientId): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
+    team: "us",
     playerId,
-    game_id: testClientId(100),
-    ellapsed_seconds: 60,
+    gameId: testClientId(100),
+    elapsedSeconds: 60,
     half: "firstHalf",
     eventType: "redCard",
-    eventGroup: "sanction",
   };
 }
 
@@ -30,12 +30,12 @@ function yellowCard(id: number, playerId: ClientId): PlayerEvent {
   return {
     id: testClientId(id),
     sequence: id,
+    team: "us",
     playerId,
-    game_id: testClientId(100),
-    ellapsed_seconds: 30,
+    gameId: testClientId(100),
+    elapsedSeconds: 30,
     half: "firstHalf",
     eventType: "yellowCard",
-    eventGroup: "sanction",
   };
 }
 
@@ -59,8 +59,9 @@ describe("getDisqualifiedParticipantId", () => {
   const meta = {
     id: testClientId(50),
     sequence: 50,
-    game_id: testClientId(100),
-    ellapsed_seconds: 90,
+    team: "us" as const,
+    gameId: testClientId(100),
+    elapsedSeconds: 90,
     half: "firstHalf" as const,
   };
 
@@ -70,42 +71,41 @@ describe("getDisqualifiedParticipantId", () => {
         ...meta,
         playerId: P4,
         eventType: "shot",
-        eventGroup: "attack",
-        event: { goal: true, direction: "OnTarget", position: "9m+" },
+        event: {
+          outcome: "goal",
+          situation: "openPlay",
+          zone: "9m",
+          aim: null,
+        },
       },
       {
         ...meta,
         playerId: P4,
         eventType: "substitution",
-        eventGroup: "substitution",
         event: { playerInId: P9 },
       },
       {
         ...meta,
         playerId: P9,
         eventType: "substitution",
-        eventGroup: "substitution",
         event: { playerInId: P4 },
       },
       {
         ...meta,
         playerId: P4,
         eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
         event: { servedById: P7 },
       },
       {
         ...meta,
         playerId: P7,
         eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
         event: { servedById: P4 },
       },
       {
         ...meta,
         playerId: P4,
         eventType: "redCard",
-        eventGroup: "sanction",
       },
     ];
 
@@ -119,14 +119,12 @@ describe("getDisqualifiedParticipantId", () => {
       ...meta,
       playerId: P7,
       eventType: "shot",
-      eventGroup: "attack",
-      event: { goal: true, direction: "OnTarget", position: "6m+" },
+      event: { outcome: "goal", situation: "openPlay", zone: "6m", aim: null },
     };
     const endSuspension: PlayerEvent = {
       ...meta,
       playerId: P4,
       eventType: "twoMinuteSuspensionEnded",
-      eventGroup: "sanction",
       event: { suspensionId: testClientId(50) },
     };
 
@@ -145,37 +143,36 @@ describe("getDisqualifiedDraftParticipant", () => {
       {
         player: 4,
         eventType: "shot",
-        eventGroup: "attack",
-        event: { goal: true, direction: "OnTarget", position: "9m+" },
+        event: {
+          outcome: "goal",
+          situation: "openPlay",
+          zone: "9m",
+          aim: null,
+        },
       },
       {
         player: 4,
         eventType: "substitution",
-        eventGroup: "substitution",
         event: { playerIn: 9 },
       },
       {
         player: 9,
         eventType: "substitution",
-        eventGroup: "substitution",
         event: { playerIn: 4 },
       },
       {
         player: 4,
         eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
         event: { servedBy: 7 },
       },
       {
         player: 7,
         eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
         event: { servedBy: 4 },
       },
       {
         player: 4,
         eventType: "redCard",
-        eventGroup: "sanction",
       },
     ];
 
@@ -188,13 +185,11 @@ describe("getDisqualifiedDraftParticipant", () => {
     const eligibleGoal: PlayerEventDraft = {
       player: 7,
       eventType: "shot",
-      eventGroup: "attack",
-      event: { goal: true, direction: "OnTarget", position: "6m+" },
+      event: { outcome: "goal", situation: "openPlay", zone: "6m", aim: null },
     };
     const endSuspension: PlayerEventDraft = {
       player: 4,
       eventType: "twoMinuteSuspensionEnded",
-      eventGroup: "sanction",
       event: { suspensionId: testClientId(50) },
     };
 
@@ -206,7 +201,7 @@ describe("getDisqualifiedDraftParticipant", () => {
     ).toBeNull();
   });
 
-  test("formats a clear disqualification message", () => {
+  test("formats disqualification message", () => {
     expect(formatDisqualifiedPlayerMessage(4)).toBe(
       "Player #4 is disqualified with a red card",
     );

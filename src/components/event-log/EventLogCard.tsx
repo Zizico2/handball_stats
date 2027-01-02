@@ -4,7 +4,13 @@ import { Pencil } from "lucide-react";
 import { isEditablePlayerEvent } from "@/components/active-game/dialogs/EditEventDialog";
 import { formatHalfLabel } from "@/components/event-log/eventDisplay";
 import type { ClientId, PlayerEvent } from "@/datamodel";
-import { eventLabels } from "@/lib/display/eventLabels";
+import {
+  eventLabels,
+  SHOT_AIM_LABELS,
+  SHOT_OUTCOME_LABELS,
+  SHOT_SITUATION_LABELS,
+  SHOT_ZONE_LABELS,
+} from "@/lib/display/eventLabels";
 import { formatMatchTime } from "@/lib/display/formatMatchTime";
 
 interface EventLogCardProps {
@@ -20,17 +26,15 @@ export function EventLogCard({
   editDisabled = false,
   onEditEvent,
 }: EventLogCardProps) {
-  const words = (s: string) =>
-    s.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
   const result =
     event.eventType === "shot"
       ? [
-          event.event.goal ? "Goal" : "No goal",
-          event.event.position ? words(event.event.position) : null,
-          event.event.goal && event.event.position === null && !event.event.aim
-            ? null
-            : words(event.event.direction),
-          event.event.aim && words(event.event.aim),
+          SHOT_OUTCOME_LABELS[event.event.outcome],
+          event.event.situation && event.event.situation !== "openPlay"
+            ? SHOT_SITUATION_LABELS[event.event.situation]
+            : null,
+          event.event.zone ? SHOT_ZONE_LABELS[event.event.zone] : null,
+          event.event.aim ? SHOT_AIM_LABELS[event.event.aim] : null,
         ]
           .filter(Boolean)
           .join(" · ")
@@ -42,13 +46,16 @@ export function EventLogCard({
 
   const canEdit = Boolean(onEditEvent && isEditablePlayerEvent(event));
   const needsShotDetails =
-    canEdit && event.eventType === "shot" && event.event.position === null;
+    canEdit &&
+    event.eventType === "shot" &&
+    event.event.situation === null &&
+    event.event.zone === null;
 
   return (
     <ListItem
-      startContent={<strong>{formatMatchTime(event.ellapsed_seconds)}</strong>}
+      startContent={<strong>{formatMatchTime(event.elapsedSeconds)}</strong>}
       label={
-        <span>{`${getPlayerLabel(event.playerId)} · ${event.eventType === "startingPlayer" ? "Starting lineup" : eventLabels[event.eventType]}`}</span>
+        <span>{`${getPlayerLabel(event.playerId)} · ${eventLabels[event.eventType]}`}</span>
       }
       description={
         <small>
@@ -62,8 +69,8 @@ export function EventLogCard({
           <Pencil size={15} aria-hidden="true" />
         ) : undefined
       }
-      isDisabled={canEdit ? editDisabled : false}
-      onClick={canEdit && onEditEvent ? () => onEditEvent(event) : undefined}
+      isDisabled={canEdit && editDisabled}
+      onClick={canEdit ? () => onEditEvent?.(event) : undefined}
     />
   );
 }

@@ -1,12 +1,16 @@
 import { hc, parseResponse } from "hono/client";
-import type { ScoreCommand } from "@/datamodel";
+import type { MatchHalf, PutGameLineupBody, ScoreCommand } from "@/datamodel";
 import {
   type ActiveGame,
   activeGameSchema,
   activeGameStateSchema,
   type ClientId,
   type Game,
+  type GameEvent,
+  type GameLineup,
   type GamePlayer,
+  gameEventSchema,
+  gameLineupSchema,
   gamePlayerSchema,
   gameSchema,
   type MatchClockCommand,
@@ -14,7 +18,6 @@ import {
   matchClockCommandResultSchema,
   type PatchPlayerEventBody,
   type PlayerEvent,
-  playerEventSchema,
   type QuickSubPair,
   quickSubPairSchema,
   type StartGameBody,
@@ -46,7 +49,8 @@ async function withServerTime<T extends { serverNowMs: number }>(
 }
 
 export type CollectionQueryFns = {
-  listPlayerEventsQuery: () => Promise<PlayerEvent[]>;
+  listGameEventsQuery: () => Promise<GameEvent[]>;
+  listGameLineupsQuery: () => Promise<GameLineup[]>;
   listTeamsQuery: () => Promise<Team[]>;
   listArchivedPlayersQuery: () => Promise<TeamPlayer[]>;
   listTeamPlayersQuery: () => Promise<TeamPlayer[]>;
@@ -58,11 +62,18 @@ export type CollectionQueryFns = {
 
 export function createCollectionQueries(client: ApiClient): CollectionQueryFns {
   return {
-    async listPlayerEventsQuery() {
-      return playerEventSchema
+    async listGameEventsQuery() {
+      return gameEventSchema
         .array()
         .parse(
-          await parseResponse(client.api.collections["player-events"].$get()),
+          await parseResponse(client.api.collections["game-events"].$get()),
+        );
+    },
+    async listGameLineupsQuery() {
+      return gameLineupSchema
+        .array()
+        .parse(
+          await parseResponse(client.api.collections["game-lineups"].$get()),
         );
     },
     async listTeamsQuery() {
@@ -121,31 +132,32 @@ export const collectionQueries = createCollectionQueries(apiClient);
 
 export const {
   listActiveGameQuery,
+  listGameEventsQuery,
+  listGameLineupsQuery,
   listGamePlayersQuery,
   listGamesQuery,
-  listPlayerEventsQuery,
   listQuickSubPairsQuery,
   listTeamPlayersQuery,
   listTeamsQuery,
 } = collectionQueries;
 
-export async function createPlayerEventsMutation(items: PlayerEvent[]) {
-  return playerEventSchema
+export async function createGameEventsMutation(items: PlayerEvent[]) {
+  return gameEventSchema
     .array()
     .parse(
       await parseResponse(
-        apiClient.api.collections["player-events"].$post({ json: items }),
+        apiClient.api.collections["game-events"].$post({ json: items }),
       ),
     );
 }
 
-export async function updatePlayerEventMutation(
+export async function updateGameEventMutation(
   id: ClientId,
   json: PatchPlayerEventBody,
 ) {
-  return playerEventSchema.parse(
+  return gameEventSchema.parse(
     await parseResponse(
-      apiClient.api.collections["player-events"][":id"].$patch({
+      apiClient.api.collections["game-events"][":id"].$patch({
         param: { id },
         json,
       }),
@@ -153,9 +165,24 @@ export async function updatePlayerEventMutation(
   );
 }
 
-export async function deletePlayerEventsMutation(ids: ClientId[]) {
+export async function deleteGameEventsMutation(ids: ClientId[]) {
   await parseResponse(
-    apiClient.api.collections["player-events"].$delete({ json: ids }),
+    apiClient.api.collections["game-events"].$delete({ json: ids }),
+  );
+}
+
+export async function saveGameLineupMutation(
+  gameId: ClientId,
+  half: MatchHalf,
+  json: PutGameLineupBody,
+) {
+  return gameLineupSchema.parse(
+    await parseResponse(
+      apiClient.api.collections["game-lineups"][":gameId"][":half"].$put({
+        param: { gameId, half },
+        json,
+      }),
+    ),
   );
 }
 
@@ -192,7 +219,7 @@ export async function createTeamPlayersMutation(items: TeamPlayer[]) {
 
 export async function updatePlayer(
   id: ClientId,
-  json: Pick<TeamPlayer, "name" | "number">,
+  json: Partial<Pick<TeamPlayer, "name" | "number" | "isGoalkeeper">>,
 ) {
   await parseResponse(
     apiClient.api.collections["team-players"][":id"].$patch({
@@ -201,6 +228,7 @@ export async function updatePlayer(
     }),
   );
 }
+
 export async function restorePlayer(id: ClientId, number: number) {
   await parseResponse(
     apiClient.api.collections["team-players"][":id"].restore.$post({
@@ -250,6 +278,7 @@ export async function recordScoreMutation(gameId: string, json: ScoreCommand) {
     }),
   );
 }
+
 export async function startGameMutation(body: StartGameBody) {
   return startGameResultSchema.parse(
     await parseResponse(

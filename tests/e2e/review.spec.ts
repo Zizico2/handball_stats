@@ -38,6 +38,7 @@ for (const width of [1366, 390, 360])
           id: testClientId(i + 10),
           number: i + 1,
           teamId: E2E_TEAM_ID,
+          isGoalkeeper: i === 0 || i === 11,
         })),
       }),
     ).toBeOK();
@@ -134,7 +135,7 @@ for (const width of [1366, 390, 360])
       "Top left",
       "Top center",
       "Top right",
-      "Off target",
+      "Missed",
       "Blocked",
       "Post",
     ]) {
@@ -145,6 +146,9 @@ for (const width of [1366, 390, 360])
     await shot("goal");
     await click("Goal");
     await shot("recorded");
+    await page.getByRole("button", { name: /Edit #1 Leonor/ }).click();
+    await shot("edit-shot");
+    await click("Close");
     await click("Pause");
     await shot("pause");
     await click("Resume");

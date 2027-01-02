@@ -1,10 +1,10 @@
 import { EventLog } from "@/components/event-log/EventLog";
-import type { ClientId, MatchEvent, PlayerEvent } from "@/datamodel";
+import type { ClientId, GameEvent, GameLineup } from "@/datamodel";
 import { buildPlayerLabelByIdMap } from "@/lib/display/formatPlayerLabel";
 
 interface PastGameEventLogProps {
-  matchEvents?: MatchEvent[];
-  events: PlayerEvent[];
+  events: GameEvent[];
+  lineups?: GameLineup[];
   players: Array<{
     id: ClientId;
     name: string;
@@ -13,14 +13,14 @@ interface PastGameEventLogProps {
 }
 
 export function PastGameEventLog({
-  matchEvents,
   events,
+  lineups,
   players,
 }: PastGameEventLogProps) {
   return (
     <EventLog
-      matchEvents={matchEvents}
       events={events}
+      lineups={lineups}
       playerLabels={buildPlayerLabelByIdMap(players)}
     />
   );

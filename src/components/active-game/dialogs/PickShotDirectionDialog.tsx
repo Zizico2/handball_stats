@@ -1,24 +1,16 @@
 import { Grid } from "@astryxdesign/core/Grid";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Action as Button } from "@/components/ui/Court";
-import type { ShotAim, ShotDirectionFields } from "@/datamodel";
 import { shotAimSchema } from "@/datamodel";
-
-const SHOT_AIM_LABELS: Record<ShotAim, string> = {
-  TopLeft: "Top left",
-  TopCenter: "Top center",
-  TopRight: "Top right",
-  MiddleLeft: "Middle left",
-  MiddleCenter: "Middle center",
-  MiddleRight: "Middle right",
-  BottomLeft: "Bottom left",
-  BottomCenter: "Bottom center",
-  BottomRight: "Bottom right",
-};
+import type { ShotTargetPick } from "@/event_form_fsm";
+import {
+  SHOT_AIM_LABELS,
+  SHOT_OUTCOME_LABELS,
+} from "@/lib/display/eventLabels";
 
 interface PickShotDirectionDialogProps {
   open: boolean;
-  onPick: (pick: ShotDirectionFields | null) => void;
+  onPick: (pick: ShotTargetPick | null) => void;
 }
 
 export function PickShotDirectionDialog({
@@ -35,17 +27,23 @@ export function PickShotDirectionDialog({
             key={aim}
             tile
             aria-label={SHOT_AIM_LABELS[aim]}
-            onClick={() => onPick({ direction: "OnTarget", aim })}
+            onClick={() => onPick({ onTarget: true, aim })}
           >
             {SHOT_AIM_LABELS[aim]}
           </Button>
         ))}
       </Grid>
-      {(["OffTarget", "Blocked", "Post"] as const).map((direction) => (
-        <Button tile key={direction} onClick={() => onPick({ direction })}>
-          {direction === "OffTarget" ? "Off target" : direction}
-        </Button>
-      ))}
+      <Grid columns={3} gap={1}>
+        {(["missed", "blocked", "post"] as const).map((outcome) => (
+          <Button
+            tile
+            key={outcome}
+            onClick={() => onPick({ onTarget: false, outcome })}
+          >
+            {SHOT_OUTCOME_LABELS[outcome]}
+          </Button>
+        ))}
+      </Grid>
     </Stack>
   );
 }

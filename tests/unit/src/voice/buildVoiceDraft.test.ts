@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
   clientIdSchema,
+  eventGroupFor,
+  isShotOnTarget,
   playerEventDraftSchema,
   playerEventSchema,
+  shotOutcomeSchema,
 } from "@/datamodel";
 import {
   transcriptMatchSchema,
@@ -33,9 +36,9 @@ const neutral: VoiceExtraction = {
   player: 7,
   playerIn: null,
   servedBy: null,
-  goal: null,
-  position: null,
-  direction: null,
+  outcome: null,
+  situation: null,
+  zone: null,
   aim: null,
   notes: [],
 };
@@ -46,43 +49,24 @@ function shot(fields: Partial<VoiceExtraction>) {
   return match({ eventType: "shot", ...fields });
 }
 
-test("drafts exclude lineup and persistence fields while stored events retain them", () => {
-  const draft = {
-    eventType: "startingPlayer",
-    eventGroup: "substitution",
-    player: 7,
-  };
+test("drafts exclude persistence fields while stored events retain them", () => {
   const metadata = {
     id,
-    game_id: otherId,
-    half: "firstHalf",
-    ellapsed_seconds: 0,
+    gameId: otherId,
+    half: "firstHalf" as const,
+    elapsedSeconds: 0,
   };
-  expect(
-    voiceExtractionSchema.safeParse({ ...neutral, eventType: "startingPlayer" })
-      .success,
-  ).toBe(false);
-  expect(playerEventDraftSchema.safeParse(draft).success).toBe(false);
-  expect(
-    playerEventSchema.parse({
-      eventType: "startingPlayer",
-      eventGroup: "substitution",
-      playerId,
-      ...metadata,
-    }).sequence,
-  ).toBeNull();
-  const live = { eventType: "lostBall", eventGroup: "attack", player: 7 };
+  const live = { eventType: "lostBall", player: 7 };
   expect(
     playerEventDraftSchema.safeParse({ ...live, ...metadata }).success,
   ).toBe(false);
   const storedLive = {
-    eventType: "lostBall",
-    eventGroup: "attack",
+    eventType: "lostBall" as const,
     playerId,
   };
-  expect(playerEventSchema.parse({ ...storedLive, ...metadata })).toMatchObject(
-    storedLive,
-  );
+  const parsed = playerEventSchema.parse({ ...storedLive, ...metadata });
+  expect(parsed).toMatchObject(storedLive);
+  expect(parsed.sequence).toBeNull();
 });
 
 test("rejects malformed, fractional, unclear and unknown player inputs", () => {
@@ -106,13 +90,13 @@ for (const [eventType, eventGroup] of [
   ["provoked2min", "attack"],
   ["travelling", "attack"],
   ["dribbleFault", "attack"],
-  ["forcing", "attack"],
+  ["offensiveFoul", "attack"],
   ["lostBall", "attack"],
   ["interception", "defense"],
   ["sevenMeterConceded", "defense"],
   ["oneOnOneLost", "defense"],
   ["blockedShot", "defense"],
-  ["offensiveFoul", "defense"],
+  ["offensiveFoulDrawn", "defense"],
   ["redCard", "sanction"],
   ["yellowCard", "sanction"],
 ] as const) {
@@ -121,83 +105,77 @@ for (const [eventType, eventGroup] of [
     expect(result.ok && result.draft).not.toHaveProperty("event");
     expect(result.ok && result.draft).toMatchObject({
       eventType,
-      eventGroup,
       player: 7,
     });
+    expect(eventGroupFor(eventType)).toBe(eventGroup);
   });
 }
 
 describe("shots", () => {
-  test("a goal implies on target and retains aim", () => {
-    expect(shot({ goal: true, position: "leftWing", aim: "TopLeft" })).toEqual({
-      ok: true,
-      draft: {
-        eventType: "shot",
-        eventGroup: "attack",
-        player: 7,
-        event: {
-          goal: true,
-          position: "leftWing",
-          direction: "OnTarget",
-          aim: "TopLeft",
-        },
-      },
-      notes: [],
-    });
-  });
-  for (const direction of [
-    "OnTarget",
-    "Blocked",
-    "OffTarget",
-    "Post",
-  ] as const) {
-    test(`${direction} alone never credits a goal`, () => {
-      expect(shot({ direction })).toMatchObject({
+  test("a goal with a court zone sets openPlay and retains aim", () => {
+    expect(shot({ outcome: "goal", zone: "leftWing", aim: "TopLeft" })).toEqual(
+      {
         ok: true,
-        draft: { event: { goal: false, direction, position: "other" } },
-        notes: ["Position was not said"],
+        draft: {
+          eventType: "shot",
+          player: 7,
+          event: {
+            outcome: "goal",
+            situation: "openPlay",
+            zone: "leftWing",
+            aim: "TopLeft",
+          },
+        },
+        notes: [],
+      },
+    );
+  });
+
+  for (const outcome of ["saved", "blocked", "missed", "post"] as const) {
+    test(`${outcome} without origin saves null origin with warning`, () => {
+      expect(shot({ outcome })).toMatchObject({
+        ok: true,
+        draft: {
+          event: { outcome, situation: null, zone: null, aim: null },
+        },
+        notes: ["Shot origin was not said"],
       });
     });
-    if (direction !== "OnTarget")
-      test(`rejects a ${direction} goal`, () => {
-        expect(shot({ direction, goal: true })).toEqual({
-          ok: false,
-          reason: "A goal must be on target",
-        });
-      });
   }
+
   test("requires an outcome", () => {
-    expect(shot({ goal: false })).toEqual({
+    expect(shot({})).toEqual({
       ok: false,
       reason:
         "Say whether the shot was scored, saved, missed, blocked or hit the post",
     });
   });
-  test("prioritizes court, position and discarded aim warnings over matcher notes", () => {
+
+  test("prioritizes court, origin and discarded aim warnings over matcher notes", () => {
     const result = shot({
-      direction: "Blocked",
+      outcome: "blocked",
       aim: "TopLeft",
       player: 12,
       notes: ["a", "b", "c", "d"],
     });
     expect(result.ok && result.draft).toEqual({
       eventType: "shot",
-      eventGroup: "attack",
       player: 12,
-      event: { direction: "Blocked", goal: false, position: "other" },
+      event: { outcome: "blocked", situation: null, zone: null, aim: null },
     });
     expect(result.ok && result.notes).toEqual([
       "#12 is not currently on court",
-      "Position was not said",
+      "Shot origin was not said",
       "Aim ignored for a shot that was not on target",
       "a",
     ]);
   });
+
   test("trims, deduplicates and limits matcher notes", () => {
     expect(
       shot({
-        goal: true,
-        position: "pivot",
+        outcome: "goal",
+        zone: "pivot",
         notes: ["", " a ", "a", "x".repeat(200), "b", "c", "d"],
       }),
     ).toMatchObject({ notes: ["a", "x".repeat(160), "b", "c"] });
@@ -207,7 +185,6 @@ describe("shots", () => {
 describe("substitutions", () => {
   const fields = { eventType: "substitution", playerIn: 12 } as const;
   const draft = {
-    eventGroup: "substitution",
     eventType: "substitution",
     player: 7,
     event: { playerIn: 12 },
@@ -307,7 +284,6 @@ describe("suspensions", () => {
   test("resolves either participant to the offender and rechecks the suspension", () => {
     const draft = {
       ...end,
-      eventGroup: "sanction",
       player: 7,
       event: { suspensionId: id },
     } as const;
@@ -344,22 +320,42 @@ describe("suspensions", () => {
   });
 });
 
-test("the full shot draft retains the direction schema's aim restriction", () => {
-  const draft = {
+test("the full shot draft retains aim and zone restrictions", () => {
+  const blockedWithAim = {
     eventType: "shot",
-    eventGroup: "attack",
     player: 7,
     event: {
-      direction: "Blocked",
+      outcome: "blocked",
+      situation: "openPlay",
+      zone: "pivot",
       aim: "TopLeft",
-      position: "pivot",
-      goal: false,
     },
   };
-  expect(playerEventDraftSchema.safeParse(draft).error?.issues).toMatchObject([
+  expect(
+    playerEventDraftSchema.safeParse(blockedWithAim).error?.issues,
+  ).toMatchObject([
     {
       path: ["event", "aim"],
-      message: "Aim may only be recorded for on-target shots",
+      message: "Aim may only be recorded for on-target shots (goal or saved)",
+    },
+  ]);
+
+  const sevenMeterWithZone = {
+    eventType: "shot",
+    player: 7,
+    event: {
+      outcome: "goal",
+      situation: "sevenMeter",
+      zone: "9m",
+      aim: null,
+    },
+  };
+  expect(
+    playerEventDraftSchema.safeParse(sevenMeterWithZone).error?.issues,
+  ).toMatchObject([
+    {
+      path: ["event", "zone"],
+      message: "Court zone does not apply to set-piece or empty-net shots",
     },
   ]);
 });
@@ -388,45 +384,45 @@ test("match failures require a reason and successes require a complete draft", (
     }).success,
   ).toBe(false);
 });
-test("every direction, goal and aim combination has the same draft and stored semantics", () => {
-  for (const direction of ["OnTarget", "Blocked", "OffTarget", "Post"])
-    for (const goal of [true, false])
-      for (const aim of [undefined, "TopLeft"]) {
-        const draft = {
-          player: 7,
-          eventType: "shot",
-          eventGroup: "attack",
-          event: { goal, direction, aim, position: "pivot" },
-        };
-        const valid = direction === "OnTarget" || (!goal && !aim);
-        expect(playerEventDraftSchema.safeParse(draft).success).toBe(valid);
-        const { player: _player, ...storedDraft } = draft;
-        expect(
-          playerEventSchema.safeParse({
-            ...storedDraft,
-            playerId,
-            id,
-            game_id: otherId,
-            half: "firstHalf",
-            ellapsed_seconds: 1,
-          }).success,
-        ).toBe(valid);
-      }
+test("every outcome and aim combination has the same draft and stored semantics", () => {
+  for (const outcome of shotOutcomeSchema.options)
+    for (const aim of [null, "TopLeft"] as const) {
+      const draft = {
+        player: 7,
+        eventType: "shot" as const,
+        event: {
+          outcome,
+          situation: "openPlay" as const,
+          zone: "pivot" as const,
+          aim,
+        },
+      };
+      const valid = isShotOnTarget(outcome) || aim === null;
+      expect(playerEventDraftSchema.safeParse(draft).success).toBe(valid);
+      const { player: _player, ...storedDraft } = draft;
+      expect(
+        playerEventSchema.safeParse({
+          ...storedDraft,
+          playerId,
+          id,
+          gameId: otherId,
+          half: "firstHalf",
+          elapsedSeconds: 1,
+        }).success,
+      ).toBe(valid);
+    }
 });
-test("live and persisted event definitions stay in sync", () => {
+test("live and persisted player event definitions stay in sync", () => {
   expect(playerEventSchema.options.map((s) => s.shape.eventType.value)).toEqual(
-    [
-      ...playerEventDraftSchema.options.map((s) => s.shape.eventType.value),
-      "startingPlayer",
-    ],
+    playerEventDraftSchema.options.map((s) => s.shape.eventType.value),
   );
 });
 test("rejects incompatible structured fields before constructing a draft", () => {
   for (const fields of [
-    { eventType: "yellowCard", goal: false },
+    { eventType: "yellowCard", outcome: "missed" },
     { eventType: "substitution", playerIn: 12, servedBy: 7 },
-    { eventType: "twoMinuteSuspension", position: "pivot" },
-    { eventType: "shot", goal: true, playerIn: 12 },
+    { eventType: "twoMinuteSuspension", zone: "pivot" },
+    { eventType: "shot", outcome: "goal", playerIn: 12 },
     { eventType: "twoMinuteSuspensionEnded", servedBy: 12 },
   ] as const)
     expect(match(fields)).toEqual({
@@ -462,7 +458,7 @@ describe("disqualified players", () => {
   test("blocks events involving a disqualified player as player, playerIn, or servedBy", () => {
     expect(
       match(
-        { eventType: "shot", player: 4, goal: true, position: "9m+" },
+        { eventType: "shot", player: 4, outcome: "goal", zone: "9m" },
         disqualifiedContext,
       ),
     ).toEqual({
@@ -484,7 +480,6 @@ describe("disqualified players", () => {
       validateDraftAgainstMatch(
         {
           eventType: "twoMinuteSuspension",
-          eventGroup: "sanction",
           player: 7,
           event: { servedBy: 4 },
         },
@@ -506,7 +501,6 @@ describe("disqualified players", () => {
       ok: true,
       draft: {
         eventType: "twoMinuteSuspensionEnded",
-        eventGroup: "sanction",
         player: 4,
         event: { suspensionId: id },
       },

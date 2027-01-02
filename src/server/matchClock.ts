@@ -13,7 +13,7 @@ import type {
   MatchClockCommand,
   MatchPhase,
 } from "@/datamodel";
-import { type AppDb, dbRowToActiveGame, dbRowToMatchEvent } from "@/db";
+import { type AppDb, dbRowToActiveGame } from "@/db";
 import * as schema from "@/db/schema";
 
 const { games } = schema;
@@ -21,7 +21,6 @@ const { games } = schema;
 function selectActiveGame(db: AppDb, userId: string) {
   return db
     .select({
-      event: schema.matchEvents,
       game: games,
       teamClientId: schema.teams.clientId,
     })
@@ -40,15 +39,7 @@ function selectActiveGame(db: AppDb, userId: string) {
         eq(schema.teams.id, schema.activeGame.homeTeamId),
       ),
     )
-    .leftJoin(
-      schema.matchEvents,
-      and(
-        eq(schema.matchEvents.userId, games.userId),
-        eq(schema.matchEvents.gameId, games.id),
-      ),
-    )
-    .where(eq(schema.activeGame.userId, userId))
-    .orderBy(schema.matchEvents.id);
+    .where(eq(schema.activeGame.userId, userId));
 }
 
 function toActiveGame(
@@ -56,12 +47,7 @@ function toActiveGame(
 ): ActiveGame | null {
   const row = rows.at(0);
   if (!row) return null;
-  const game = dbRowToActiveGame(row.game, row.teamClientId);
-  if (row.event)
-    game.matchEvents = rows.flatMap((r) =>
-      r.event ? [dbRowToMatchEvent(r.event)] : [],
-    );
-  return game;
+  return dbRowToActiveGame(row.game, row.teamClientId);
 }
 
 export async function loadActiveGame(
@@ -195,14 +181,13 @@ export async function applyMatchClockCommand(
   if (command.type === "returnToFirstHalf") {
     const [, updated, current] = await db.batch([
       db
-        .delete(schema.playerEvents)
+        .delete(schema.gameLineups)
         .where(
           and(
-            eq(schema.playerEvents.userId, userId),
-            eq(schema.playerEvents.half, "secondHalf"),
-            eq(schema.playerEvents.eventType, "startingPlayer"),
+            eq(schema.gameLineups.userId, userId),
+            eq(schema.gameLineups.half, "secondHalf"),
             inArray(
-              schema.playerEvents.gameId,
+              schema.gameLineups.gameId,
               db.select({ id: games.id }).from(games).where(whereTargetGame()),
             ),
           ),

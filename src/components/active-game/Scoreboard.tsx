@@ -6,9 +6,10 @@ import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { useMatch } from "@/components/MatchProvider";
 import { Action, Picker } from "@/components/ui/Court";
-import type { ActiveGame, ScoreCommand } from "@/datamodel";
+import type { ActiveGame, GameEvent, ScoreCommand } from "@/datamodel";
 import { getStaleMatchConflictMessage } from "@/lib/activeMatchSync";
 import { createClientId } from "@/lib/clientId";
+import { countGoals } from "@/lib/display/countGoals";
 import { matchScore } from "@/lib/display/score";
 import { recordScoreMutation } from "@/sdk/client";
 import { useAppCollections } from "@/useAppCollections";
@@ -25,17 +26,18 @@ const styles = stylex.create({
     paddingInline: 12,
   },
 });
+
 export function Scoreboard({
   game,
   name,
-  goals,
+  events,
   disabled,
   reductions,
   renderClock,
 }: {
   game: ActiveGame;
   name: string;
-  goals: number;
+  events: readonly GameEvent[];
   disabled: boolean;
   reductions: number;
   /** Renders the clock with the opponent-goal tile so both share one row. */
@@ -45,8 +47,9 @@ export function Scoreboard({
   const [note, setNote] = useState("");
   const { beginMatchSaving, markMatchSaved, markMatchFailed } =
     useMatch().actions;
-  const { activeGameCollection } = useAppCollections();
-  const score = matchScore(goals, game.matchEvents);
+  const { gameEventsCollection } = useAppCollections();
+  const goals = countGoals(events);
+  const score = matchScore(events);
   const names = { us: name, opponent: game.opponentName ?? "Opponent" };
   const sides: ScoreCommand["team"][] =
     game.isHome === false ? ["opponent", "us"] : ["us", "opponent"];
@@ -55,12 +58,12 @@ export function Scoreboard({
     beginMatchSaving();
     try {
       await recordScoreMutation(game.gameId, command);
-      await activeGameCollection.utils.refetch();
+      await gameEventsCollection.utils.refetch();
       setNote("");
       markMatchSaved();
     } catch (error) {
       if (getStaleMatchConflictMessage(error)) {
-        void activeGameCollection.utils.refetch();
+        void gameEventsCollection.utils.refetch();
         markMatchFailed("Score or half changed. Check the scoreboard.", null);
       } else markMatchFailed("Could not save score.", () => void save(command));
     }
@@ -148,8 +151,7 @@ export function Scoreboard({
           const base =
             side === "us"
               ? goals
-              : (game.matchEvents?.filter((e) => e.eventType === "opponentGoal")
-                  .length ?? 0);
+              : events.filter((e) => e.eventType === "opponentGoal").length;
           return (
             <Stack key={side} gap={1}>
               <Text type="large">

@@ -34,6 +34,7 @@ import {
   type ClientId,
   type EventGroup,
   type EventStamp,
+  isPlayerGameEvent,
   type PatchPlayerEventBody,
   type PlayerEvent,
   type PlayerEventDraft,
@@ -48,14 +49,13 @@ import {
   STALE_EVENT_REMOVED_MESSAGE,
 } from "@/lib/activeMatchSync";
 import { createClientId } from "@/lib/clientId";
-import { countGoals } from "@/lib/display/countGoals";
 import { matchScore, scoreLine } from "@/lib/display/score";
 import {
   formatDisqualifiedPlayerMessage,
   getDisqualifiedParticipantId,
 } from "@/lib/disqualifiedPlayers";
 import { hasUnresolvedMatchMutation } from "@/matchSync";
-import { updatePlayerEventMutation } from "@/sdk/client";
+import { saveGameLineupMutation, updateGameEventMutation } from "@/sdk/client";
 import { useAppCollections } from "@/useAppCollections";
 import type { DeepPartial } from "@/utils";
 
@@ -65,13 +65,13 @@ const ON_COURT_ATTRIBUTED_EVENTS = new Set<PlayerEvent["eventType"]>([
   "provoked2min",
   "travelling",
   "dribbleFault",
-  "forcing",
+  "offensiveFoul",
   "lostBall",
   "interception",
   "sevenMeterConceded",
   "oneOnOneLost",
   "blockedShot",
-  "offensiveFoul",
+  "offensiveFoulDrawn",
 ]);
 
 interface PendingExternalSuspensionAction {
@@ -102,6 +102,7 @@ function voiceDraftToPlayerEvent(
   const base = {
     id: createClientId(),
     sequence: null,
+    team: "us" as const,
     playerId: resolvePlayerId(draft.player),
     ...stamp,
   };
@@ -110,7 +111,6 @@ function voiceDraftToPlayerEvent(
     return {
       ...base,
       eventType: draft.eventType,
-      eventGroup: draft.eventGroup,
       event: { playerInId: resolvePlayerId(draft.event.playerIn) },
     };
   }
@@ -119,7 +119,6 @@ function voiceDraftToPlayerEvent(
     return {
       ...base,
       eventType: draft.eventType,
-      eventGroup: draft.eventGroup,
       event: { servedById: resolvePlayerId(draft.event.servedBy) },
     };
   }
@@ -128,7 +127,6 @@ function voiceDraftToPlayerEvent(
     return {
       ...base,
       eventType: draft.eventType,
-      eventGroup: draft.eventGroup,
       event: draft.event,
     };
   }
@@ -137,7 +135,6 @@ function voiceDraftToPlayerEvent(
     return {
       ...base,
       eventType: draft.eventType,
-      eventGroup: draft.eventGroup,
       event: draft.event,
     };
   }
@@ -145,7 +142,6 @@ function voiceDraftToPlayerEvent(
   return playerEventSchema.parse({
     ...base,
     eventType: draft.eventType,
-    eventGroup: draft.eventGroup,
   });
 }
 
@@ -185,6 +181,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     activeGame,
     activeGameData,
     activeGameEvents,
+    activeGameLineups,
     activePlayerIds,
     activeSuspensions,
     currentHalfForStarting,
@@ -198,15 +195,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     teamQuickSubPairs,
   } = useActiveGameData();
 
-  const score = matchScore(
-    countGoals(activeGameEvents),
-    activeGameData?.matchEvents,
-  );
+  const score = matchScore(activeGameEvents);
   const { activeHalf, eventElapsedSeconds, minutes, seconds } =
     useActiveGameControls({
       activeGameData,
-      eventCount:
-        activeGameEvents.length + (activeGameData?.matchEvents?.length ?? 0),
+      eventCount: activeGameEvents.length,
       firstHalfStartingPlayerIds,
       scoreLine: scoreLine(teamName ?? "Us", activeGameData ?? {}, score),
       secondHalfStartingPlayerIds,
@@ -228,7 +221,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     if (
       activePlayerIds.has(benchPrompt.playerId) ||
       disqualifiedPlayerIds.has(benchPrompt.playerId) ||
-      activeGameData?.gameId !== benchPrompt.stamp.game_id ||
+      activeGameData?.gameId !== benchPrompt.stamp.gameId ||
       activeHalf !== benchPrompt.stamp.half
     ) {
       setBenchPrompt(null);
@@ -245,7 +238,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   useEffect(() => {
     if (!lastUndone) return;
     if (
-      activeGameData?.gameId !== lastUndone.event.game_id ||
+      activeGameData?.gameId !== lastUndone.event.gameId ||
       activeHalf !== lastUndone.event.half
     ) {
       setLastUndone(null);
@@ -285,9 +278,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
                 setBenchPrompt({
                   playerId: tx.event.playerId,
                   stamp: {
-                    game_id: tx.event.game_id,
+                    gameId: tx.event.gameId,
                     half: tx.event.half,
-                    ellapsed_seconds: tx.event.ellapsed_seconds,
+                    elapsedSeconds: tx.event.elapsedSeconds,
                   },
                 });
               }
@@ -297,7 +290,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
                 markMatchFailed(conflictMessage, null);
                 return;
               }
-              console.error("Failed to persist player event", error);
+              console.error("Failed to persist game event", error);
               throw error;
             }
           },
@@ -329,8 +322,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         !activeGameData ||
         !activeHalf ||
         (stamp &&
-          (stamp.game_id !== activeGameData.gameId ||
-            stamp.half !== activeHalf))
+          (stamp.gameId !== activeGameData.gameId || stamp.half !== activeHalf))
       ) {
         return false;
       }
@@ -339,12 +331,12 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       try {
         const tx = insertPlayerEvent(collections, {
           id: eventId,
+          team: "us",
           playerId: suspension.offenderId,
-          game_id: activeGameData.gameId,
-          ellapsed_seconds: stamp?.ellapsed_seconds ?? eventElapsedSeconds,
+          gameId: activeGameData.gameId,
+          elapsedSeconds: stamp?.elapsedSeconds ?? eventElapsedSeconds,
           half: activeHalf,
           eventType: "twoMinuteSuspensionEnded",
-          eventGroup: "sanction",
           event: { suspensionId: suspension.id },
         });
         await awaitPlayerEventPersistence(collections, tx);
@@ -395,8 +387,8 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     send({
       type: "START",
       eventGroup,
-      ellapsed_seconds: eventElapsedSeconds,
-      game_id: activeGame.data.gameId,
+      elapsedSeconds: eventElapsedSeconds,
+      gameId: activeGame.data.gameId,
       id: createClientId(),
       half: activeHalf,
     });
@@ -411,8 +403,8 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     }
     send({
       type: "START_QUICK_GOAL",
-      ellapsed_seconds: eventElapsedSeconds,
-      game_id: activeGame.data.gameId,
+      elapsedSeconds: eventElapsedSeconds,
+      gameId: activeGame.data.gameId,
       id: createClientId(),
       half: activeHalf,
     });
@@ -425,9 +417,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     setQuickPlayerAction({
       player,
       stamp: {
-        game_id: activeGameData.gameId,
+        gameId: activeGameData.gameId,
         half: activeHalf,
-        ellapsed_seconds: eventElapsedSeconds,
+        elapsedSeconds: eventElapsedSeconds,
       },
     });
   };
@@ -446,11 +438,16 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         playerEvent: {
           id: createClientId(),
           sequence: null,
+          team: "us",
           playerId,
           ...stamp,
           eventType: "shot",
-          eventGroup: "attack",
-          event: { goal: true, direction: "OnTarget", position: null },
+          event: {
+            outcome: "goal",
+            situation: null,
+            zone: null,
+            aim: null,
+          },
         },
       });
       return;
@@ -461,10 +458,10 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         playerEvent: {
           id: createClientId(),
           sequence: null,
+          team: "us",
           playerId,
           ...stamp,
           eventType: "lostBall",
-          eventGroup: "attack",
         },
       });
       return;
@@ -524,10 +521,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
   };
 
   const handleSaveStarting7 = useCallback(
-    async (
-      playerIds: ClientId[],
-      eventIds: ClientId[] = playerIds.map(() => createClientId()),
-    ) => {
+    async (playerIds: ClientId[]) => {
       if (!activeGameData || isSavingStarting7) {
         return;
       }
@@ -536,46 +530,18 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       beginMatchSaving();
 
       try {
-        const existingStarting = activeGameEvents.filter(
-          (event) =>
-            event.eventType === "startingPlayer" &&
-            event.half === currentHalfForStarting,
+        await saveGameLineupMutation(
+          activeGameData.gameId,
+          currentHalfForStarting,
+          { playerIds },
         );
-
-        const deleteTxs = existingStarting.map((event) =>
-          collections.playerEventsCollection.delete(event.id),
-        );
-        await Promise.all(
-          deleteTxs.map((tx, index) =>
-            awaitPlayerEventDeletionPersistence(
-              collections,
-              tx,
-              existingStarting[index].id,
-            ),
-          ),
-        );
-
-        const insertTxs = playerIds.map((playerId, index) =>
-          insertPlayerEvent(collections, {
-            id: eventIds[index],
-            playerId,
-            game_id: activeGameData.gameId,
-            ellapsed_seconds: 0,
-            half: currentHalfForStarting,
-            eventType: "startingPlayer",
-            eventGroup: "substitution",
-          }),
-        );
-
-        await Promise.all(
-          insertTxs.map((tx) => awaitPlayerEventPersistence(collections, tx)),
-        );
-
+        await collections.gameLineupsCollection.utils.refetch();
         markMatchSaved();
         setStarting7DialogOpen(false);
       } catch (error) {
         const conflictMessage = getStaleMatchConflictMessage(error);
         if (conflictMessage) {
+          await refreshActiveMatchCollections(collections).catch(() => {});
           setStarting7DialogOpen(false);
           markMatchFailed(conflictMessage, null);
           return;
@@ -584,7 +550,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         markMatchFailed(
           "Could not save the starting lineup. Please try again.",
           () => {
-            void handleSaveStarting7(playerIds, eventIds);
+            void handleSaveStarting7(playerIds);
           },
         );
       } finally {
@@ -593,7 +559,6 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     },
     [
       activeGameData,
-      activeGameEvents,
       collections,
       currentHalfForStarting,
       isSavingStarting7,
@@ -625,13 +590,12 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       try {
         const tx = insertPlayerEvent(collections, {
           id: eventId,
+          team: "us",
           playerId: playerOutId,
-          game_id: stampOverride?.game_id ?? activeGameData.gameId,
-          ellapsed_seconds:
-            stampOverride?.ellapsed_seconds ?? eventElapsedSeconds,
+          gameId: stampOverride?.gameId ?? activeGameData.gameId,
+          elapsedSeconds: stampOverride?.elapsedSeconds ?? eventElapsedSeconds,
           half: stampOverride?.half ?? activeHalf,
           eventType: "substitution",
-          eventGroup: "substitution",
           event: { playerInId },
         });
         await awaitPlayerEventPersistence(collections, tx);
@@ -698,9 +662,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
             stampOverride ??
             (activeHalf && activeGameData
               ? {
-                  game_id: activeGameData.gameId,
+                  gameId: activeGameData.gameId,
                   half: activeHalf,
-                  ellapsed_seconds: eventElapsedSeconds,
+                  elapsedSeconds: eventElapsedSeconds,
                 }
               : undefined),
           label: getPlayerLabel(playerInId),
@@ -742,8 +706,8 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     send({
       type: "START",
       eventGroup: "substitution",
-      ellapsed_seconds: eventElapsedSeconds,
-      game_id: activeGame.data.gameId,
+      elapsedSeconds: eventElapsedSeconds,
+      gameId: activeGame.data.gameId,
       id: createClientId(),
       half: activeHalf,
     });
@@ -813,15 +777,15 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       beginMatchSaving();
 
       try {
-        if (collections.playerEventsCollection.get(eventId) === undefined) {
+        if (collections.gameEventsCollection.get(eventId) === undefined) {
           await refreshActiveMatchCollections(collections);
-          if (collections.playerEventsCollection.get(eventId) === undefined) {
+          if (collections.gameEventsCollection.get(eventId) === undefined) {
             markMatchFailed(STALE_EVENT_REMOVED_MESSAGE, null);
             return false;
           }
         }
 
-        const tx = collections.playerEventsCollection.delete(eventId);
+        const tx = collections.gameEventsCollection.delete(eventId);
         await awaitPlayerEventDeletionPersistence(collections, tx, eventId);
         markMatchSaved();
         return true;
@@ -903,8 +867,8 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       setIsEditingEvent(true);
       beginMatchSaving();
       try {
-        await updatePlayerEventMutation(eventId, body);
-        await collections.playerEventsCollection.utils.refetch();
+        await updateGameEventMutation(eventId, body);
+        await collections.gameEventsCollection.utils.refetch();
         markMatchSaved();
         return true;
       } catch (error) {
@@ -941,14 +905,14 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       setIsEditingEvent(true);
       beginMatchSaving();
       try {
-        if (collections.playerEventsCollection.get(eventId) === undefined) {
+        if (collections.gameEventsCollection.get(eventId) === undefined) {
           await refreshActiveMatchCollections(collections);
-          if (collections.playerEventsCollection.get(eventId) === undefined) {
+          if (collections.gameEventsCollection.get(eventId) === undefined) {
             markMatchFailed(STALE_EVENT_REMOVED_MESSAGE, null);
             return false;
           }
         }
-        const tx = collections.playerEventsCollection.delete(eventId);
+        const tx = collections.gameEventsCollection.delete(eventId);
         await awaitPlayerEventDeletionPersistence(collections, tx, eventId);
         markMatchSaved();
         return true;
@@ -977,13 +941,11 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
     ],
   );
 
-  const editingEvent = useMemo(
-    () =>
-      editingEventId
-        ? (activeGameEvents.find((item) => item.id === editingEventId) ?? null)
-        : null,
-    [activeGameEvents, editingEventId],
-  );
+  const editingEvent = useMemo(() => {
+    if (!editingEventId) return null;
+    const found = activeGameEvents.find((item) => item.id === editingEventId);
+    return found && isPlayerGameEvent(found) ? found : null;
+  }, [activeGameEvents, editingEventId]);
 
   const endedSuspensionIds = useMemo(
     () =>
@@ -1021,7 +983,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
 
   function commitReviewedEvent(draft: PlayerEventDraft, stamp: EventStamp) {
     if (
-      activeGameData?.gameId !== stamp.game_id ||
+      activeGameData?.gameId !== stamp.gameId ||
       activeHalf !== stamp.half ||
       !eventActor.getSnapshot().matches("idle")
     ) {
@@ -1046,7 +1008,6 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           : "Player is disqualified with a red card",
       );
     }
-    // Once accepted the machine owns the write and retries with the same ID.
     send({
       type: "COMMIT",
       playerEvent,
@@ -1086,6 +1047,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
       <ActiveGameView
         key={`${activeGameData?.gameId}-${matchStatus}`}
         activeGameEvents={activeGameEvents}
+        activeGameLineups={activeGameLineups}
         activePlayerIds={activePlayerIds}
         isModalOpen={isModalOpen}
         eventButtonsDisabled={
@@ -1113,7 +1075,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         redoDisabled={
           !lastUndone ||
           isMutationBusy ||
-          activeGameData?.gameId !== lastUndone.event.game_id ||
+          activeGameData?.gameId !== lastUndone.event.gameId ||
           activeHalf !== lastUndone.event.half
         }
         timedActiveSuspensions={timedActiveSuspensions}
@@ -1121,9 +1083,9 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         voiceStamp={
           activeGameData && activeHalf
             ? {
-                game_id: activeGameData.gameId,
+                gameId: activeGameData.gameId,
                 half: activeHalf,
-                ellapsed_seconds: eventElapsedSeconds,
+                elapsedSeconds: eventElapsedSeconds,
               }
             : null
         }
@@ -1158,7 +1120,7 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           lastUndoableEvent == null ||
           isMutationBusy ||
           (lastUndoableEvent.eventType === "shot" &&
-            lastUndoableEvent.event.goal &&
+            lastUndoableEvent.event.outcome === "goal" &&
             score.us === 0)
         }
         undoEventLabel={undoEventLabel}
@@ -1190,18 +1152,18 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
         }}
         onPickManually={handlePickManually}
         onEndSuspensionAndContinue={(suspension) => {
-          const { game_id, half, ellapsed_seconds } = state.context.playerEvent;
+          const { gameId, half, elapsedSeconds } = state.context.playerEvent;
           if (
             !activeGameData ||
-            game_id !== activeGameData.gameId ||
+            gameId !== activeGameData.gameId ||
             !half ||
-            ellapsed_seconds === undefined
+            elapsedSeconds === undefined
           )
             return Promise.resolve(false);
           return endSuspensionAndContinue(suspension, {
-            game_id: activeGameData.gameId,
+            gameId: activeGameData.gameId,
             half,
-            ellapsed_seconds,
+            elapsedSeconds,
           });
         }}
         onQuickSub={handleQuickSubAttempt}
@@ -1264,9 +1226,6 @@ function ActiveGame({ initialNowMs }: { initialNowMs: number }) {
           onCancel={() => {
             const action = pendingExternalSuspensionAction.onCancel;
             setPendingExternalSuspensionAction(null);
-            // Leave the parent picker open so the user can choose a different
-            // player. Close it only when sync is blocked, because Continue/End
-            // are disabled and cancel is the only way out of that dialog.
             if (hasUnresolvedMutation) {
               action();
             }

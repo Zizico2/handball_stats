@@ -6,7 +6,6 @@ import { PastGameEventLog } from "@/components/PastGameEventLog";
 
 import { Action } from "@/components/ui/Court";
 import { clientIdSchema } from "@/datamodel";
-import { countGoals } from "@/lib/display/countGoals";
 import { matchScore, scoreLine } from "@/lib/display/score";
 import {
   getPastGameLog,
@@ -35,7 +34,7 @@ export async function PastGameDetailContent({
     notFound();
   }
 
-  const result = matchScore(countGoals(gameLog.events), gameLog.matchEvents);
+  const result = matchScore(gameLog.events);
   const score = result.us;
 
   return (
@@ -46,20 +45,18 @@ export async function PastGameDetailContent({
       </strong>
       <p>
         {gameLog.game.createdAt.slice(0, 10)} · {score}{" "}
-        {score === 1 ? "goal" : "goals"} ·{" "}
-        {gameLog.events.length + gameLog.matchEvents.length} logged events ·{" "}
+        {score === 1 ? "goal" : "goals"} · {gameLog.events.length} logged{" "}
+        {gameLog.events.length === 1 ? "event" : "events"} ·{" "}
         {gameLog.players.length} players
       </p>
       <PastGameCsvDownloadButton
         csv={csvPayload?.csv ?? ""}
-        fileName={
-          csvPayload?.fileName ?? `game-${gameLog.game.id}-player-events.csv`
-        }
+        fileName={csvPayload?.fileName ?? `game-${gameLog.game.id}-events.csv`}
       />
 
       <PastGameEventLog
-        matchEvents={gameLog.matchEvents}
         events={gameLog.events}
+        lineups={gameLog.lineups}
         players={gameLog.players}
       />
     </>

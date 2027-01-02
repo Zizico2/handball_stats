@@ -77,6 +77,7 @@ export const gamesRoutes = new Hono<ApiEnv>()
               teamPlayerId: schema.teamPlayers.id,
               name: schema.teamPlayers.name,
               number: schema.teamPlayers.number,
+              isGoalkeeper: schema.teamPlayers.isGoalkeeper,
             })
             .from(schema.teamPlayers)
             .where(
@@ -191,6 +192,7 @@ export const gamesRoutes = new Hono<ApiEnv>()
               teamPlayerId: schema.teamPlayers.id,
               name: schema.teamPlayers.name,
               number: schema.teamPlayers.number,
+              isGoalkeeper: schema.teamPlayers.isGoalkeeper,
             })
             .from(schema.teamPlayers)
             .where(

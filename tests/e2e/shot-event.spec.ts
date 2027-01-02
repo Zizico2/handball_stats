@@ -44,9 +44,9 @@ test.describe("shot event creation", () => {
     await page.getByRole("button", { name: "Shot" }).click();
     await page.getByRole("button", { name: /#7/ }).click();
     await expect(
-      page.getByRole("heading", { name: "Pick Shot Position" }),
+      page.getByRole("heading", { name: "Pick Shot Origin" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "9m+" }).click();
+    await page.getByRole("button", { name: "9m", exact: true }).click();
 
     await expect(
       page.getByRole("heading", { name: "Shot target" }),
@@ -58,10 +58,52 @@ test.describe("shot event creation", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
 
-    await expect(page.getByText(/9m\+/)).toBeVisible({
+    await expect(page.getByText(/Goal · 9m · Top left/)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText(/on target/)).toBeVisible();
-    await expect(page.getByText(/top left/)).toBeVisible();
+
+    // Record a 7m throw hitting the post (no zone, no goal-target step).
+    await attack.click();
+    await page.getByRole("button", { name: "Shot", exact: true }).click();
+    await page.getByRole("button", { name: /#12/ }).click();
+    await expect(
+      page.getByRole("heading", { name: "Pick Shot Origin" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "7m throw", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Shot target" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Post", exact: true }).click();
+
+    await expect(page.getByText(/Post · 7m throw/)).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Edit the 7m Post shot: Court zone and Goal target are hidden until
+    // situation supports a zone and outcome is on-target.
+    await page.getByRole("button", { name: /Edit #12 Blake/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Court zone")).toBeHidden();
+    await expect(dialog.getByText("Goal target (optional)")).toBeHidden();
+
+    await dialog.getByRole("button", { name: "Saved", exact: true }).click();
+    await expect(dialog.getByText("Goal target (optional)")).toBeVisible();
+    await dialog
+      .getByRole("button", { name: "Open play", exact: true })
+      .click();
+    await expect(dialog.getByText("Court zone")).toBeVisible();
+    await dialog.getByRole("button", { name: "Unknown", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Bottom right", exact: true })
+      .click();
+    await dialog
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/Saved · Unknown · Bottom right/)).toBeVisible({
+      timeout: 15_000,
+    });
   });
 });

@@ -2,6 +2,8 @@ import z from "zod";
 import type { AppCollections } from "@/collections";
 import {
   type ClientId,
+  type GameEvent,
+  isPlayerGameEvent,
   type PlayerEvent,
   playerEventSchema,
 } from "@/datamodel";
@@ -11,7 +13,7 @@ import {
   refreshActiveMatchCollections,
 } from "@/lib/activeMatchSync";
 
-type PlayerEventCollections = Pick<AppCollections, "playerEventsCollection">;
+type GameEventCollections = Pick<AppCollections, "gameEventsCollection">;
 
 export type PersistableWrite = {
   event: PlayerEvent;
@@ -19,12 +21,12 @@ export type PersistableWrite = {
 };
 
 export function insertPlayerEvent(
-  collections: PlayerEventCollections,
+  collections: GameEventCollections,
   partialEvent: unknown,
 ): PersistableWrite {
   try {
     const parsedEvent = playerEventSchema.parse(partialEvent);
-    const transaction = collections.playerEventsCollection.insert(parsedEvent);
+    const transaction = collections.gameEventsCollection.insert(parsedEvent);
     return {
       event: parsedEvent,
       when: (state) => transaction.when(state),
@@ -33,7 +35,7 @@ export function insertPlayerEvent(
     if (error instanceof z.ZodError) {
       console.error("Validation error:", error.issues);
     } else {
-      console.error("Failed to insert player event:", error);
+      console.error("Failed to insert game event:", error);
     }
     throw error;
   }
@@ -59,14 +61,18 @@ export async function awaitPlayerEventPersistence(
     }
 
     try {
-      await collections.playerEventsCollection.utils.refetch();
-      const persisted = collections.playerEventsCollection.get(tx.event.id);
-      if (persisted && hasSamePlayerEventIntent(persisted, tx.event)) {
+      await collections.gameEventsCollection.utils.refetch();
+      const persisted = collections.gameEventsCollection.get(tx.event.id);
+      if (
+        persisted &&
+        isPlayerGameEvent(persisted) &&
+        hasSamePlayerEventIntent(persisted, tx.event)
+      ) {
         return;
       }
     } catch (reconcileError) {
       console.error(
-        "Failed to reconcile player event persistence",
+        "Failed to reconcile game event persistence",
         reconcileError,
       );
     }
@@ -95,15 +101,12 @@ export async function awaitPlayerEventDeletionPersistence(
     }
 
     try {
-      await collections.playerEventsCollection.utils.refetch();
-      if (collections.playerEventsCollection.get(eventId) === undefined) {
+      await collections.gameEventsCollection.utils.refetch();
+      if (collections.gameEventsCollection.get(eventId) === undefined) {
         return;
       }
     } catch (reconcileError) {
-      console.error(
-        "Failed to reconcile player event deletion",
-        reconcileError,
-      );
+      console.error("Failed to reconcile game event deletion", reconcileError);
     }
     throw error;
   }
@@ -112,12 +115,13 @@ export async function awaitPlayerEventDeletionPersistence(
 function hasSamePlayerEventIntent(actual: PlayerEvent, expected: PlayerEvent) {
   return (
     actual.id === expected.id &&
-    actual.game_id === expected.game_id &&
+    actual.gameId === expected.gameId &&
     actual.playerId === expected.playerId &&
     actual.half === expected.half &&
     actual.eventType === expected.eventType &&
-    actual.eventGroup === expected.eventGroup &&
     JSON.stringify("event" in actual ? actual.event : null) ===
       JSON.stringify("event" in expected ? expected.event : null)
   );
 }
+
+export type { GameEvent };

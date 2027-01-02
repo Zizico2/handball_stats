@@ -24,12 +24,16 @@ test("prepare a roster, correct an entry and recover an archived player", async 
   const number = page.getByLabel("Player Number");
   await name.fill("Rita");
   await number.fill("2");
+  await page.getByLabel("Goalkeeper").check();
   await button("Save & add another").click();
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("");
+  await expect(page.getByLabel("Goalkeeper")).not.toBeChecked();
   await name.fill("Kelly");
   await number.fill("5");
   await button("Save & close").click();
+  await expect(row("#2")).toContainText("GK");
+  await expect(row("Kelly")).not.toContainText("GK");
   await row("Kelly").getByRole("button", { name: "Edit" }).click();
   await name.fill("Kelly Jones");
   await number.fill("7");

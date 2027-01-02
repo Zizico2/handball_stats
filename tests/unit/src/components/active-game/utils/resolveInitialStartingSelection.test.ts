@@ -28,6 +28,7 @@ function makePlayers(numbers: number[]): TeamPlayer[] {
     teamId: testClientId(1),
     name: `Player ${number}`,
     number,
+    isGoalkeeper: false,
   }));
 }
 
@@ -41,7 +42,7 @@ function makeSuspension(
     offenderId,
     servedById,
     half: "firstHalf",
-    ellapsedSeconds: 1750,
+    elapsedSeconds: 1750,
   };
 }
 

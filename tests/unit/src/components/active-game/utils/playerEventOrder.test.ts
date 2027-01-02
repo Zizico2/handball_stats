@@ -7,12 +7,12 @@ function event(id: number, sequence: number | null): PlayerEvent {
   return {
     id: testClientId(id),
     sequence,
+    team: "us",
     playerId: testClientId(7),
-    game_id: testClientId(100),
-    ellapsed_seconds: 0,
+    gameId: testClientId(100),
+    elapsedSeconds: 0,
     half: "firstHalf",
-    eventType: "startingPlayer",
-    eventGroup: "substitution",
+    eventType: "lostBall",
   };
 }
 

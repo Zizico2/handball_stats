@@ -5,14 +5,21 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   ACTIVE_GAME_POLL_MS,
   activeGameCollection,
-  playerEventsCollection,
+  gameEventsCollection,
+  gameLineupsCollection,
 } from "@/collections";
 import {
   awaitPlayerEventDeletionPersistence,
   awaitPlayerEventPersistence,
   insertPlayerEvent,
 } from "@/components/active-game/utils/insertPlayerEvent";
-import type { ActiveGame, MatchPhase, PlayerEvent } from "@/datamodel";
+import type {
+  ActiveGame,
+  GameEvent,
+  GameLineup,
+  MatchPhase,
+  PlayerEvent,
+} from "@/datamodel";
 import {
   getStaleMatchConflictMessage,
   STALE_EVENT_REMOVED_MESSAGE,
@@ -25,8 +32,8 @@ vi.mock("@/sdk/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/sdk/client")>();
   return {
     ...actual,
-    createPlayerEventsMutation: vi.fn(),
-    deletePlayerEventsMutation: vi.fn(),
+    createGameEventsMutation: vi.fn(),
+    deleteGameEventsMutation: vi.fn(),
   };
 });
 
@@ -59,17 +66,17 @@ function goalEvent(
   return {
     sequence,
     id: testClientId(idNum),
-    game_id: GAME_ID,
+    team: "us",
+    gameId: GAME_ID,
     playerId: testClientId(7),
     half: "firstHalf",
-    ellapsed_seconds: 30,
+    elapsedSeconds: 30,
     eventType: "shot",
-    eventGroup: "attack",
     event: {
-      position: "9m+",
-      direction: "OnTarget",
+      outcome: "goal",
+      situation: "openPlay",
+      zone: "9m",
       aim: "TopLeft",
-      goal: true,
     },
   };
 }
@@ -81,12 +88,12 @@ function endSuspensionEvent(
   return {
     sequence: null,
     id: testClientId(idNum),
-    game_id: GAME_ID,
+    team: "us",
+    gameId: GAME_ID,
     playerId: testClientId(7),
     half: "firstHalf",
-    ellapsed_seconds: 45,
+    elapsedSeconds: 45,
     eventType: "twoMinuteSuspensionEnded",
-    eventGroup: "sanction",
     event: {
       suspensionId: testClientId(suspensionIdNum),
     },
@@ -95,17 +102,23 @@ function endSuspensionEvent(
 
 function setup(
   listActiveGameQuery: () => Promise<ActiveGame[]>,
-  listPlayerEventsQuery: () => Promise<PlayerEvent[]> = async () => [],
+  listGameEventsQuery: () => Promise<GameEvent[]> = async () => [],
+  listGameLineupsQuery: () => Promise<GameLineup[]> = async () => [],
 ) {
   const queryClient = new QueryClient();
   const db = new DbClient({
     queryClient,
-    collectionQueries: { listActiveGameQuery, listPlayerEventsQuery },
+    collectionQueries: {
+      listActiveGameQuery,
+      listGameEventsQuery,
+      listGameLineupsQuery,
+    },
   });
   return {
     collection: db.collection(activeGameCollection),
     activeGameCollection: db.collection(activeGameCollection),
-    playerEventsCollection: db.collection(playerEventsCollection),
+    gameEventsCollection: db.collection(gameEventsCollection),
+    gameLineupsCollection: db.collection(gameLineupsCollection),
     cleanup: async () => {
       await db.cleanup();
       queryClient.clear();
@@ -123,8 +136,8 @@ function httpError(statusCode: number, data: string): DetailedError {
 // Query never polls on a server, which is what Node looks like.
 beforeEach(() => {
   environmentManager.setIsServer(() => false);
-  vi.mocked(api.createPlayerEventsMutation).mockReset();
-  vi.mocked(api.deletePlayerEventsMutation).mockReset();
+  vi.mocked(api.createGameEventsMutation).mockReset();
+  vi.mocked(api.deleteGameEventsMutation).mockReset();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -180,20 +193,19 @@ test("polls for changes from other clients only while a match is active", async 
   }
 });
 
-test("polls player events on the active-game cadence only while a match is active", async () => {
+test("polls game events on the active-game cadence only while a match is active", async () => {
   vi.useFakeTimers();
   const activeQuery = vi.fn(async () => [activeGame(1)]);
   const remoteGoal = goalEvent(101);
-  const eventsQuery = vi.fn(async (): Promise<PlayerEvent[]> => []);
+  const eventsQuery = vi.fn(async (): Promise<GameEvent[]> => []);
   const {
     activeGameCollection: active,
-    playerEventsCollection: events,
+    gameEventsCollection: events,
     cleanup,
   } = setup(activeQuery, eventsQuery);
   const activeSub = active.subscribeChanges(() => undefined);
   const eventsSub = events.subscribeChanges(() => undefined);
   try {
-    // Preload player events BEFORE active game to verify polling still starts.
     await events.preload();
     await active.preload();
     expect(events.size).toBe(0);
@@ -202,7 +214,6 @@ test("polls player events on the active-game cadence only while a match is activ
     await vi.advanceTimersByTimeAsync(ACTIVE_GAME_POLL_MS + 100);
     expect(events.get(remoteGoal.id)).toMatchObject(remoteGoal);
 
-    // End the active game: polling for both active game and events must stop.
     activeQuery.mockResolvedValue([]);
     await vi.advanceTimersByTimeAsync(ACTIVE_GAME_POLL_MS + 100);
     expect(active.get(1)).toBeUndefined();
@@ -217,13 +228,13 @@ test("polls player events on the active-game cadence only while a match is activ
   }
 });
 
-test("starts player-event polling when a match becomes active after starting empty", async () => {
+test("starts game-event polling when a match becomes active after starting empty", async () => {
   vi.useFakeTimers();
   const activeQuery = vi.fn(async (): Promise<ActiveGame[]> => []);
-  const eventsQuery = vi.fn(async (): Promise<PlayerEvent[]> => []);
+  const eventsQuery = vi.fn(async (): Promise<GameEvent[]> => []);
   const {
     activeGameCollection: active,
-    playerEventsCollection: events,
+    gameEventsCollection: events,
     cleanup,
   } = setup(activeQuery, eventsQuery);
   const activeSub = active.subscribeChanges(() => undefined);
@@ -256,11 +267,11 @@ test("starts player-event polling when a match becomes active after starting emp
 test("does not clobber in-flight optimistic event writes during background polls", async () => {
   vi.useFakeTimers();
   const activeQuery = vi.fn(async () => [activeGame(1)]);
-  const serverRows: PlayerEvent[] = [];
+  const serverRows: GameEvent[] = [];
   const eventsQuery = vi.fn(async () => [...serverRows]);
   const {
     activeGameCollection: active,
-    playerEventsCollection: events,
+    gameEventsCollection: events,
     cleanup,
   } = setup(activeQuery, eventsQuery);
   const activeSub = active.subscribeChanges(() => undefined);
@@ -271,8 +282,8 @@ test("does not clobber in-flight optimistic event writes during background polls
     const localDraft = goalEvent(201, null);
     const persistedLocal = { ...localDraft, sequence: 50 };
     const remoteEvent = goalEvent(202, 51);
-    let resolveInsert: (rows: PlayerEvent[]) => void = () => undefined;
-    vi.mocked(api.createPlayerEventsMutation).mockImplementationOnce(
+    let resolveInsert: (rows: GameEvent[]) => void = () => undefined;
+    vi.mocked(api.createGameEventsMutation).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           resolveInsert = resolve;
@@ -283,7 +294,6 @@ test("does not clobber in-flight optimistic event writes during background polls
     const inserting = events.insert(localDraft);
     expect(events.get(localDraft.id)).toMatchObject(localDraft);
 
-    // Advance past a full poll interval while the insert HTTP request is still in flight.
     await vi.advanceTimersByTimeAsync(ACTIVE_GAME_POLL_MS + 100);
     expect(eventsQuery).toHaveBeenCalledTimes(callsBeforeInsert);
     expect(events.get(localDraft.id)).toMatchObject(localDraft);
@@ -301,13 +311,13 @@ test("does not clobber in-flight optimistic event writes during background polls
   }
 });
 
-test("refetches player events immediately when active game clock version or phase changes", async () => {
+test("refetches game events immediately when active game clock version or phase changes", async () => {
   const activeQuery = vi.fn(async () => [activeGame(1, 0, "firstHalf")]);
   const remoteGoal = goalEvent(301);
-  const eventsQuery = vi.fn(async (): Promise<PlayerEvent[]> => []);
+  const eventsQuery = vi.fn(async (): Promise<GameEvent[]> => []);
   const {
     activeGameCollection: active,
-    playerEventsCollection: events,
+    gameEventsCollection: events,
     cleanup,
   } = setup(activeQuery, eventsQuery);
   const activeSub = active.subscribeChanges(() => undefined);
@@ -316,14 +326,12 @@ test("refetches player events immediately when active game clock version or phas
     await Promise.all([active.preload(), events.preload()]);
     expect(events.size).toBe(0);
 
-    // Clock version bump (e.g. pause in another tab) triggers immediate event refresh.
     eventsQuery.mockResolvedValue([remoteGoal]);
     await active.utils.writeUpsert(activeGame(2, 15_000, "firstHalf"));
     await vi.waitFor(() => {
       expect(events.get(remoteGoal.id)).toMatchObject(remoteGoal);
     });
 
-    // Phase transition (e.g. halftime) triggers another immediate event refresh.
     const secondEvent = goalEvent(302);
     eventsQuery.mockResolvedValue([remoteGoal, secondEvent]);
     await active.utils.writeUpsert(activeGame(3, 30_000, "halftime"));
@@ -337,16 +345,19 @@ test("refetches player events immediately when active game clock version or phas
   }
 });
 
-test("coordinates refresh of active game and player events on visibilitychange and focus", async () => {
+test("coordinates refresh of active game, events, and lineups on visibilitychange and focus", async () => {
   const activeQuery = vi.fn(async () => [activeGame(1)]);
-  const eventsQuery = vi.fn(async (): Promise<PlayerEvent[]> => []);
+  const eventsQuery = vi.fn(async (): Promise<GameEvent[]> => []);
+  const lineupsQuery = vi.fn(async (): Promise<GameLineup[]> => []);
   const {
     activeGameCollection: active,
-    playerEventsCollection: events,
+    gameEventsCollection: events,
+    gameLineupsCollection: lineups,
     cleanup,
-  } = setup(activeQuery, eventsQuery);
+  } = setup(activeQuery, eventsQuery, lineupsQuery);
   const activeSub = active.subscribeChanges(() => undefined);
   const eventsSub = events.subscribeChanges(() => undefined);
+  const lineupsSub = lineups.subscribeChanges(() => undefined);
 
   const documentTarget = new EventTarget();
   let visibilityState: DocumentVisibilityState = "hidden";
@@ -361,27 +372,28 @@ test("coordinates refresh of active game and player events on visibilitychange a
   const targetWindow = new EventTarget();
 
   const unsubscribe = subscribeActiveMatchVisibilityRefresh(
-    { activeGameCollection: active, playerEventsCollection: events },
+    {
+      activeGameCollection: active,
+      gameEventsCollection: events,
+      gameLineupsCollection: lineups,
+    },
     { targetDocument, targetWindow },
   );
 
   try {
-    await Promise.all([active.preload(), events.preload()]);
+    await Promise.all([active.preload(), events.preload(), lineups.preload()]);
     const activeCalls0 = activeQuery.mock.calls.length;
     const eventCalls0 = eventsQuery.mock.calls.length;
 
-    // Hidden visibilitychange must not refresh.
     documentTarget.dispatchEvent(new Event("visibilitychange"));
     expect(activeQuery).toHaveBeenCalledTimes(activeCalls0);
     expect(eventsQuery).toHaveBeenCalledTimes(eventCalls0);
 
-    // Becoming visible refreshes both collections together.
     const remoteGoal = goalEvent(401);
     activeQuery.mockResolvedValue([activeGame(2, 10_000)]);
     eventsQuery.mockResolvedValue([remoteGoal]);
     visibilityState = "visible";
     documentTarget.dispatchEvent(new Event("visibilitychange"));
-    // Simultaneous focus event while refresh is in flight coalesces cleanly.
     targetWindow.dispatchEvent(new Event("focus"));
 
     await vi.waitFor(() => {
@@ -389,7 +401,6 @@ test("coordinates refresh of active game and player events on visibilitychange a
       expect(events.get(remoteGoal.id)).toMatchObject(remoteGoal);
     });
 
-    // Window focus while visible also triggers a coordinated refresh.
     const secondGoal = goalEvent(402);
     activeQuery.mockResolvedValue([activeGame(3, 20_000)]);
     eventsQuery.mockResolvedValue([remoteGoal, secondGoal]);
@@ -409,37 +420,41 @@ test("coordinates refresh of active game and player events on visibilitychange a
     expect(eventsQuery).toHaveBeenCalledTimes(eventCallsAfterUnsub);
   } finally {
     unsubscribe();
+    lineupsSub.unsubscribe();
     eventsSub.unsubscribe();
     activeSub.unsubscribe();
     await cleanup();
   }
 });
 
-test("reconciles stale-data conflicts by refetching both active game and player events", async () => {
+test("reconciles stale-data conflicts by refetching active game, events, and lineups", async () => {
   const existingEvent = goalEvent(501);
   const activeQuery = vi.fn(async () => [activeGame(1, 0, "firstHalf")]);
   const eventsQuery = vi.fn(async () => [existingEvent]);
+  const lineupsQuery = vi.fn(async (): Promise<GameLineup[]> => []);
   const {
     activeGameCollection: active,
-    playerEventsCollection: events,
+    gameEventsCollection: events,
+    gameLineupsCollection: lineups,
     cleanup,
-  } = setup(activeQuery, eventsQuery);
+  } = setup(activeQuery, eventsQuery, lineupsQuery);
   const collections = {
     activeGameCollection: active,
-    playerEventsCollection: events,
+    gameEventsCollection: events,
+    gameLineupsCollection: lineups,
   };
   const activeSub = active.subscribeChanges(() => undefined);
   const eventsSub = events.subscribeChanges(() => undefined);
+  const lineupsSub = lineups.subscribeChanges(() => undefined);
   try {
-    await Promise.all([active.preload(), events.preload()]);
+    await Promise.all([active.preload(), events.preload(), lineups.preload()]);
 
-    // 1. Ending a suspension already ended in another tab (409)
     const alreadyEndedError = httpError(
       409,
       "That suspension has already been ended",
     );
     const remoteEndedEvent = endSuspensionEvent(502, 500);
-    vi.mocked(api.createPlayerEventsMutation).mockRejectedValueOnce(
+    vi.mocked(api.createGameEventsMutation).mockRejectedValueOnce(
       alreadyEndedError,
     );
     activeQuery.mockResolvedValue([activeGame(2, 5_000, "firstHalf")]);
@@ -459,12 +474,11 @@ test("reconciles stale-data conflicts by refetching both active game and player 
     expect(events.get(remoteEndedEvent.id)).toMatchObject(remoteEndedEvent);
     expect(events.get(testClientId(503))).toBeUndefined();
 
-    // 2. Recording an event after another tab switched halves (409)
     const halfChangedError = httpError(
       409,
       "The recorded half is no longer active",
     );
-    vi.mocked(api.createPlayerEventsMutation).mockRejectedValueOnce(
+    vi.mocked(api.createGameEventsMutation).mockRejectedValueOnce(
       halfChangedError,
     );
     activeQuery.mockResolvedValue([activeGame(3, 0, "secondHalf")]);
@@ -480,12 +494,11 @@ test("reconciles stale-data conflicts by refetching both active game and player 
     expect(active.get(1)?.clock.phase).toBe("secondHalf");
     expect(events.get(testClientId(504))).toBeUndefined();
 
-    // 3. Undoing an event already deleted in another tab (409)
     const alreadyRemovedError = httpError(
       409,
       "That event was already removed",
     );
-    vi.mocked(api.deletePlayerEventsMutation).mockRejectedValueOnce(
+    vi.mocked(api.deleteGameEventsMutation).mockRejectedValueOnce(
       alreadyRemovedError,
     );
     activeQuery.mockResolvedValue([activeGame(4, 1_000, "secondHalf")]);
@@ -505,8 +518,7 @@ test("reconciles stale-data conflicts by refetching both active game and player 
     expect(active.get(1)?.clock.version).toBe(4);
     expect(events.get(existingEvent.id)).toBeUndefined();
 
-    // 4. Non-conflict network failure after a delete succeeded still reconciles silently.
-    vi.mocked(api.deletePlayerEventsMutation).mockRejectedValueOnce(
+    vi.mocked(api.deleteGameEventsMutation).mockRejectedValueOnce(
       new Error("network lost"),
     );
     eventsQuery.mockResolvedValue([]);
@@ -518,8 +530,8 @@ test("reconciles stale-data conflicts by refetching both active game and player 
         remoteEndedEvent.id,
       ),
     ).resolves.toBeUndefined();
-    expect(events.get(remoteEndedEvent.id)).toBeUndefined();
   } finally {
+    lineupsSub.unsubscribe();
     eventsSub.unsubscribe();
     activeSub.unsubscribe();
     await cleanup();

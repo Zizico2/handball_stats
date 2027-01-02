@@ -12,7 +12,7 @@ import { RotateCcw } from "lucide-react";
 import { isEditablePlayerEvent } from "@/components/active-game/dialogs/EditEventDialog";
 import { Action as Button } from "@/components/ui/Court";
 import type { ClientId, PlayerEvent } from "@/datamodel";
-import { eventLabels } from "@/lib/display/eventLabels";
+import { eventLabels, SHOT_OUTCOME_LABELS } from "@/lib/display/eventLabels";
 import { formatMatchTime } from "@/lib/display/formatMatchTime";
 
 const styles = stylex.create({
@@ -43,21 +43,13 @@ function formatLatestPlayParts(
   const player = getPlayerLabel(event.playerId);
   let detail: string;
   if (event.eventType === "shot") {
-    detail = event.event.goal
-      ? "Goal"
-      : event.event.direction === "OnTarget"
-        ? "Saved"
-        : event.event.direction === "OffTarget"
-          ? "Off target"
-          : event.event.direction;
+    detail = SHOT_OUTCOME_LABELS[event.event.outcome];
   } else if (event.eventType === "substitution") {
     detail = `→ ${getPlayerLabel(event.event.playerInId)}`;
   } else if (event.eventType === "twoMinuteSuspension") {
     detail = "2 min";
   } else if (event.eventType === "twoMinuteSuspensionEnded") {
     detail = "Suspension ended";
-  } else if (event.eventType === "startingPlayer") {
-    detail = "Starting lineup";
   } else {
     detail = eventLabels[event.eventType];
   }
@@ -126,7 +118,8 @@ export function LatestPlayBar({
   const needsShotDetails =
     canEdit &&
     latestEvent.eventType === "shot" &&
-    latestEvent.event.position === null;
+    latestEvent.event.situation === null &&
+    latestEvent.event.zone === null;
   const { title, detail, summary } = formatLatestPlayParts(
     latestEvent,
     getPlayerLabel,
@@ -147,13 +140,13 @@ export function LatestPlayBar({
             {title}
           </Text>
           <Text type="supporting" maxLines={1} xstyle={styles.time}>
-            {`${formatMatchTime(latestEvent.ellapsed_seconds)} · ${detail}`}
+            {`${formatMatchTime(latestEvent.elapsedSeconds)} · ${detail}`}
           </Text>
         </Stack>
       </StackItem>
       <StackItem size="static">
         <Stack direction="horizontal" align="center" gap={1}>
-          {canEdit && (
+          {canEdit ? (
             <Button
               size="sm"
               variant={needsShotDetails ? "secondary" : "ghost"}
@@ -168,14 +161,14 @@ export function LatestPlayBar({
             >
               {needsShotDetails ? "+ Details" : "Edit"}
             </Button>
-          )}
+          ) : null}
           <Button
             size="sm"
             variant="ghost"
             xstyle={styles.compactButton}
-            icon={<RotateCcw size={15} />}
-            isDisabled={undoDisabled}
+            icon={<RotateCcw size={15} aria-hidden />}
             aria-label={`Quick undo: ${summary}`}
+            isDisabled={undoDisabled}
             onClick={() => onQuickUndo(latestEvent)}
           >
             Undo

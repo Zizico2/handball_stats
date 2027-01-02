@@ -10,7 +10,7 @@ vi.mock("@/server/db", () => ({
   getDb: async () => getTestDb(),
 }));
 
-const { playerEventsRoutes } = await import(
+const { gameEventsRoutes } = await import(
   "@/server/api/routes/collections/playerEvents"
 );
 
@@ -42,20 +42,19 @@ async function seedEvent() {
       createdAt: "2026-01-02T00:00:00.000Z",
     })
     .returning();
-  await db.insert(schema.playerEvents).values({
+  await db.insert(schema.gameEvents).values({
     userId: USER_ID,
     clientId: EVENT_ID,
     playerId: player.id,
     gameId: game.id,
-    ellapsedSeconds: 15,
+    elapsedSeconds: 15,
     eventType: "lostBall",
-    eventGroup: "attack",
     half: "firstHalf",
   });
 }
 
 function deleteEvents(ids: string[]) {
-  return playerEventsRoutes.request(
+  return gameEventsRoutes.request(
     "/",
     {
       method: "DELETE",
@@ -66,7 +65,7 @@ function deleteEvents(ids: string[]) {
   );
 }
 
-describe("player-events DELETE API (libSQL)", () => {
+describe("game-events DELETE API (libSQL)", () => {
   beforeEach(async () => {
     await resetAppTables();
     await seedEvent();
@@ -75,14 +74,14 @@ describe("player-events DELETE API (libSQL)", () => {
   test("undo cannot make the reconciled score negative", async () => {
     const db = getTestDb();
     const [event] = await db
-      .update(schema.playerEvents)
+      .update(schema.gameEvents)
       .set({
         eventType: "shot",
-        shotDirection: "OnTarget",
-        shotPosition: "9m+",
-        shotGoal: true,
+        shotOutcome: "goal",
+        shotSituation: "openPlay",
+        shotZone: "9m",
       })
-      .where(eq(schema.playerEvents.userId, USER_ID))
+      .where(eq(schema.gameEvents.userId, USER_ID))
       .returning();
     const adjustment = {
       userId: USER_ID,
@@ -90,25 +89,27 @@ describe("player-events DELETE API (libSQL)", () => {
       eventType: "scoreAdjustment",
       team: "us",
       half: "firstHalf",
-      ellapsedSeconds: 16,
+      elapsedSeconds: 16,
+      playerId: null,
     } as const;
     await db
-      .insert(schema.matchEvents)
+      .insert(schema.gameEvents)
       .values({ ...adjustment, clientId: testClientId(99), scoreDelta: -1 });
     expect((await deleteEvents([EVENT_ID])).status).toBe(409);
     await db
-      .insert(schema.matchEvents)
+      .insert(schema.gameEvents)
       .values({ ...adjustment, clientId: testClientId(100), scoreDelta: 1 });
     expect((await deleteEvents([EVENT_ID])).status).toBe(204);
   });
+
   test("deletes an existing event and returns 409 if already removed", async () => {
     const first = await deleteEvents([EVENT_ID]);
     expect(first.status).toBe(204);
     expect(
       await getTestDb()
         .select()
-        .from(schema.playerEvents)
-        .where(eq(schema.playerEvents.userId, USER_ID)),
+        .from(schema.gameEvents)
+        .where(eq(schema.gameEvents.userId, USER_ID)),
     ).toHaveLength(0);
 
     const second = await deleteEvents([EVENT_ID]);

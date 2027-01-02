@@ -23,7 +23,7 @@ export function PickSuspensionToEndDialog({
     <ListSelectionModal
       isOpen={open}
       options={activeSuspensions.map((suspension) => ({
-        text: `${getPlayerLabel(suspension.offenderId)} — served by ${getPlayerLabel(suspension.servedById)} — ${suspension.half === "firstHalf" ? "1st Half" : "2nd Half"} ${formatTime(suspension.ellapsedSeconds)}`,
+        text: `${getPlayerLabel(suspension.offenderId)} — served by ${getPlayerLabel(suspension.servedById)} — ${suspension.half === "firstHalf" ? "1st Half" : "2nd Half"} ${formatTime(suspension.elapsedSeconds)}`,
         key: suspension.id,
         value: { playerId: suspension.offenderId, suspensionId: suspension.id },
       }))}

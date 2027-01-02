@@ -1,8 +1,8 @@
 import type {
   ClientId,
+  GameEvent,
   MatchHalf,
   MatchPhase,
-  PlayerEvent,
   PlayerEventDraft,
 } from "@/datamodel";
 import { DISQUALIFICATION_SUSPENSION_COUNT } from "@/lib/disqualifiedPlayers";
@@ -16,7 +16,7 @@ export interface ActiveSuspension {
   offenderId: ClientId;
   servedById: ClientId;
   half: MatchHalf;
-  ellapsedSeconds: number;
+  elapsedSeconds: number;
 }
 
 export interface SuspensionClockContext {
@@ -33,19 +33,19 @@ export interface TimedActiveSuspension extends ActiveSuspension {
 }
 
 function isSuspensionStart(
-  event: PlayerEvent,
-): event is Extract<PlayerEvent, { eventType: "twoMinuteSuspension" }> {
+  event: GameEvent,
+): event is Extract<GameEvent, { eventType: "twoMinuteSuspension" }> {
   return event.eventType === "twoMinuteSuspension";
 }
 
 function isSuspensionEnd(
-  event: PlayerEvent,
-): event is Extract<PlayerEvent, { eventType: "twoMinuteSuspensionEnded" }> {
+  event: GameEvent,
+): event is Extract<GameEvent, { eventType: "twoMinuteSuspensionEnded" }> {
   return event.eventType === "twoMinuteSuspensionEnded";
 }
 
 export function getActiveSuspensions(
-  events: PlayerEvent[],
+  events: readonly GameEvent[],
 ): ActiveSuspension[] {
   const endedSuspensionIds = new Set(
     events.filter(isSuspensionEnd).map((event) => event.event.suspensionId),
@@ -55,7 +55,7 @@ export function getActiveSuspensions(
     .filter(
       (
         event,
-      ): event is Extract<PlayerEvent, { eventType: "twoMinuteSuspension" }> =>
+      ): event is Extract<GameEvent, { eventType: "twoMinuteSuspension" }> =>
         isSuspensionStart(event) && !endedSuspensionIds.has(event.id),
     )
     .sort(comparePlayerEventOrder)
@@ -64,12 +64,12 @@ export function getActiveSuspensions(
       offenderId: event.playerId,
       servedById: event.event.servedById,
       half: event.half,
-      ellapsedSeconds: event.ellapsed_seconds,
+      elapsedSeconds: event.elapsedSeconds,
     }));
 }
 
 export function getPlayerSuspensionCounts(
-  events: PlayerEvent[],
+  events: readonly GameEvent[],
 ): Map<ClientId, number> {
   const counts = new Map<ClientId, number>();
   for (const event of events) {
@@ -81,7 +81,7 @@ export function getPlayerSuspensionCounts(
 }
 
 export function getSuspensionRemainingSeconds(
-  suspension: Pick<ActiveSuspension, "half" | "ellapsedSeconds">,
+  suspension: Pick<ActiveSuspension, "half" | "elapsedSeconds">,
   {
     matchStatus,
     currentHalfElapsedSeconds,
@@ -98,7 +98,7 @@ export function getSuspensionRemainingSeconds(
     }
     const elapsed = Math.max(
       0,
-      firstHalfDurationSeconds - suspension.ellapsedSeconds,
+      firstHalfDurationSeconds - suspension.elapsedSeconds,
     );
     return Math.max(0, SUSPENSION_DURATION_SECONDS - elapsed);
   }
@@ -106,7 +106,7 @@ export function getSuspensionRemainingSeconds(
   if (matchStatus === suspension.half) {
     const elapsed = Math.max(
       0,
-      currentHalfElapsedSeconds - suspension.ellapsedSeconds,
+      currentHalfElapsedSeconds - suspension.elapsedSeconds,
     );
     return Math.max(0, SUSPENSION_DURATION_SECONDS - elapsed);
   }
@@ -115,7 +115,7 @@ export function getSuspensionRemainingSeconds(
     const elapsedInFirstHalf =
       firstHalfDurationSeconds === null
         ? 0
-        : Math.max(0, firstHalfDurationSeconds - suspension.ellapsedSeconds);
+        : Math.max(0, firstHalfDurationSeconds - suspension.elapsedSeconds);
     const elapsedInSecondHalf = Math.max(0, currentHalfElapsedSeconds);
     return Math.max(
       0,
@@ -134,7 +134,7 @@ export function formatSuspensionCountdown(remainingSeconds: number): string {
 }
 
 export function getTimedActiveSuspensions(
-  events: PlayerEvent[],
+  events: readonly GameEvent[],
   clockContext: SuspensionClockContext,
 ): TimedActiveSuspension[] {
   const counts = getPlayerSuspensionCounts(events);
@@ -156,7 +156,7 @@ export function getTimedActiveSuspensions(
 }
 
 export function getActiveSuspensionsForPlayer(
-  events: PlayerEvent[],
+  events: readonly GameEvent[],
   playerId: ClientId,
 ): ActiveSuspension[] {
   return suspensionsForPlayer(getActiveSuspensions(events), playerId);
@@ -169,18 +169,8 @@ export function warningParticipant(draft: PlayerEventDraft) {
     : draft.player;
 }
 
-export function suspensionsForPlayer(
-  suspensions: ActiveSuspension[],
-  playerId: ClientId,
-) {
-  return suspensions.filter(
-    (suspension) =>
-      suspension.offenderId === playerId || suspension.servedById === playerId,
-  );
-}
-
 export function getActiveSuspensionPlayerIds(
-  events: PlayerEvent[],
+  events: readonly GameEvent[],
 ): Set<ClientId> {
   const playerIds = new Set<ClientId>();
   for (const suspension of getActiveSuspensions(events)) {
@@ -188,4 +178,38 @@ export function getActiveSuspensionPlayerIds(
     playerIds.add(suspension.servedById);
   }
   return playerIds;
+}
+
+export function suspensionsForPlayer(
+  suspensions: readonly ActiveSuspension[],
+  playerId: ClientId,
+): ActiveSuspension[] {
+  return suspensions.filter(
+    (suspension) =>
+      suspension.offenderId === playerId || suspension.servedById === playerId,
+  );
+}
+
+export function suspensionsForVoiceDraft(
+  draft: PlayerEventDraft,
+  suspensions: readonly ActiveSuspension[],
+  playerNumberById: ReadonlyMap<ClientId, number>,
+): ActiveSuspension[] {
+  if (draft.eventType === "twoMinuteSuspensionEnded") {
+    return [];
+  }
+  const involvedNumbers = new Set<number>([draft.player]);
+  if (draft.eventType === "substitution") {
+    involvedNumbers.add(draft.event.playerIn);
+  } else if (draft.eventType === "twoMinuteSuspension") {
+    involvedNumbers.add(draft.event.servedBy);
+  }
+  return suspensions.filter((suspension) => {
+    const offenderNum = playerNumberById.get(suspension.offenderId);
+    const serverNum = playerNumberById.get(suspension.servedById);
+    return (
+      (offenderNum !== undefined && involvedNumbers.has(offenderNum)) ||
+      (serverNum !== undefined && involvedNumbers.has(serverNum))
+    );
+  });
 }

@@ -11,7 +11,8 @@ export async function resetAppTables() {
   const db = getTestDb();
   const allRows = sql`1 = 1`;
   await db.delete(schema.activeGame).where(allRows);
-  await db.delete(schema.playerEvents).where(allRows);
+  await db.delete(schema.gameEvents).where(allRows);
+  await db.delete(schema.gameLineups).where(allRows);
   await db.delete(schema.gamePlayers).where(allRows);
   await db.delete(schema.games).where(allRows);
   await db.delete(schema.quickSubPairs).where(allRows);

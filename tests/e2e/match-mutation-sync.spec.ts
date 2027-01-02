@@ -164,7 +164,7 @@ test.describe("match mutation sync states", () => {
 
     await startGameWithLineupAndFirstHalf(page);
 
-    await page.route("**/api/collections/player-events", async (route) => {
+    await page.route("**/api/collections/game-events", async (route) => {
       if (route.request().method() === "POST") {
         await route.fulfill({
           status: 500,
@@ -179,7 +179,7 @@ test.describe("match mutation sync states", () => {
     await page.getByRole("button", { name: "Attack" }).click();
     await page.getByRole("button", { name: "Shot" }).click();
     await page.getByRole("button", { name: /#7/ }).click();
-    await page.getByRole("button", { name: "9m+" }).click();
+    await page.getByRole("button", { name: "9m", exact: true }).click();
     await page.getByRole("button", { name: "Top left" }).click();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
 
@@ -202,7 +202,7 @@ test.describe("match mutation sync states", () => {
     await expect(
       page.getByRole("menuitem", { name: "End Match" }),
     ).toBeDisabled();
-    await expect(page.getByText(/9m\+/)).toHaveCount(0);
+    await expect(page.getByText(/Goal · 9m/)).toHaveCount(0);
   });
 
   test("reconciles a committed event when its response is lost", async ({
@@ -211,7 +211,7 @@ test.describe("match mutation sync states", () => {
     await startGameWithLineupAndFirstHalf(page);
 
     let intercepted = false;
-    await page.route("**/api/collections/player-events", async (route) => {
+    await page.route("**/api/collections/game-events", async (route) => {
       if (route.request().method() === "POST" && !intercepted) {
         intercepted = true;
         await route.fetch();
@@ -224,12 +224,12 @@ test.describe("match mutation sync states", () => {
     await page.getByRole("button", { name: "Attack" }).click();
     await page.getByRole("button", { name: "Shot" }).click();
     await page.getByRole("button", { name: /#7/ }).click();
-    await page.getByRole("button", { name: "9m+" }).click();
+    await page.getByRole("button", { name: "9m", exact: true }).click();
     await page.getByRole("button", { name: "Top left" }).click();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
 
     // Saved chip is delay-gated; fast reconcile may stay visually idle.
-    await expect(page.getByText(/9m\+/)).toBeVisible({
+    await expect(page.getByText(/Goal · 9m/)).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByTestId("match-sync-failure")).toHaveCount(0);

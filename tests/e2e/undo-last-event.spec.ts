@@ -29,9 +29,9 @@ test.describe("undo last event", () => {
     await page.getByRole("button", { name: "Shot" }).click();
     await page.getByRole("button", { name: /#7/ }).click();
     await expect(
-      page.getByRole("heading", { name: "Pick Shot Position" }),
+      page.getByRole("heading", { name: "Pick Shot Origin" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "9m+" }).click();
+    await page.getByRole("button", { name: "9m", exact: true }).click();
 
     await expect(
       page.getByRole("heading", { name: "Shot target" }),
@@ -43,14 +43,13 @@ test.describe("undo last event", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Goal", exact: true }).click();
 
-    await expect(page.getByText(/9m\+/)).toBeVisible({
+    await expect(page.getByText(/Goal · 9m · Top left/)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText(/top left/)).toBeVisible();
 
     await confirmUndoLastEvent(page, /Undo: #7 Alex — Shot \(Goal\)/);
 
-    await expect(page.getByText(/9m\+/)).toHaveCount(0, {
+    await expect(page.getByText(/Goal · 9m · Top left/)).toHaveCount(0, {
       timeout: 15_000,
     });
     await expect(

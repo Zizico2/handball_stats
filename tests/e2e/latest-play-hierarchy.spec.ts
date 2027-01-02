@@ -68,7 +68,7 @@ test("pinned Latest Play bar stays in viewport at 360x740 and supports + Details
   ).toBeVisible();
   await button("Pivot").click();
   await button("Save changes").click();
-  await expect(page.getByText(/pivot · on target/i)).toBeVisible();
+  await expect(page.getByText(/Goal · Pivot/i)).toBeVisible();
 
   // One-tap Undo from the pinned bar deletes immediately and offers Redo
   await latestBar.getByRole("button", { name: /Quick undo/ }).click();

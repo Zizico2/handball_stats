@@ -2,8 +2,9 @@ import { auth } from "@clerk/nextjs/server";
 import { HydrationBoundary } from "@tanstack/react-db";
 import {
   activeGameLiveQuery,
+  gameEventsLiveQuery,
+  gameLineupsLiveQuery,
   gamePlayersLiveQuery,
-  playerEventsLiveQuery,
   quickSubPairsLiveQuery,
   teamPlayersLiveQuery,
   teamsLiveQuery,
@@ -18,7 +19,8 @@ export default async function ActiveGamePage() {
   }
 
   const state = await preloadDbState(userId, [
-    playerEventsLiveQuery,
+    gameEventsLiveQuery,
+    gameLineupsLiveQuery,
     activeGameLiveQuery,
     teamsLiveQuery,
     teamPlayersLiveQuery,

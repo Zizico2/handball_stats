@@ -1,13 +1,15 @@
-import type { ClientId, PlayerEvent } from "@/datamodel";
+import type { ClientId, GameEvent, PlayerEvent } from "@/datamodel";
+import { isPlayerGameEvent } from "@/datamodel";
+import { eventLabels, SHOT_OUTCOME_LABELS } from "@/lib/display/eventLabels";
 import { comparePlayerEventOrder } from "./playerEventOrder";
 
 export function getLastUndoableEvent(
-  events: PlayerEvent[],
+  events: readonly GameEvent[],
 ): PlayerEvent | null {
   let last: PlayerEvent | null = null;
 
   for (const event of events) {
-    if (event.eventType === "startingPlayer") {
+    if (!isPlayerGameEvent(event)) {
       continue;
     }
     if (last === null || comparePlayerEventOrder(event, last) > 0) {
@@ -16,12 +18,6 @@ export function getLastUndoableEvent(
   }
 
   return last;
-}
-
-function formatEventTypeLabel(eventType: string): string {
-  return eventType
-    .replace(/([A-Z])/g, " $1")
-    .replace(/^./, (c) => c.toUpperCase());
 }
 
 export function formatUndoEventLabel(
@@ -33,9 +29,9 @@ export function formatUndoEventLabel(
   }
 
   if (event.eventType === "shot") {
-    const result = event.event.goal ? "Goal" : "Miss";
+    const result = SHOT_OUTCOME_LABELS[event.event.outcome];
     return `${getPlayerLabel(event.playerId)} — Shot (${result})`;
   }
 
-  return `${getPlayerLabel(event.playerId)} — ${formatEventTypeLabel(event.eventType)}`;
+  return `${getPlayerLabel(event.playerId)} — ${eventLabels[event.eventType]}`;
 }

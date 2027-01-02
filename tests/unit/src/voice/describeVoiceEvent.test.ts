@@ -15,7 +15,6 @@ test("review follows the current roster for each participant and the draft for t
   };
   const sub: PlayerEventDraft = {
     eventType: "substitution",
-    eventGroup: "substitution",
     player: 7,
     event: { playerIn: 12 },
   };
@@ -26,7 +25,6 @@ test("review follows the current roster for each participant and the draft for t
     describeVoiceEvent(
       {
         eventType: "twoMinuteSuspension",
-        eventGroup: "sanction",
         player: 7,
         event: { servedBy: 12 },
       },
@@ -37,12 +35,11 @@ test("review follows the current roster for each participant and the draft for t
     describeVoiceEvent(
       {
         eventType: "shot",
-        eventGroup: "attack",
         player: 7,
         event: {
-          direction: "OnTarget",
-          goal: true,
-          position: "leftWing",
+          outcome: "goal",
+          situation: "openPlay",
+          zone: "leftWing",
           aim: "TopLeft",
         },
       },
@@ -52,23 +49,23 @@ test("review follows the current roster for each participant and the draft for t
 });
 
 test("formatShotOutcome classifies each shot outcome with a visual tone", () => {
-  expect(formatShotOutcome({ goal: true, direction: "OnTarget" })).toEqual({
+  expect(formatShotOutcome({ outcome: "goal" })).toEqual({
     label: "Goal",
     tone: "green",
   });
-  expect(formatShotOutcome({ goal: false, direction: "OnTarget" })).toEqual({
-    label: "No goal",
+  expect(formatShotOutcome({ outcome: "saved" })).toEqual({
+    label: "Saved",
     tone: "yellow",
   });
-  expect(formatShotOutcome({ goal: false, direction: "OffTarget" })).toEqual({
-    label: "Miss",
+  expect(formatShotOutcome({ outcome: "missed" })).toEqual({
+    label: "Missed",
     tone: "gray",
   });
-  expect(formatShotOutcome({ goal: false, direction: "Post" })).toEqual({
+  expect(formatShotOutcome({ outcome: "post" })).toEqual({
     label: "Post",
     tone: "orange",
   });
-  expect(formatShotOutcome({ goal: false, direction: "Blocked" })).toEqual({
+  expect(formatShotOutcome({ outcome: "blocked" })).toEqual({
     label: "Blocked",
     tone: "gray",
   });

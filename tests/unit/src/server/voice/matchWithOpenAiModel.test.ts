@@ -26,17 +26,17 @@ const shot: VoiceExtraction = {
   player: 7,
   playerIn: null,
   servedBy: null,
-  goal: true,
-  position: "leftWing",
-  direction: "OnTarget",
+  outcome: "goal",
+  situation: "openPlay",
+  zone: "leftWing",
   aim: "TopLeft",
   notes: [],
 };
 const neutral = {
   ...shot,
-  goal: null,
-  position: null,
-  direction: null,
+  outcome: null,
+  situation: null,
+  zone: null,
   aim: null,
 };
 const text = {
@@ -248,14 +248,20 @@ describe("shared match validation", () => {
     expect(
       await extract({ eventType: "twoMinuteSuspension", servedBy: 99 }),
     ).toEqual({ ok: false, reason: "Server #99 is not on the roster" });
-    expect(await extract({ direction: "Blocked" })).toEqual({
-      ok: false,
-      reason: "A goal must be on target",
+    expect(
+      await extract({ situation: "sevenMeter", zone: "9m" }),
+    ).toMatchObject({
+      ok: true,
+      draft: { event: { situation: "sevenMeter", zone: null } },
     });
   });
   test("a structured but contradictory model answer is not saveable", async () => {
     expect(
-      await extract({ eventType: "substitution", playerIn: 12, goal: true }),
+      await extract({
+        eventType: "substitution",
+        playerIn: 12,
+        outcome: "goal",
+      }),
     ).toEqual({ ok: false, reason: "Say one event and only its participants" });
   });
   test("validates the serving player independently of the offender", async () => {
@@ -268,10 +274,12 @@ describe("shared match validation", () => {
       { ok: true, draft: { player: 12, event: { servedBy: 7 } } },
     );
   });
-  test("warns about missing positions and off-court players", async () => {
-    expect(await extract({ position: null, player: 12 })).toMatchObject({
+  test("warns about missing origin and off-court players", async () => {
+    expect(
+      await extract({ situation: null, zone: null, player: 12 }),
+    ).toMatchObject({
       ok: true,
-      notes: ["#12 is not currently on court", "Position was not said"],
+      notes: ["#12 is not currently on court", "Shot origin was not said"],
     });
   });
   test("resolves the spoken server locally and rejects ambiguous suspensions", async () => {

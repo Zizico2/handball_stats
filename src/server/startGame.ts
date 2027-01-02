@@ -64,6 +64,7 @@ export async function insertGameAndActiveMarkerAtomic(
           teamPlayerId: schema.teamPlayers.id,
           name: schema.teamPlayers.name,
           number: schema.teamPlayers.number,
+          isGoalkeeper: schema.teamPlayers.isGoalkeeper,
         })
         .from(schema.teamPlayers)
         .where(

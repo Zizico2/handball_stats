@@ -3,26 +3,27 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { buildEventTimeline } from "@/components/event-log/buildEventTimeline";
 import { EventLogCard } from "@/components/event-log/EventLogCard";
 import { StartingLineupCard } from "@/components/event-log/StartingLineupCard";
-import type { ClientId, MatchEvent, PlayerEvent } from "@/datamodel";
+import type { ClientId, GameEvent, GameLineup, PlayerEvent } from "@/datamodel";
+import { isPlayerGameEvent } from "@/datamodel";
 import { formatMatchTime } from "@/lib/display/formatMatchTime";
 import { formatHalfLabel } from "./eventDisplay";
 
 interface EventLogTimelineProps {
-  matchEvents?: MatchEvent[];
-  events: PlayerEvent[];
+  events: readonly GameEvent[];
+  lineups?: readonly GameLineup[];
   getPlayerLabel: (playerId: ClientId) => string;
   editDisabled?: boolean;
   onEditEvent?: (event: PlayerEvent) => void;
 }
 
 export function EventLogTimeline({
-  matchEvents,
   events,
+  lineups = [],
   getPlayerLabel,
   editDisabled = false,
   onEditEvent,
 }: EventLogTimelineProps) {
-  const sortedItems = buildEventTimeline(events, matchEvents);
+  const sortedItems = buildEventTimeline(events, lineups);
 
   if (sortedItems.length === 0) {
     return <p>No events recorded yet.</p>;
@@ -31,36 +32,40 @@ export function EventLogTimeline({
   return (
     <Stack gap={2}>
       {sortedItems.map((item) => {
-        if (item.type === "startingLineup" && item.startingPlayers) {
+        if (item.type === "startingLineup" && item.startingPlayerIds) {
           return (
             <StartingLineupCard
               key={item.id}
               getPlayerLabel={getPlayerLabel}
               half={item.half}
-              startingPlayers={item.startingPlayers}
+              startingPlayerIds={item.startingPlayerIds}
             />
           );
         }
 
-        if (item.matchEvent) {
-          const e = item.matchEvent;
+        const event = item.event;
+        if (!event) return null;
+
+        if (!isPlayerGameEvent(event)) {
           const label =
-            e.eventType === "opponentGoal"
+            event.eventType === "opponentGoal"
               ? "Opponent goal"
-              : `${e.team === "us" ? "Us" : "Opponent"} ${e.scoreDelta === 1 ? "+1" : "−1"} adjustment`;
+              : `${event.team === "us" ? "Us" : "Opponent"} ${event.scoreDelta === 1 ? "+1" : "−1"} adjustment`;
           return (
             <ListItem
-              key={item.id}
-              label={`${label} · ${formatHalfLabel(e.half)}`}
-              description={e.note}
+              key={event.id}
+              label={`${label} · ${formatHalfLabel(event.half)}`}
+              description={
+                event.eventType === "scoreAdjustment"
+                  ? (event.note ?? undefined)
+                  : undefined
+              }
               startContent={
-                <strong>{formatMatchTime(e.ellapsed_seconds)}</strong>
+                <strong>{formatMatchTime(event.elapsedSeconds)}</strong>
               }
             />
           );
         }
-        const event = item.event;
-        if (!event) return null;
 
         return (
           <EventLogCard

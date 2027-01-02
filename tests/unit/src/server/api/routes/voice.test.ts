@@ -142,9 +142,9 @@ describe("voice routes", () => {
                       player: 7,
                       playerIn: null,
                       servedBy: null,
-                      goal: true,
-                      position: "leftWing",
-                      direction: "OnTarget",
+                      outcome: "goal",
+                      situation: "openPlay",
+                      zone: "leftWing",
                       aim: "TopLeft",
                       notes: [],
                     }),
@@ -176,7 +176,12 @@ describe("voice routes", () => {
       draft: {
         eventType: "shot",
         player: 7,
-        event: { goal: true, position: "leftWing", aim: "TopLeft" },
+        event: {
+          outcome: "goal",
+          situation: "openPlay",
+          zone: "leftWing",
+          aim: "TopLeft",
+        },
       },
     });
     expect(body).not.toHaveProperty("summary");

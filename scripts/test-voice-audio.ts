@@ -19,34 +19,31 @@ const context = {
   activePlayerNumbers: [7, 9],
 };
 const goal: PlayerEventDraft = {
-  eventGroup: "attack",
   eventType: "shot",
   player: 7,
   event: {
-    position: "leftWing",
-    direction: "OnTarget",
-    goal: true,
+    outcome: "goal",
+    situation: "openPlay",
+    zone: "leftWing",
     aim: "TopLeft",
   },
 };
 const pairs: Record<string, PlayerEventDraft | null> = {
   saved: {
     ...goal,
-    event: { position: "other", direction: "OnTarget", goal: false },
+    event: { outcome: "saved", situation: null, zone: null, aim: null },
   },
   sub: {
     eventType: "substitution",
-    eventGroup: "substitution",
     player: 7,
     event: { playerIn: 12 },
   },
   suspension: {
     eventType: "twoMinuteSuspension",
-    eventGroup: "sanction",
     player: 7,
     event: { servedBy: 9 },
   },
-  name: { eventType: "yellowCard", eventGroup: "sanction", player: 7 },
+  name: { eventType: "yellowCard", player: 7 },
   ambiguous: null,
 };
 type AudioCase = [string, string | null, PlayerEventDraft | null];

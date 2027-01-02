@@ -1,4 +1,4 @@
-import type { ClientId, PlayerEventDraft } from "@/datamodel";
+import type { ClientId, PlayerEventDraft, Shot } from "@/datamodel";
 import type { VoiceMatchContext } from "./buildVoiceDraft";
 
 const context: VoiceMatchContext = {
@@ -21,39 +21,47 @@ const suspended = {
   ],
 };
 type ShotDraft = Extract<PlayerEventDraft, { eventType: "shot" }>;
-function shot(event: ShotDraft["event"], player = 7): ShotDraft {
-  return { eventType: "shot", eventGroup: "attack", player, event };
+function shot(
+  event: Partial<Shot> & Pick<Shot, "outcome">,
+  player = 7,
+): ShotDraft {
+  return {
+    eventType: "shot",
+    player,
+    event: {
+      situation: null,
+      zone: null,
+      aim: null,
+      ...event,
+    },
+  };
 }
 const wingGoal = shot({
-  goal: true,
-  direction: "OnTarget",
-  position: "leftWing",
+  outcome: "goal",
+  situation: "openPlay",
+  zone: "leftWing",
   aim: "TopLeft",
 });
 const substitution: PlayerEventDraft = {
   eventType: "substitution",
-  eventGroup: "substitution",
   player: 7,
   event: { playerIn: 12 },
 };
 const block: PlayerEventDraft = {
   eventType: "blockedShot",
-  eventGroup: "defense",
   player: 7,
 };
 const conceded: PlayerEventDraft = {
   eventType: "sevenMeterConceded",
-  eventGroup: "defense",
   player: 9,
 };
 const suspension: PlayerEventDraft = {
   eventType: "twoMinuteSuspension",
-  eventGroup: "sanction",
   player: 9,
   event: { servedBy: 12 },
 };
 // null means the command must not produce a saveable draft.
-const goal = shot({ goal: true, position: "other", direction: "OnTarget" });
+const goal = shot({ outcome: "goal" });
 const commands: [
   "en" | "pt",
   string,
@@ -62,21 +70,8 @@ const commands: [
 ][] = [
   ["en", "7 goal left wing top left", wingGoal],
   ["en", "99 goal from 9 meter", null],
-  [
-    "en",
-    "7 shot saved top left",
-    shot({
-      goal: false,
-      direction: "OnTarget",
-      position: "other",
-      aim: "TopLeft",
-    }),
-  ],
-  [
-    "en",
-    "7 shot on target",
-    shot({ goal: false, direction: "OnTarget", position: "other" }),
-  ],
+  ["en", "7 shot saved top left", shot({ outcome: "saved", aim: "TopLeft" })],
+  ["en", "7 shot on target", shot({ outcome: "saved" })],
   ["en", "7 no goal", null],
   ["en", "7 for 7", null],
   ["en", "12 for 15", null],
@@ -85,51 +80,31 @@ const commands: [
   ["en", "7 shot from left wing", null],
   ["en", "12 for 7", substitution],
   ["en", "9 two minutes served by 12", null],
-  [
-    "en",
-    "7 shot blocked",
-    shot({ goal: false, direction: "Blocked", position: "other" }),
-  ],
-  [
-    "en",
-    "9 blocked shot",
-    { eventType: "blockedShot", eventGroup: "defense", player: 9 },
-  ],
-  [
-    "en",
-    "Bea interception",
-    { eventType: "interception", eventGroup: "defense", player: 9 },
-  ],
-  [
-    "en",
-    "7 yellow card",
-    { eventType: "yellowCard", eventGroup: "sanction", player: 7 },
-  ],
+  ["en", "7 shot blocked", shot({ outcome: "blocked" })],
+  ["en", "9 blocked shot", { eventType: "blockedShot", player: 9 }],
+  ["en", "Bea interception", { eventType: "interception", player: 9 }],
+  ["en", "7 yellow card", { eventType: "yellowCard", player: 7 }],
   [
     "en",
     "9 goal from 9 meters",
-    shot({ goal: true, direction: "OnTarget", position: "9m+" }, 9),
+    shot({ outcome: "goal", situation: "openPlay", zone: "9m" }, 9),
   ],
   [
     "en",
     "7 missed the goal from the right wing",
-    shot({ goal: false, direction: "OffTarget", position: "rightWing" }),
+    shot({ outcome: "missed", situation: "openPlay", zone: "rightWing" }),
   ],
   [
     "en",
     "Alex scored from the left wing into the top right corner",
     shot({
-      goal: true,
-      direction: "OnTarget",
-      position: "leftWing",
+      outcome: "goal",
+      situation: "openPlay",
+      zone: "leftWing",
       aim: "TopRight",
     }),
   ],
-  [
-    "en",
-    "7 shot hit the post",
-    shot({ goal: false, direction: "Post", position: "other" }),
-  ],
+  ["en", "7 shot hit the post", shot({ outcome: "post" })],
   ["en", "99 goal", null],
   ["en", "end suspension 12", null, suspended],
   [
@@ -137,7 +112,6 @@ const commands: [
     "end suspension 7",
     {
       eventType: "twoMinuteSuspensionEnded",
-      eventGroup: "sanction",
       player: 7,
       event: { suspensionId },
     },
@@ -150,11 +124,7 @@ const commands: [
   ["en", "7 shot was not saved", null],
   ["en", "7 goal saved", null],
   ["en", "7 shot saved wide", null],
-  [
-    "pt",
-    "Número sete, remate defendido.",
-    shot({ goal: false, direction: "OnTarget", position: "other" }),
-  ],
+  ["pt", "Número sete, remate defendido.", shot({ outcome: "saved" })],
   // These can name the goalkeeper instead of the shooter.
   ["en", "12 save", null],
   ["en", "12 saved, no goal", null],
@@ -169,18 +139,10 @@ const commands: [
   ["en", "shot saved from 7 metres", null],
   ["en", "7 blocked the shot", block],
   ["en", "7 blocked a shot", block],
-  [
-    "en",
-    "7 shot was blocked",
-    shot({ goal: false, direction: "Blocked", position: "other" }),
-  ],
+  ["en", "7 shot was blocked", shot({ outcome: "blocked" })],
   ["en", "7m conceded by 9", conceded],
   ["en", "9 seven metre conceded", conceded],
-  [
-    "en",
-    "9 earned 7m",
-    { eventType: "provoked7meter", eventGroup: "attack", player: 9 },
-  ],
+  ["en", "9 earned 7m", { eventType: "provoked7meter", player: 9 }],
   ["en", "112 for 7", null],
   ["en", "12 for 7 and 15", null],
   ["en", "number 12 for number 7", substitution],
@@ -209,11 +171,7 @@ const commands: [
   ["en", "9 two minute suspension", { ...suspension, event: { servedBy: 9 } }],
   ["pt", "sete golo da ponta esquerda canto superior esquerdo", wingGoal],
   ["pt", "Sete, gol, ala esquerda, topo esquerdo.", wingGoal],
-  [
-    "pt",
-    "Bea cartão vermelho",
-    { eventType: "redCard", eventGroup: "sanction", player: 9 },
-  ],
+  ["pt", "Bea cartão vermelho", { eventType: "redCard", player: 9 }],
   [
     "pt",
     "vinte e um golo da ponta esquerda canto superior esquerdo",
@@ -236,11 +194,7 @@ const commands: [
   ["pt", "o sete marcou um golo", goal],
   ["pt", "número um marcou um golo", { ...goal, player: 1 }],
   ["pt", "Alex marcou um gol", goal],
-  [
-    "pt",
-    "sete um contra um perdido",
-    { player: 7, eventType: "oneOnOneLost", eventGroup: "defense" },
-  ],
+  ["pt", "sete um contra um perdido", { player: 7, eventType: "oneOnOneLost" }],
   ["pt", "dois minutos", null],
   [
     "pt",
@@ -248,7 +202,6 @@ const commands: [
     {
       player: 7,
       eventType: "twoMinuteSuspensionEnded",
-      eventGroup: "sanction",
       event: { suspensionId },
     },
     suspended,
@@ -256,7 +209,7 @@ const commands: [
   [
     "pt",
     "sete golo de seis metros",
-    shot({ position: "6m+", direction: "OnTarget", goal: true }),
+    shot({ outcome: "goal", situation: "openPlay", zone: "6m" }),
   ],
   ["pt", "golo de seis metros", null],
   [
@@ -290,7 +243,7 @@ const commands: [
   [
     "en",
     "seven scored from the right wing",
-    shot({ goal: true, direction: "OnTarget", position: "rightWing" }),
+    shot({ outcome: "goal", situation: "openPlay", zone: "rightWing" }),
   ],
   ["en", "two minutes", null],
   ["en", "one on one lost", null],

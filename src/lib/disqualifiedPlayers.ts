@@ -1,13 +1,17 @@
 import type {
   ClientId,
+  GameEvent,
   PatchPlayerEventBody,
   PlayerEvent,
   PlayerEventDraft,
 } from "@/datamodel";
+import { isPlayerGameEvent } from "@/datamodel";
 
 export const DISQUALIFICATION_SUSPENSION_COUNT = 3;
 
-export type DisqualificationEvent = Pick<PlayerEvent, "eventType" | "playerId">;
+export type DisqualificationEvent =
+  | GameEvent
+  | Pick<PlayerEvent, "eventType" | "playerId">;
 
 /**
  * Derives players disqualified for the rest of the match — either via a direct
@@ -19,6 +23,7 @@ export function getDisqualifiedPlayerIds(
   const disqualified = new Set<ClientId>();
   const suspensionCounts = new Map<ClientId, number>();
   for (const event of events) {
+    if (!("playerId" in event)) continue;
     if (event.eventType === "redCard") {
       disqualified.add(event.playerId);
     } else if (event.eventType === "twoMinuteSuspension") {
@@ -38,13 +43,17 @@ export function getDisqualifiedPlayerIds(
  * player who was subsequently disqualified can still be ended cleanly.
  */
 export function getDisqualifiedParticipantId(
-  event: PlayerEvent | PatchPlayerEventBody,
+  event: GameEvent | PatchPlayerEventBody,
   disqualifiedPlayerIds: ReadonlySet<ClientId>,
 ): ClientId | null {
-  if (
-    disqualifiedPlayerIds.size === 0 ||
-    event.eventType === "twoMinuteSuspensionEnded"
-  ) {
+  if (disqualifiedPlayerIds.size === 0) {
+    return null;
+  }
+  if (!("playerId" in event) || !isPlayerGameEvent(event as GameEvent)) {
+    // Score events have no playerId; PatchPlayerEventBody always has playerId.
+    if (!("playerId" in event)) return null;
+  }
+  if (event.eventType === "twoMinuteSuspensionEnded") {
     return null;
   }
   if (disqualifiedPlayerIds.has(event.playerId)) {

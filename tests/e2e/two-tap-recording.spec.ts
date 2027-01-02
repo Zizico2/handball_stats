@@ -69,12 +69,10 @@ test("2-tap Goal, + Details enrichment, Back step, on-court quick actions, bench
       page.getByRole("heading", { name: "Add shot details" }),
     ).toBeVisible({ timeout: 1_500 });
   }).toPass({ timeout: 15_000 });
-  await button("Left Wing").click();
+  await button("Left wing").click();
   await button("Top left").click();
   await button("Save changes").click();
-  await expect(
-    page.getByText(/left wing · on target · top left/i),
-  ).toBeVisible();
+  await expect(page.getByText(/Goal · Left wing · Top left/i)).toBeVisible();
   await expect(page.getByText("+ Details")).toHaveCount(0);
 
   // 2. Interactive On-Court Player quick sheet -> Goal & Sub out
@@ -122,14 +120,14 @@ test("2-tap Goal, + Details enrichment, Back step, on-court quick actions, bench
   await button("Attack").click();
   await button("Shot").click();
   await button("#7 Alex").click();
-  await button("Left Wing").click();
+  await button("Left wing").click();
   await button("Back").click();
   await button("Back").click();
   await expect(
     page.getByRole("heading", { name: "Pick a Player" }),
   ).toBeVisible();
   await button("#14 Rui").click();
-  await button("Skip / Unknown").click();
+  await button("Skip").click();
   await button("Post").click();
   await expect(page.getByText("#14 Rui · Shot")).toBeVisible();
   await expect(page.getByText("08:15").first()).toBeVisible();
